@@ -240,12 +240,15 @@ evidence = [
 id = "diagnostics"
 status = "implemented"
 components = []
-paths = ["package/**", "scripts/gen-liuqin-weak-defaults.py", "scripts/read-liuqin-log.py"]
+paths = ["package/**", "drivers/QcomXnuUsbDebug/**", "scripts/gen-liuqin-weak-defaults.py", "scripts/read-liuqin-log.py", "scripts/liuqin-usb-log.py", "scripts/check-usb-log.py"]
 inputs = ["Upstream main BootLog/BootDiagExport sources plus liuqin weak-default generator for optional providers not selected by liuqin."]
-configuration = ["UFS log boot argument log=1 is enabled in payload.kernel_args.", "BootLogDefaults and BootDiagExport weak imports are resolved with generated hidden weak defaults at kernel archive build time."]
-procedure = ["Read UFS logs with scripts/read-liuqin-log.py after a future hardware boot; kernel build fails on any unresolved symbol."]
-findings = ["Comma-separated weak_import declarations and struct/enum types for BootLog/BootDiagExport are handled by scripts/gen-liuqin-weak-defaults.py, compiled with their matching osfmk/BSD kernel recipes."]
+configuration = ["UFS log boot argument log=1 is enabled in payload.kernel_args.", "BootLogDefaults and BootDiagExport weak imports are resolved with generated hidden weak defaults at kernel archive build time.", "usb=4 (test images only, --kernel-arg usb=4) replaces Apple's USB stack with a serial port, 1209:0001 LIUQINLOG, that sends the kernel message buffer and the panic screen's text and takes the command fastboot."]
+procedure = ["With usb=4 run scripts/liuqin-usb-log.py --output FILE on the computer at the other end of the cable.", "Read UFS logs with scripts/read-liuqin-log.py after a future hardware boot; kernel build fails on any unresolved symbol."]
+findings = ["Comma-separated weak_import declarations and struct/enum types for BootLog/BootDiagExport are handled by scripts/gen-liuqin-weak-defaults.py, compiled with their matching osfmk/BSD kernel recipes.", "A panic parks one CPU with interrupts masked and the others go on, so usb=4 polls from threads bound to two CPUs and still sends the panic text."]
 completion = ["Kernel links with the full upstream diagnostic sources and no unresolved diagnostic symbols."]
-limits = ["Diagnostic output has not been collected from hardware."]
+limits = ["Neither log has been collected from hardware."]
 next_action = ["Collect UFS logs from a first non-destructive RAM boot when testing is authorized."]
-evidence = [{ kind = "source", reference = "scripts/gen-liuqin-weak-defaults.py", result = "Generates hidden weak defaults for unselected optional diagnostic providers." }]
+evidence = [
+  { kind = "source", reference = "scripts/gen-liuqin-weak-defaults.py", result = "Generates hidden weak defaults for unselected optional diagnostic providers." },
+  { kind = "source", reference = "scripts/check-usb-log.py", result = "The controller core's own tests and the log session pass over its register model." },
+]

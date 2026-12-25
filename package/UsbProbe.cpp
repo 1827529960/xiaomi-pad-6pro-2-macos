@@ -2,13 +2,16 @@
 // sheng board entry of the QcomDwc3 driver: the controller's classes register here, after the hardware answered, the way a module
 // load would register them (see HidInputProbe.cpp for the same deferred metaclass registration).
 #include <IOKit/IOLib.h>
+#include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOService.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <libkern/OSKextLib.h>
 #include <pexpert/pexpert.h>
 #include <kern/thread.h>
+#include "UsbLog.h"
 extern kmod_info_t g_kernel_kmod_info;
 extern "C" bool qcom_dwc3_bring_up(void);
+extern "C" volatile uint32_t *qcom_dwc3_registers(void);
 extern "C" void qcom_dwc3_publish(void);
 extern "C" void qcom_dwc3_diag(bool);
 extern "C" void qcom_dwc3_static_init(void) __asm__("__GLOBAL__sub_I_QcomDwc3.cpp");
@@ -39,9 +42,20 @@ static void worker(void *, wait_result_t) {
     }
     thread_terminate(current_thread());
 }
+// usb=4: the kernel's messages over the cable (UsbLog.c) and nothing of Apple's USB stack. No wait first: the start it is for may not
+// last that long.
+static void log_worker(void *, wait_result_t) {
+    volatile uint32_t *core = qcom_dwc3_bring_up() ? qcom_dwc3_registers() : nullptr;
+    IOBufferMemoryDescriptor *dma = core ? IOBufferMemoryDescriptor::withOptions(
+        (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, UsbLogDmaBytes, 4096) : nullptr;
+    if (dma && dma->prepare() == kIOReturnSuccess)
+        liuqin_usb_log_start(core, dma->getBytesNoCopy(), dma->getPhysicalSegment(0, nullptr, 0));
+    else IOLog("[usb log] no port: bring-up stage %d\n", (int)native_usb_stats[0]);
+    thread_terminate(current_thread());
+}
 extern "C" void sheng_usb_probe(void) {
     unsigned enabled = 0;
     if (!PE_parse_boot_argn("usb", &enabled, sizeof enabled) || !enabled) return;
     thread_t thread = nullptr;
-    if (kernel_thread_start(worker, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);
+    if (kernel_thread_start(enabled == 4 ? log_worker : worker, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);
 }

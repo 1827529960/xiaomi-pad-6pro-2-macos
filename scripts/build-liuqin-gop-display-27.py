@@ -453,7 +453,7 @@ def compile_cpp(src, dst, extra=()):
     run(cmd, cwd=r['directory'])
 
 
-def compile_c(src, dst, recipe='osfmk/DEVELOPMENT/startup.o.json'):
+def compile_c(src, dst, recipe='osfmk/DEVELOPMENT/startup.o.json', extra=()):
     """A C board core with the flags of one kernel C file (osfmk for the cores, bsd for the VFS readers)."""
     rc = json.loads((ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837' / recipe).read_text().strip().rstrip(','))
     cmd, args, i = [], rc['arguments'], 0
@@ -470,7 +470,7 @@ def compile_c(src, dst, recipe='osfmk/DEVELOPMENT/startup.o.json'):
         elif not value.startswith('-W'):
             cmd.append(value)
         i += 1
-    cmd += ['-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only', '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-I', str(ROOT / 'kits/sheng')]
+    cmd += ['-Wall', '-Wextra', '-Werror', '-mgeneral-regs-only', '-I', str(ROOT / '.cache/xnu-work/osfmk'), '-I', str(ROOT / 'kits/sheng'), *extra]
     run(cmd, cwd=rc['directory'])
 
 
@@ -844,6 +844,11 @@ xhci_header += f'}};\nstatic_assert(sizeof(AppleUSBXHCI)=={xhci_abi["instance_si
 usb_flags = ('-I', str(USB_OUT), '-I', str(USB), '-I', str(KITS))
 compile_cpp(USB / 'QcomDwc3.cpp', USB_OUT / 'QcomDwc3.o', usb_flags)
 compile_cpp(KITS / 'UsbProbe.cpp', USB_OUT / 'UsbProbe.o', usb_flags)
+# usb=4: the kernel's messages on a serial port of the cable, over the polled controller core of QcomXnuUsbDebug.
+USB_LOG = DEVICE / 'drivers/QcomXnuUsbDebug'
+usb_log_sources = [KITS / 'UsbLog.c', USB_LOG / 'usb/Dwc3.c']
+for source_c in usb_log_sources:
+    compile_c(source_c, USB_OUT / (source_c.stem + '.o'), extra=('-I', str(USB_LOG)))
 usb_raw = (USB_OUT / 'QcomDwc3.o').read_bytes()
 usb_found = object_symbols(usb_raw)
 usb_bindings = {n: int(v, 16) + slide for n, v in usb_abi['bindings'].items()}
@@ -900,7 +905,8 @@ for stem in ('usb-bindings', 'usb-addresses'):
 usb_late = USB_OUT / 'QcomDwc3.late.o'
 run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_QcomDwc3.cpp',
      USB_OUT / 'QcomDwc3.o', usb_late])
-input_objects += [usb_late, USB_OUT / 'usb-bindings.o', USB_OUT / 'usb-addresses.o', USB_OUT / 'UsbProbe.o']
+input_objects += [usb_late, USB_OUT / 'usb-bindings.o', USB_OUT / 'usb-addresses.o', USB_OUT / 'UsbProbe.o'] + \
+    [USB_OUT / (source_c.stem + '.o') for source_c in usb_log_sources]
 
 # SoftwareAES (IOAESAccelerator): AppleImage4 starts on /defaults and waits without limit for an
 # IOAESAccelerator service, holding IOKit busy and delaying configd/en0/SpringBoard by 240 seconds.
@@ -1015,6 +1021,11 @@ sources = [
     KITS / 'BootDiagExport.c',
     KITS / 'AppleARMBacklight.cpp',
     KITS / 'UsbProbe.cpp',
+    KITS / 'UsbLog.h',
+    KITS / 'UsbLogSession.h',
+    *usb_log_sources,
+    USB_LOG / 'usb/Dwc3.h',
+    USB_LOG / 'usb/Dwc3Regs.h',
     KITS / 'GeniI2c.c',
     KITS / 'GeniI2c.h',
     USB / 'QcomDwc3.cpp',

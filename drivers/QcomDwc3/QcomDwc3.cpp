@@ -718,6 +718,17 @@ extern "C" bool qcom_ucsi_connection(uint32_t *generation, uint32_t *status) {
 }
 // The hardware, before the classes exist: a failure leaves the system running with USB off.
 extern "C" bool qcom_dwc3_bring_up(void) {return bringUp();}
+// For a port of the board's own in place of Apple's class (usb=4, after a bring-up that worked): the PHYs kept awake and the cable's
+// voltage reported, as QcomDwc3Xdci does in its reset and power-on. The core's registers from kCore, or nullptr.
+extern "C" volatile uint32_t *qcom_dwc3_registers(void) {
+    Region core = {};
+    if (!mapRegion(core, kCore, 0x10000)) return nullptr;
+    core.va[0xc200 / 4] = core.va[0xc200 / 4] & ~(1u << 6 | 1u << 8);
+    core.va[0xc2c0 / 4] = core.va[0xc2c0 / 4] & ~(1u << 17);
+    barrier();
+    vbusOverride(true);
+    return core.va;
+}
 // After the module's metaclasses are registered: publish the provider and start the controller.
 // For bring-up (usb=2): what the core and the SMMU see while the system stack runs, sampled about every 5 ms for the link state.
 // cycle (usb=3) also takes the controller off the bus and back once, the path a cable removal runs, for an unattended host check.
