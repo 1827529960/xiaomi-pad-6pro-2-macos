@@ -24,6 +24,7 @@
 extern "C" const uint8_t PongAdrenoSqeFirmware[], PongAdrenoZapMdt[], PongAdrenoZapCode[], PongAdrenoZapSignature[];
 extern "C" const size_t PongAdrenoSqeFirmwareBytes, PongAdrenoZapMdtBytes, PongAdrenoZapCodeBytes, PongAdrenoZapSignatureBytes;
 extern "C" volatile uint32_t native_adreno_wc_enabled;
+extern "C" volatile uint32_t native_adreno_io_coherent, native_adreno_owned_coherent;
 extern "C" volatile uint32_t native_adreno_cp_aperture[4];
 extern "C" uint64_t (*native_adreno_vm_now_us)(void);
 extern "C" void native_adreno_gpu_interrupt(uint32_t status);
@@ -230,6 +231,14 @@ static bool wait_bootstrap(uint32_t wptr, const char *phase)
          (uint64_t(rd(GEN7_RBBM_STATUS)) << 32) | rd(GEN7_CP_HW_FAULT));
     (void)faulted();
     return false;
+}
+
+/* CP_MEMCPY of one page, then CP_WAIT_MEM_WRITES. */
+static bool copy_page(uint64_t from, uint64_t to)
+{
+    uint32_t words[7] = {0, GpuPageBytes / 4, uint32_t(from), uint32_t(from >> 32), uint32_t(to), uint32_t(to >> 32), 0}, fence = 0;
+    return AdrenoPM4Type7(0x75, 5, &words[0]) == AdrenoPM4Success && AdrenoPM4Type7(0x12, 0, &words[6]) == AdrenoPM4Success &&
+        !gpu->ring.submit(words, 7, &fence) && wait_fence(fence);
 }
 
 static int scm4(uint32_t fn, uint32_t info, uint64_t p0, uint64_t p1, uint64_t p2, uint64_t p3,
@@ -591,6 +600,15 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
         PE_parse_boot_argn("gpu-wc", &wc, sizeof(wc));
         native_adreno_wc_enabled = wc ? 1 : 0;
     }
+    /* gpu-owned-coherent=1 (macOS: package/BootWatchdogPolicy.c) offers clients cached coherent memory, if it proves to be coherent. */
+    unsigned owned = 0;
+    PE_parse_boot_argn("gpu-owned-coherent", &owned, sizeof(owned));
+    const PongCoherence coherence = PongAdrenoTryCoherence(vm, copy_page);
+    native_adreno_io_coherent = coherence.proven;
+    native_adreno_owned_coherent = owned != 0;
+    note(coherence.proven ? "GPU sees CPU caches" : "GPU does not see CPU caches", unsigned(coherence.status),
+         (uint64_t(coherence.attempts) << 32) | coherence.stale_lines,
+         (uint64_t(coherence.read) << 32) | (coherence.written << 16) | coherence.written_memory);
     openCpAperture();
     const uint64_t va_size = gpu->input_bits > 32 ? (UINT64_C(1) << gpu->input_bits) - GpuClientVaStart : 0;
     gpu->backend = {

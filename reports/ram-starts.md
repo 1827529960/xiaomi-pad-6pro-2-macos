@@ -1,6 +1,6 @@
 # 临时启动记录（12 GB + 256 GB，华星屏）
 
-都用 `fastboot boot boot.img` 从内存启动，没有写入任何分区。屏幕内容由照片抄录，略去栈帧与内存页数。
+都用 `fastboot boot` 从内存启动。前两次没有写入任何分区；第 3 次之前经机主同意把系统镜像写入 `userdata`，其余分区没有改动。屏幕内容由照片抄录，略去栈帧与内存页数。
 
 ## 第 1 次：2026-12-25 15:44（+08）
 
@@ -37,3 +37,27 @@ IO reads=0 failures=0 pubPhase=0 window=4294967295
 - `manifest=1`：分区开头是安卓的数据，没有 `SHNGROOT` 标记。
 
 这次只证明了少量读取。写入、持续读取和根卷挂载都没有验证；触摸、USB、GPU 等驱动只能确认没有让内核停止，功能没有验证。
+
+## 第 3 次：2026-12-25 17:06（+08），已写入系统镜像
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `44cc7b07abe481f05e230ee7b2d651c28f295df6`，UniXNU 核心 `733ec93` |
+| 附加参数 | `data-reset=1 exec-log=1 vc-text=1 build-tag=a`（`data-reset=1` 只用于首次安装，会重建数据卷） |
+| 启动镜像 SHA-256 | `9011b9c1ea7761278262e7139d533c4de6dc0c6178093dd2b8ae648267704161` |
+| 写入 | `fastboot flash userdata`，稀疏格式分 22 段，每段都返回 OKAY，共 427.657 秒 |
+
+macOS 的用户态已经运行：launchd 正常启动各个服务，它们从 `disk2s1`（APFS）读取文件，多数正常退出。启动后约 9 分钟仍在运行，内核没有停止。
+
+没有出现桌面。`WindowServer` 能打开显示设备，然后自行中止，launchd 再次启动它，如此循环：
+
+```text
+exec: pid 482 WindowServer
+request_power_change fId 17 second_external 0 powerstate 1 fdisplaytype 0
+AMFI: Denying core dump for pid 482 (WindowServer)
+exit: pid 482 WindowServer status 0x6 reason 2:6 flags 0
+```
+
+照片里没有显卡驱动的日志，所以不知道 Adreno 730 本身有没有启动。源码里能确定一处缺陷：驱动从不上报“显卡能看到 CPU 缓存”，Turnip 因此不提供带缓存的一致内存，metal2vulkan 会拒绝这块显卡，`WindowServer` 等不到 Metal 设备就会中止。`drivers/LiuqinAdreno/LiuqinAdrenoCoherence.cpp` 改为先在硬件上验证读写两个方向，再据此上报。
+
+数据卷重启后能否保留、触摸和 USB 都没有验证。

@@ -143,6 +143,7 @@ sources += [
     LIUQIN_ADRENO / 'PongAdrenoZap.c',
     LIUQIN_ADRENO / 'PongAdrenoCp.cpp',
     LIUQIN_ADRENO / 'PongAdrenoPlatform.cpp',
+    LIUQIN_ADRENO / 'LiuqinAdrenoCoherence.cpp',
     LIUQIN_ADRENO / 'LiuqinAdrenoPublish.cpp',
 ]
 

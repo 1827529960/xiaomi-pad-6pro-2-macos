@@ -19,6 +19,14 @@ struct PongCpBackend {
     unsigned output_bits;
     bool (*healthy)();
 };
+/* What the GPU and the CPU saw of each other's writes to one cached buffer (LiuqinAdrenoCoherence.cpp): of 64 lines those memory was
+ * behind on before the GPU read them, then words of 1024. */
+struct PongCoherence {
+    unsigned attempts, stale_lines, read, written, written_memory;
+    IOReturn status;
+    bool proven;
+};
+PongCoherence PongAdrenoTryCoherence(NativeAdrenoVm *,bool (*copy_page)(uint64_t from,uint64_t to));
 /* prepare is called while GX and the CM3 are still stopped; nothing published.
  * start requires the actual GMU power ACK, GX OOB and START ACK. */
 IOReturn PongAdrenoCpPrepare(const PongCpOps *);
