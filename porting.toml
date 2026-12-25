@@ -4,7 +4,7 @@ schema_version = 1
 name = "liuqin"
 soc = "SM8475"
 os_profile = "macos-27.3-26C5035r"
-summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8 GB / 128 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Build-tested only; no real-device validation. Do not flash."
+summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 12 GB / 256 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Started once from RAM on the tablet, where the kernel stopped early; nothing has been flashed. Do not flash."
 
 [[area]]
 id = "configuration"
@@ -31,10 +31,12 @@ procedure = [
 findings = [
   "The official main macOS core requires the full upstream diagnostic support files; liuqin keeps the upstream BootLog/BootDiagExport/BootWatchdogPolicy/SourceRootBinding/SourceRootPolicies implementations and only supplies documented weak defaults for providers liuqin does not select.",
   "The upstream SM8475 device package is vendored locally as soc/sm8475; the official SM8550 SoC source is not compatible with liuqin.",
+  "An exported device tree node with an interrupts property stops XNU in IODTGetICellCounts(), as /arm-io/gpu did on the tablet on 2026-12-25; scripts/check-liuqin.py refuses one.",
+  "drivers/ copied from official main carry Pad 6S Pro (SM8550) register addresses and still build; scripts/check-liuqin.py refuses them in ShengUfs, QcomDwc3 and ShengHidInput.",
   "Device-side core patches are applied by scripts/package.sh and .github/workflows/macos-lab.yml. patches/unixnu/0004-rust-pac-rewrite-outlined-x28.patch carries the upstream #361 outlined tail-call x0-x28 classification (fixes FAIL-CLOSED br x23 in _OUTLINED_FUNCTION_37 on Rust 1.98).",
 ]
 completion = ["board.toml, defconfigs, patches and local helpers resolve through defconfig, fetch and status."]
-limits = ["No hardware boot or peripheral verification has been performed for this macOS 27.3 configuration; the Android boot image fits boot_a (192 MiB) but has never been flashed."]
+limits = ["One temporary start on the tablet (fastboot boot, 2026-12-25) stopped before any driver ran, so no peripheral is verified; the Android boot image fits boot_a (192 MiB) but has never been flashed."]
 next_action = ["When hardware testing is explicitly requested, boot the local build non-destructively with fastboot boot and collect serial/log evidence before any flashing."]
 evidence = [
   { kind = "source", reference = "board.toml", result = "Format 2 board configuration for liuqin macOS 27.3 (26C5035r), 16 KiB default with 4 KiB fallback." },
@@ -64,7 +66,7 @@ findings = [
   "The DTS leaves the GPU, GMU and GPU SMMU nodes disabled: no driver in this build reads them, and the exported GPU interrupts property made XNU abort in IODTGetICellCounts() on this tablet (2026-12-25).",
 ]
 completion = ["UEFI firmware volume and boot.img assemble locally with zero static check errors."]
-limits = ["Firmware images are build-tested only and have not been booted on hardware."]
+limits = ["Run once on the tablet (fastboot boot, 2026-12-25): UEFI, its display output and the hand-off to the kernel worked. Nothing later in the boot is verified."]
 next_action = ["Boot the assembled image from RAM only after explicit device-testing approval."]
 evidence = [
   { kind = "source", reference = "scripts/check-liuqin.py", result = "Static preflight checks DTB reservations, memory map, 128 GB userdata geometry, Tianma touch firmware identities and root-policy headers." },
@@ -116,6 +118,9 @@ procedure = [
 findings = [
   "Official main no longer ships the earlier liuqin owner wrapper helpers; SourceRootBinding.cpp now provides native_owner_boot_manifest_provided, native_owner_cache_diagnostic and native_owner_publish_boot_manifest_seeded while keeping upstream verification.",
   "The upstream BootLog.c and BootDiagExport.c expect full diagnostic providers; liuqin generates hidden weak defaults for unselected providers at build time.",
+  "ShengUfs is official main with this chip's values: compatible qcom,sm8475-ufshc, apps SMMU stream 0xe0 and the GCC UFS block at 0x87000. The stream and the compatible agree with the tablet's Android device tree (1696108518/uefi-liuqin Resources/DTBs/liuqin.dtb), and jcs66/UniXNU-liuqin-ipados27 reads UFS on this model with all three.",
+  "Also as in that port: the host's six clock branches are switched on before use, SMMU registers are accessed with one plain load or store each, and request descriptors are written in 4-byte stores. Its unverified-read switch and relaxed root publication were not taken.",
+  "Hardware IO coherence and WriteBooster are off unless native-ufs-coherent=1 or native-ufs-wb=1 is given; neither has run on SM8475.",
 ]
 completion = ["Root policy tables verify against the shipped signed headers and static kernel preflight reports all three windows."]
 limits = ["UFS and root mounting are build-tested only; hardware verification is pending."]
@@ -144,14 +149,17 @@ id = "input"
 status = "implemented"
 components = ["QcomGeniSpi", "ShengHidInput", "ShengNovatekTouch"]
 paths = ["drivers/ShengHidInput/**", "drivers/ShengNovatekTouch/**", "package/TouchProbe.cpp", "package/ButtonProbe.cpp", "package/HidInputProbe.cpp", "package/TouchBoard.h", "package/TouchLid.h", "firmware/novatek/**"]
-inputs = ["Tianma panel touch firmware novatek_nt36532_m81_fw_tm.bin (default touch-fw=1), CSOT firmware also present for touch-fw=0."]
-configuration = ["kernel_args enable touch=4, touch-hid=1, touch-fw=1, buttons=1 and offline-hid-input=1.", "ShengHidInput and ShengNovatekTouch were updated from official main; liuqin retains its touch probe/firmware selection logic."]
+inputs = ["CSOT panel touch firmware novatek_nt36532_m81_fw_csot.bin (touch-fw=0, the panel of this tablet), Tianma firmware also present for touch-fw=1."]
+configuration = ["kernel_args enable touch=4, touch-hid=1, touch-fw=0, buttons=1 and offline-hid-input=1.", "ShengHidInput and ShengNovatekTouch were updated from official main; liuqin retains its touch probe/firmware selection logic."]
 procedure = ["Check touch firmware hash during preflight; inspect HID input rows after a future hardware boot."]
-findings = ["The liuqin board compiles both touch firmware blobs and selects Tianma by default."]
+findings = [
+  "The liuqin board compiles both touch firmware blobs and selects CSOT.",
+  "ShengHidInput scales touch coordinates by this panel's 1800 x 2880 (package/TouchBoard.h); official main divides by the Pad 6S Pro's 3048 x 2032.",
+]
 completion = ["Touch and button probes compile and link."]
 limits = ["Touch, pen/cover and button behavior are not hardware-tested."]
 next_action = ["Verify touch reports and button events on hardware."]
-evidence = [{ kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=1." }]
+evidence = [{ kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=0." }]
 
 [[area]]
 id = "gpu"
@@ -173,9 +181,9 @@ status = "implemented"
 components = ["QcaBluetooth", "QcomDwc3"]
 paths = ["drivers/QcaBluetooth/**", "drivers/QcomDwc3/**", "drivers/LiuqinWifi/**", "drivers/LiuqinIdentityEthernet/**", "package/BluetoothProbe.cpp", "package/BluetoothFirmware.c", "package/WifiFirmware.c", "package/UsbProbe.cpp", "scripts/build-qca-bluetooth.py", "scripts/build-bluetooth-userspace.py", "scripts/stage-bluetooth-firmware.py", "scripts/build-identity-ethernet.py"]
 inputs = ["QCA6490 Bluetooth firmware manifest pinned to linux-firmware commit 8ac1360fee2a2144c9ece5a629fc868562ac5985 (hpbtfw21.tlv, hpnv21.bin, hpnv21g.bin).", "Synthetic built-in Ethernet identity controller; Wi-Fi disabled by default (wifi=0)."]
-configuration = ["QcaBluetooth and QcomDwc3/QcomGeniSpi updated from official main; Bluetooth userspace tools emit bluetooth-bin/bluetooth-lib addon paths expected by the sheng runtime patch.", "liuqin BluetoothFirmware.c accepts the pinned hpbtfw/hpnv names; WifiFirmware.c uses the upstream full diagnostic implementation."]
+configuration = ["QcaBluetooth, QcomGeniSpi and the UCSI part of QcomDwc3 are official main; the rest of QcomDwc3 is jcs66/UniXNU-liuqin-ipados27 b831d6a, written for this model. Bluetooth userspace tools emit bluetooth-bin/bluetooth-lib addon paths expected by the sheng runtime patch.", "liuqin BluetoothFirmware.c accepts the pinned hpbtfw/hpnv names; WifiFirmware.c uses the upstream full diagnostic implementation."]
 procedure = ["Stage Bluetooth firmware with scripts/stage-bluetooth-firmware.py during packaging; inspect USB/Bluetooth rows on a future hardware boot."]
-findings = ["QCA6490 Bluetooth file naming differs from the sheng QCA7801 names, so liuqin keeps the pinned hpbtfw/hpnv validation.", "Wi-Fi is not enabled in the default macOS configuration."]
+findings = ["QCA6490 Bluetooth file naming differs from the sheng QCA7801 names, so liuqin keeps the pinned hpbtfw/hpnv validation.", "Wi-Fi is not enabled in the default macOS configuration.", "The USB rails (ldob5, ldoc10, smpb10, ldob2), PHY and repeater differ from the Pad 6S Pro, whose values official QcomDwc3 holds; the liuqin driver is USB 2 only."]
 completion = ["Bluetooth probe, userspace builder and USB controllers compile and link."]
 limits = ["Bluetooth, USB and network behavior are not hardware-tested; Wi-Fi is disabled."]
 next_action = ["Test USB gadget/host and Bluetooth bring-up when hardware testing is permitted."]

@@ -95,8 +95,8 @@ static void install(IORegistryEntry *) {}
 #else
 enum {kSlots=256,kDispatch=198,kGetType=18,kGetInteger=23,kSetInteger=24,kGetFixed=25,kContacts=256};
 enum : uint32_t {kDigitizer=11,kX=0xB0000,kY=0xB0001,kIndex=0xB0005,kMask=0xB0007,kTouch=0xB0009,kMaskTouch=2,kFromEdgeTip=0x800};
-// 48 panel pixels of 3048 x 2032 (the sweet reference uses 48 px), in the driver's normalised IOFixed coordinates.
-static const int32_t kEdgeX=48*65536/3048,kEdgeY=48*65536/2032;
+// 48 panel pixels of 1800 x 2880 (the sweet reference uses 48 px), in the driver's normalised IOFixed coordinates.
+static const int32_t kEdgeX=48*65536/1800,kEdgeY=48*65536/2880;
 #if __has_feature(ptrauth_calls)
 static void (*originalDispatch)(IOService *,OSObject *,IOOptionBits);
 #else
@@ -324,7 +324,7 @@ class NativeHidInput : public IOHIDDevice {
         for(unsigned i=0;i<count;++i){ids[i]=native_touch_ids[i];xs[i]=native_touch_xs[i];ys[i]=native_touch_ys[i];}
         __asm__ volatile("dmb ish":::"memory");
         if(native_touch_seq!=before)return;      // torn read: retry on next notify or tick
-        // Sizes follow the axis maxima of the touch core: 30480 long, 20320 short, mapped to the same 0..32767 range.
+        // Sizes follow the panel (TB_PANEL_X_MAX x TB_PANEL_Y_MAX in TouchBoard.h: 1800 x 2880 pixels in tenths), mapped to the same 0..32767 range.
         unsigned char report[1+TOUCH_FINGERS*6+1]={3};
         unsigned slot=0;
         int nextIds[TOUCH_FINGERS],nextX[TOUCH_FINGERS],nextY[TOUCH_FINGERS];
@@ -354,7 +354,7 @@ class NativeHidInput : public IOHIDDevice {
                 for(unsigned j=0;j<TOUCH_FINGERS && !previouslyDown;++j)
                     previouslyDown=self->prevIds[j]>=0 && (ids[i]&0xff)==(self->prevIds[j]&0xff);
                 if(previouslyDown!=(pass==0))continue;
-                unsigned x=transformCoordinate(xs[i],30480),y=transformCoordinate(ys[i],20320);
+                unsigned x=transformCoordinate(xs[i],18000),y=transformCoordinate(ys[i],28800);
                 unsigned char *f=report+1+slot*6;
                 f[0]=3;f[1]=(unsigned char)(ids[i]&0xff);f[2]=(unsigned char)x;f[3]=(unsigned char)(x>>8);f[4]=(unsigned char)y;f[5]=(unsigned char)(y>>8);
                 nextIds[downCount]=ids[i];nextX[downCount]=(int)x;nextY[downCount]=(int)y;

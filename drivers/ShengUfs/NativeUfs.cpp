@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Native sheng SM8550 UFS bring-up. Default-off: no MMIO is touched unless
+// Native liuqin SM8475 UFS bring-up. Default-off: no MMIO is touched unless
 // native-ufs-probe=1 is present. This is a register probe, not a storage driver.
 #include <IOKit/IOService.h>
 #include <IOKit/IOPlatformExpert.h>
@@ -98,9 +98,13 @@ public:
 
 OSDefineMetaClassAndStructors (NativeUfs, IOService)
 
+// One plain load or store per call. On SM8475 the hypervisor (Gunyah) traps the apps SMMU's registers and can only emulate an access that
+// reports its syndrome (ESR_EL2.ISV=1): a post-indexed or paired access, which the compiler may choose for a volatile dereference, aborts.
 static uint32_t read32 (uintptr_t base, unsigned offset)
 {
-  return *reinterpret_cast<volatile uint32_t *> (base + offset);
+  uint32_t value;
+  __asm__ volatile ("ldr %w0, [%1]" : "=r" (value) : "r" (base + offset) : "memory");
+  return value;
 }
 
 // A context bank's output address size (TCR2 PASize) as the SMMU supports it: IDR2 OAS (bits 7:4), same encoding
@@ -112,7 +116,7 @@ static uint32_t smmuOutputSize (uintptr_t smmu)
 }
 static void write32 (uintptr_t base, unsigned offset, uint32_t value)
 {
-  *reinterpret_cast<volatile uint32_t *> (base + offset) = value;
+  __asm__ volatile ("str %w0, [%1]" :: "r" (value), "r" (base + offset) : "memory");
 }
 
 static bool contains (const char *data, size_t length, const char *needle)
@@ -133,6 +137,12 @@ static bool contains (const char *data, size_t length, const char *needle)
   return false;
 }
 
+// liuqin's device tree: "qcom,sm8475-ufshc", "qcom,ufshc", "jedec,ufs-2.0".
+static bool isUfsHost (const char *text, size_t length)
+{
+  return text && contains (text, length, "qcom,sm8475-ufshc");
+}
+
 IOService *NativeUfs::probe (IOService *provider, SInt32 *score)
 {
   native_ufs_probe_calls = native_ufs_probe_calls + 1;
@@ -151,11 +161,9 @@ IOService *NativeUfs::probe (IOService *provider, SInt32 *score)
   OSString *string = OSDynamicCast (OSString, property);
   bool match = false;
   if (data) {
-    const char *text = static_cast<const char *> (data->getBytesNoCopy ());
-    match = text && contains (text, data->getLength (), "qcom,sm8550-ufshc");
+    match = isUfsHost (static_cast<const char *> (data->getBytesNoCopy ()), data->getLength ());
   } else if (string) {
-    const char *text = string->getCStringNoCopy ();
-    match = text && contains (text, string->getLength (), "qcom,sm8550-ufshc");
+    match = isUfsHost (string->getCStringNoCopy (), string->getLength ());
   }
   if (!match) {
     return nullptr;
@@ -179,7 +187,7 @@ bool NativeUfs::waitSet (uintptr_t base, unsigned offset, uint32_t mask, unsigne
 }
 
 // Read-only inspection (native-ufs-probe=2): reports what firmware left behind.
-// The physical windows are the sheng board DT's own GCC (0x100000) and UFS host
+// The physical windows are the liuqin board DT's own GCC (0x100000) and UFS host
 // (0x1d84000, 0x3000) ranges. The controller is read only if the GCC says its
 // GDSC is powered and the AXI/AHB branches are running; nothing is written.
 static uintptr_t mapPhys (uint64_t phys, uint64_t length, OSSharedPtr<IOMemoryMap> &keep)
@@ -193,22 +201,43 @@ static uintptr_t mapPhys (uint64_t phys, uint64_t length, OSSharedPtr<IOMemoryMa
   return keep ? static_cast<uintptr_t> (keep->getVirtualAddress ()) : 0;
 }
 
+// The host's clock branches, before its registers are used. The port that reads UFS on SM8475 hardware (jcs66/UniXNU-liuqin-ipados27
+// c556f76) makes sure of the same six; what this tablet's boot loader leaves off is not measured. A branch that is on is left alone.
+static void ensureUfsClocks (void)
+{
+  OSSharedPtr<IOMemoryMap> gccMap;
+  const uintptr_t gcc = mapPhys (GCC_BASE + GCC_UFS_WINDOW, 0x1000, gccMap);
+  if (!gcc) return;
+  static constexpr unsigned branches[] = {
+    GCC_UFS_PHY_AXI_ENABLE, GCC_UFS_PHY_AHB_ENABLE, GCC_UFS_PHY_UNIPRO_CORE_ENABLE, GCC_UFS_PHY_ICE_CORE_ENABLE,
+    GCC_AGGRE_UFS_PHY_AXI_ENABLE, GCC_UFS_PHY_RX_SYMBOL1_ENABLE,
+  };
+  for (unsigned branch : branches) {
+    const unsigned offset = branch - GCC_UFS_WINDOW;
+    const uint32_t value = read32 (gcc, offset);
+    if (value & GCC_UFS_BRANCH_ENABLE_BIT) continue;
+    write32 (gcc, offset, value | GCC_UFS_BRANCH_ENABLE_BIT);
+    __asm__ volatile ("dsb sy" ::: "memory");
+    for (unsigned spin = 0; spin < 10000 && (read32 (gcc, offset) & 0x80000000U); ++spin) IODelay (1);   // CBCR bit31 CLK_OFF
+  }
+}
+
 void NativeUfs::inspect (void)
 {
-  OSSharedPtr<IOMemoryMap> gccMap, memPhyMap, hcMap;
-  uintptr_t gcc = mapPhys (GCC_BASE + 0x77000, 0x1000, gccMap);
-  uintptr_t memPhy = mapPhys (GCC_BASE + 0x9e000, 0x1000, memPhyMap);
-  if (!gcc || !memPhy) {
-    panic ("NATIVE_UFS inspect: GCC map failed gcc=%p memphy=%p", (void *) gcc, (void *) memPhy);
+  OSSharedPtr<IOMemoryMap> gccMap, hcMap;
+  uintptr_t gcc = mapPhys (GCC_BASE + GCC_UFS_WINDOW, 0x1000, gccMap);
+  if (!gcc) {
+    panic ("NATIVE_UFS inspect: GCC map failed");
   }
-  uint32_t gdsc = read32 (gcc, GCC_UFS_PHY_GDSCR - 0x77000);
-  uint32_t axi = read32 (gcc, GCC_UFS_PHY_AXI_ENABLE - 0x77000);
-  uint32_t ahb = read32 (gcc, GCC_UFS_PHY_AHB_ENABLE - 0x77000);
-  uint32_t unipro = read32 (gcc, GCC_UFS_PHY_UNIPRO_CORE_ENABLE - 0x77000);
-  uint32_t txs = read32 (gcc, GCC_UFS_PHY_TX_SYMBOL0_ENABLE - 0x77000);
-  uint32_t rxs = read32 (gcc, GCC_UFS_PHY_RX_SYMBOL0_ENABLE - 0x77000);
-  uint32_t aux = read32 (gcc, GCC_UFS_PHY_PHY_AUX_ENABLE - 0x77000);
-  uint32_t memGdsc = read32 (memPhy, 0);
+  uint32_t gdsc = read32 (gcc, GCC_UFS_PHY_GDSCR - GCC_UFS_WINDOW);
+  uint32_t axi = read32 (gcc, GCC_UFS_PHY_AXI_ENABLE - GCC_UFS_WINDOW);
+  uint32_t ahb = read32 (gcc, GCC_UFS_PHY_AHB_ENABLE - GCC_UFS_WINDOW);
+  uint32_t unipro = read32 (gcc, GCC_UFS_PHY_UNIPRO_CORE_ENABLE - GCC_UFS_WINDOW);
+  uint32_t txs = read32 (gcc, GCC_UFS_PHY_TX_SYMBOL0_ENABLE - GCC_UFS_WINDOW);
+  uint32_t rxs = read32 (gcc, GCC_UFS_PHY_RX_SYMBOL0_ENABLE - GCC_UFS_WINDOW);
+  uint32_t aux = read32 (gcc, GCC_UFS_PHY_PHY_AUX_ENABLE - GCC_UFS_WINDOW);
+  uint32_t ice = read32 (gcc, GCC_UFS_PHY_ICE_CORE_ENABLE - GCC_UFS_WINDOW);
+  uint32_t aggre = read32 (gcc, GCC_AGGRE_UFS_PHY_AXI_ENABLE - GCC_UFS_WINDOW);
   // GDSCR bit31 PWR_ON; CBCR bit31 CLK_OFF.
   bool powered = (gdsc & 0x80000000U) != 0;
   // Hardware 2026-10-17: AXI running, AHB enabled but CLK_OFF (bit31). With bit1 (HW gating)
@@ -229,12 +258,12 @@ void NativeUfs::inspect (void)
     }
   }
   panic ("NATIVE_UFS inspect\n"
-         "gdsc=%08x memphygdsc=%08x\n"
+         "gdsc=%08x ice=%08x aggre=%08x\n"
          "axi=%08x ahb=%08x unipro=%08x\n"
          "txsym=%08x rxsym=%08x aux=%08x\n"
          "hc_read=%u cap=%08x ver=%08x\n"
          "is=%08x hcs=%08x hce=%08x utrlba=%08x",
-         gdsc, memGdsc, axi, ahb, unipro, txs, rxs, aux, readHc, cap, ver, is, hcs, hce, utrlba);
+         gdsc, ice, aggre, axi, ahb, unipro, txs, rxs, aux, readHc, cap, ver, is, hcs, hce, utrlba);
 }
 
 // Adopt the controller the firmware left running (native-ufs-probe=3) and issue
@@ -296,7 +325,7 @@ static void zero32 (void *start, size_t length)
 
 // Give the UFS stream a pass-through mapping the way Linux does on this firmware.
 // Hardware 2026-10-17: after hand-off apps_smmu has sCR0 = 0x002f0406 (USFCFG=1, unmatched
-// streams fault), no stream-match entry for the UFS host (ID 0x60, `iommus = <&apps_smmu 0x60
+// streams fault), no stream-match entry for the UFS host (ID 0xe0, `iommus = <&apps_smmu 0xe0
 // 0x0>` in the board DT), a TYPE=BYPASS S2CR reads back as FAULT, and sCR0 writes are ignored.
 // Linux (drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c, qcom_smmu_cfg_probe + qcom_smmu_write_s2cr,
 // "bypass_quirk") meets exactly this: it reserves the LAST context bank (num_context_banks-1),
@@ -467,6 +496,7 @@ static void dpuEnable (uintptr_t smmu, uintptr_t cb, uint32_t bank, uint32_t smr
 }
 static uintptr_t gExtraSmmu, gExtraCb;
 static unsigned gExtraBank;
+static constexpr uint16_t kUfsStream = 0xe0;   // the UFS host's apps SMMU stream on SM8475 (SM8550: 0x60)
 
 static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, uint32_t *report,
                               uint64_t dma, uint64_t bytes, unsigned startFromTop = 0)
@@ -514,6 +544,7 @@ static void smmuBypassStream (uint16_t stream, OSSharedPtr<IOMemoryMap> &keep, u
 
 void NativeUfs::adoptAndRead (unsigned level)
 {
+  ensureUfsClocks ();
   OSSharedPtr<IOMemoryMap> hcMap;
   uintptr_t hc = mapPhys (UFS_HC_BASE, UFS_HC_SIZE, hcMap);
   if (!hc) {
@@ -557,7 +588,7 @@ void NativeUfs::adoptAndRead (unsigned level)
   unsigned stopLoops = 10000;
   while ((read32 (hc, 0x60) & 1) && stopLoops--) IODelay (10);
   if (read32 (hc, 0x60) & 1) panic ("NATIVE_UFS adopt: request list did not stop");
-  smmuBypassStream (0x60, smmuMap, smmuReport, phys, 16384);
+  smmuBypassStream (kUfsStream, smmuMap, smmuReport, phys, 16384);
   write32 (hc, 0x50, static_cast<uint32_t> (phys));
   write32 (hc, 0x54, static_cast<uint32_t> (phys >> 32));
   write32 (hc, 0x20, 0xffffffffU);  // clear stale status
@@ -589,19 +620,19 @@ void NativeUfs::adoptAndRead (unsigned level)
     }
     uint64_t ucdPhys = phys + ucdOffset;
     uint32_t direction = length ? (toHost ? 2U : 1U) : 0U;
-    *reinterpret_cast<uint32_t *> (utrd + 0) = 0x10000000U | (direction << 25);
-    *reinterpret_cast<uint32_t *> (utrd + 8) = 0x0fU;     // OCS: not completed
-    *reinterpret_cast<uint32_t *> (utrd + 16) = static_cast<uint32_t> (ucdPhys);
-    *reinterpret_cast<uint32_t *> (utrd + 20) = static_cast<uint32_t> (ucdPhys >> 32);
-    *reinterpret_cast<uint32_t *> (utrd + 24) = (512U >> 2) | ((rspOffset >> 2) << 16);   // response length | offset (dwords)
+    *reinterpret_cast<volatile uint32_t *> (utrd + 0) = 0x10000000U | (direction << 25);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 8) = 0x0fU;     // OCS: not completed
+    *reinterpret_cast<volatile uint32_t *> (utrd + 16) = static_cast<uint32_t> (ucdPhys);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 20) = static_cast<uint32_t> (ucdPhys >> 32);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 24) = (512U >> 2) | ((rspOffset >> 2) << 16);   // response length | offset (dwords)
     uint32_t prdEntries = length ? 1U : 0U;
-    *reinterpret_cast<uint32_t *> (utrd + 28) = prdEntries | ((prdtOffset >> 2) << 16);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 28) = prdEntries | ((prdtOffset >> 2) << 16);
     if (length) {
       uint64_t dataPhys = phys + dataOffset;
       uint8_t *prd = ucd + prdtOffset;
-      *reinterpret_cast<uint32_t *> (prd + 0) = static_cast<uint32_t> (dataPhys);
-      *reinterpret_cast<uint32_t *> (prd + 4) = static_cast<uint32_t> (dataPhys >> 32);
-      *reinterpret_cast<uint32_t *> (prd + 12) = length - 1;
+      *reinterpret_cast<volatile uint32_t *> (prd + 0) = static_cast<uint32_t> (dataPhys);
+      *reinterpret_cast<volatile uint32_t *> (prd + 4) = static_cast<uint32_t> (dataPhys >> 32);
+      *reinterpret_cast<volatile uint32_t *> (prd + 12) = length - 1;
     }
     cacheClean (virt, 16384);
     write32 (hc, 0x20, 0xffffffffU);
@@ -649,12 +680,12 @@ void NativeUfs::adoptAndRead (unsigned level)
     }
     ucd[3] = 1;                     // task tag
     uint64_t ucdPhys = phys + ucdOffset;
-    *reinterpret_cast<uint32_t *> (utrd + 0) = 0x10000000U;
-    *reinterpret_cast<uint32_t *> (utrd + 8) = 0x0fU;
-    *reinterpret_cast<uint32_t *> (utrd + 16) = static_cast<uint32_t> (ucdPhys);
-    *reinterpret_cast<uint32_t *> (utrd + 20) = static_cast<uint32_t> (ucdPhys >> 32);
-    *reinterpret_cast<uint32_t *> (utrd + 24) = (512U >> 2) | ((rspOffset >> 2) << 16);
-    *reinterpret_cast<uint32_t *> (utrd + 28) = (prdtOffset >> 2) << 16;
+    *reinterpret_cast<volatile uint32_t *> (utrd + 0) = 0x10000000U;
+    *reinterpret_cast<volatile uint32_t *> (utrd + 8) = 0x0fU;
+    *reinterpret_cast<volatile uint32_t *> (utrd + 16) = static_cast<uint32_t> (ucdPhys);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 20) = static_cast<uint32_t> (ucdPhys >> 32);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 24) = (512U >> 2) | ((rspOffset >> 2) << 16);
+    *reinterpret_cast<volatile uint32_t *> (utrd + 28) = (prdtOffset >> 2) << 16;
     cacheClean (virt, 16384);
     write32 (hc, 0x20, 0xffffffffU);
     write32 (hc, 0x58, 1);
@@ -901,7 +932,7 @@ void NativeUfs::dumpFirmwareList (void)
 }
 
 // Read-only dump of the apps SMMU (apps_smmu@15000000) global register space and the stream
-// match entry for the UFS stream ID 0x60 (native-ufs-probe=7). SMMUv2 layout: sCR0 0x0,
+// match entry for the UFS stream ID (native-ufs-probe=7). SMMUv2 layout: sCR0 0x0,
 // IDR0 0x20, sGFSR 0x48, SMR(n) 0x800+4n, S2CR(n) 0xc00+4n. Nothing is written.
 void NativeUfs::inspectSmmu (void)
 {
@@ -925,7 +956,7 @@ void NativeUfs::inspectSmmu (void)
       valid++;
       typeCount[(s2cr >> 16) & 3]++;
       uint32_t mask = (smr >> 16) & 0x7fff;
-      if (match == 0xffff && (((smr ^ 0x60U) & 0x7fffU) & ~mask) == 0) {
+      if (match == 0xffff && (((smr ^ kUfsStream) & 0x7fffU) & ~mask) == 0) {
         match = index;
         matchSmr = smr;
         matchS2cr = s2cr;
@@ -935,7 +966,7 @@ void NativeUfs::inspectSmmu (void)
   panic ("NATIVE_UFS smmu\n"
          "scr0=%08x idr0=%08x idr1=%08x gfsr=%08x\n"
          "nsmr=%u valid=%u types t0=%u t1=%u t2=%u\n"
-         "sid0x60 match=%x smr=%08x s2cr=%08x",
+         "sid0xe0 match=%x smr=%08x s2cr=%08x",
          scr0, idr0, idr1, gfsr, count, valid, typeCount[0], typeCount[1], typeCount[2],
          match, matchSmr, matchS2cr);
 }
@@ -1221,7 +1252,8 @@ static uint64_t hostDmaAddress (const void *va)
 extern "C" void native_ufs_set_zero_copy (int on) { gZeroCopy = on != 0; }
 extern "C" void native_ufs_set_spin (uint32_t us) { gSpinUs = us; }
 // Stage-1 36-bit 1 GiB WB-IS identity map + 3-round read-only LBA 1 silicon data-path coherence probe.
-// Under bare SMMU bypass (CB_SCTLR=0, CBAR=0x10000), SM8550 UFS stream 0x60 does not snoop CPU caches.
+// Under bare SMMU bypass (CB_SCTLR=0, CBAR=0x10000), the SM8550 UFS stream does not snoop CPU caches. Not measured on SM8475, so the
+// mode is off here unless native-ufs-coherent=1 asks for it: the bypass with cache maintenance is what SM8475 hardware has run.
 // Enabling Stage-1 1 GiB WB-IS blocks (MAIR0=0xff, SH=IS, CBAR=0x1f300) matches Linux arm-smmu for
 // dma-coherent ufshc@1d84000. ATOS verifies translation before any UFS command; slot.ucd stays cleaned;
 // any failure goes back to SCTLR=0 bypass through a queue restart (hostRestartQueue), with the request list uncached.
@@ -1324,9 +1356,8 @@ static bool enableUfsStage1Coherent (uint64_t probePhys)
 
 static bool ufsCoherenceWanted (void)
 {
-  uint32_t wanted = 1;
-  if (PE_parse_boot_argn ("native-ufs-coherent", &wanted, sizeof (wanted)) && wanted == 0) return false;
-  return true;
+  uint32_t wanted = 0;
+  return PE_parse_boot_argn ("native-ufs-coherent", &wanted, sizeof (wanted)) && wanted == 1;
 }
 
 static uint8_t *gListCached = nullptr;   // the request list page while the CPU maps it cached (it waits for, or has, the coherence proof)
@@ -1453,11 +1484,11 @@ extern "C" int native_ufs_ah8_control (int set, int value)
   return 0;
 }
 
-// Runtime-only WriteBooster flag enablement (WriteBooster.h). Gated by native-ufs-wb (default 1; 0 disables).
+// Runtime-only WriteBooster flag enablement (WriteBooster.h). Off unless native-ufs-wb=1: not run on this device yet.
 extern "C" uint64_t native_ufs_wb_report[12] = {};
 static void hostConfigureWriteBooster (void)
 {
-  uint32_t wbWanted = 1;
+  uint32_t wbWanted = 0;
   PE_parse_boot_argn ("native-ufs-wb", &wbWanted, sizeof (wbWanted));
   ufsWbConfigure (
     native_ufs_wb_report,
@@ -1507,8 +1538,10 @@ static IOBufferMemoryDescriptor *hostContiguous (uint32_t bytes, IOOptionBits ca
     dma->release ();
     return nullptr;
   }
-  bzero (*virt, allocBytes);
-  cacheCivac (*virt, allocBytes);
+  // zero32, not bzero: DC ZVA on a write-combined list page faulted on SM8450 (reported by the SM8475 port, 2026-11-14), as it does where
+  // XNU maps such a page as device memory. The page has no cache lines to clean either.
+  zero32 (*virt, allocBytes);
+  if (cache != kIOMapWriteCombineCache) cacheCivac (*virt, allocBytes);
   return dma;
 }
 static void hostSlotsUpgrade (unsigned regionSlots, unsigned entries, bool wide, bool useWc)
@@ -1528,7 +1561,7 @@ static void hostSlotsUpgrade (unsigned regionSlots, unsigned entries, bool wide,
     OSSharedPtr<IOMemoryMap> map (list->createMappingInTask (kernel_task, 0, kIOMapAnywhere | kIOMapWriteCombineCache), OSNoRetain);
     listVirt = map ? reinterpret_cast<uint8_t *> (map->getVirtualAddress ()) : nullptr;
     if (!listVirt) { list->release (); return; }
-    for (unsigned i = 0; i < 4096; ++i) listVirt[i] = 0;
+    zero32 (listVirt, 4096);
     __asm__ volatile ("dsb sy" ::: "memory");
     gListMap = map;
   }
@@ -1579,6 +1612,7 @@ static bool hostBringUp (const char **why)
     return true;
   }
   gRootDiagnostic.stage = "controller map";
+  ensureUfsClocks ();
   gHost.hc = mapPhys (UFS_HC_BASE, UFS_HC_SIZE, gHost.hcMap);
   if (!gHost.hc) {
     *why = "controller map";
@@ -1628,14 +1662,14 @@ static bool hostBringUp (const char **why)
   hostSlotGeometryRegionA (regionSlots);
   hostSlotsInit (regionSlots, gHost.lock);
   native_ufs_slots = gSlotCount;
-  bzero (gHost.virt, gHost.dmaBytes);
+  zero32 (gHost.virt, gHost.dmaBytes);
   cacheCivac (gHost.virt, gHost.dmaBytes);
   uint32_t report[3] = { 0, 0, 0 };
   gRootDiagnostic.stage = "SMMU and request list";
   if (!hostStopQueue (why)) return false;
   // Reserve top context bank (banks - 1) exclusively for SmmuBypass.h shared bypass streams
   // (TouchProbe, AudioProbe, BluetoothProbe); UFS and Wi-Fi take dedicated Stage-1 banks from banks - 2 downward.
-  smmuBypassStream (0x60, gHost.smmuMap, report, gHost.phys, gHost.dmaBytes, 1);
+  smmuBypassStream (kUfsStream, gHost.smmuMap, report, gHost.phys, gHost.dmaBytes, 1);
   gHost.smmu = gHost.smmuMap->getVirtualAddress ();
   // The board's WiFi endpoint (wifi=2 or more) needs a pass-through stream of its own, set up here with the same code and at the same moment as the
   // storage stream: the registers of the stream matching group are not safe to touch from another thread later (a read of the first one never returned).
@@ -1766,8 +1800,9 @@ static bool hostBringUp (const char **why)
     }
     native_ufs_extra_stream = 0x80000000U | extraReport[0];
   }
-  // The display's streams (dpu=2 or more, or dpu-scanout), read here for the same reason: what the boot loader left for 0x1c00 and 0x1c02 (`iommus =
-  // <&apps_smmu 0x1c00 0x2>`), the first step of letting the display fetch the compositor's pages. Nothing is written.
+  // The display's streams (dpu=2 or more, or dpu-scanout), read here for the same reason: what the boot loader left for 0x2800 and 0x2802 (`iommus =
+  // <&apps_smmu 0x2800 0x402>`; SM8475 hardware 2026-11-27: SMR 0x84022800 on bank 3), the first step of letting the display fetch the
+  // compositor's pages. Nothing is written.
   uint32_t dpu = 0, scanout = 0;
   PE_parse_boot_argn ("dpu", &dpu, sizeof (dpu));
   PE_parse_boot_argn ("dpu-scanout", &scanout, sizeof (scanout));
@@ -1786,7 +1821,7 @@ static bool hostBringUp (const char **why)
       const uint32_t mask = (smr >> 16) & 0x7fff;
       for (unsigned k = 0; k < 2; ++k) {
         volatile uint32_t *r = &native_ufs_dpu_smmu[4 + 9 * k];
-        if (r[0] != 0xffffffffU || ((smr ^ (0x1c00U + 2 * k)) & 0x7fff & ~mask)) continue;
+        if (r[0] != 0xffffffffU || ((smr ^ (0x2800U + 2 * k)) & 0x7fff & ~mask)) continue;
         const uint32_t s2cr = read32 (s, 0xc00 + 4 * i), bank = s2cr & 255;
         r[0] = i | (bank << 16); r[1] = smr; r[2] = s2cr;
         if (((s2cr >> 16) & 3) == 0 && bank < banks && (pages + banks) * 4096 <= 0xd0000) {
@@ -2112,7 +2147,7 @@ extern "C" volatile uint32_t native_ufs_extra_uncached = 0;
 extern "C" volatile uint32_t native_ufs_extra_iova = 0, native_ufs_extra_bytes = 0;
 extern "C" volatile uint32_t native_ufs_extra_atos[8] = { 0, 0, 0, 0 };
 // The display streams' state as the boot loader left it (dpu=2): [0] bit 31 read, stream-match groups | valid ones << 8 | context banks << 16;
-// [1] sCR0, [2] IDR0, [3] IDR1; for 0x1c00 at [4] and 0x1c02 at [13]: group | bank << 16 (all ones: no match), SMR, S2CR, CBAR, CBA2R, SCTLR,
+// [1] sCR0, [2] IDR0, [3] IDR1; for 0x2800 at [4] and 0x2802 at [13]: group | bank << 16 (all ones: no match), SMR, S2CR, CBAR, CBA2R, SCTLR,
 // TTBR0 low, high, TCR; [22], [23] the two banks' FSR.
 extern "C" volatile uint32_t native_ufs_dpu_smmu[24] = {};
 // The display bank's stage 1 (dpu-scanout): bit 31 on, low bits the bank; 0xdead000n the step that refused it (1 bank not as expected,

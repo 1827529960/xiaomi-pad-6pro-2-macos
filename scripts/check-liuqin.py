@@ -13,6 +13,15 @@ DEVICE = Path(os.environ.get('UNIXNU_DEVICE') or '.')
 PLATFORM = UEFI / 'Platforms/Xiaomi/liuqinPkg'
 DTB = Path('build/liuqin/liuqin.dtb')
 BOARD = tomllib.loads((DEVICE / 'board.toml').read_text())
+# What this tablet (SM8475) needs where the official drivers hold the values of the Pad 6S Pro (SM8550). Updating a driver directory to its
+# official version brings those back, and it still builds: (file, must be there, must not be there).
+CHIP_VALUES = (
+    ('drivers/ShengUfs/NativeUfs.cpp', ('"qcom,sm8475-ufshc"', 'kUfsStream = 0xe0;'), ('qcom,sm8550-ufshc', 'smmuBypassStream (0x60')),
+    ('drivers/ShengUfs/GccUfs.h', ('GCC_UFS_PHY_GDSCR             0x87004',), ('0x77004', '0x9e000')),
+    ('drivers/QcomDwc3/QcomDwc3.cpp', ('kCmdDb = 0x80860000', 'kSid = 0x0;', '{"ldob5", 880}'), ('{"ldob5", 3104}', '0xa80000', '0x1fd5000')),
+    ('drivers/QcomDwc3/QcomEusb2Phy.h', ('FSEL 19.2 MHz',), ('38.4 MHz',)),
+    ('drivers/ShengHidInput/NativeHidInput.cpp', ('(xs[i],18000)', '(ys[i],28800)'), ('30480', '20320')),
+)
 
 
 def cells(node, prop):
@@ -104,6 +113,10 @@ def main():
         path = DEVICE / 'firmware/novatek' / name
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             errors.append(f'touch firmware identity mismatch: {name}')
+    for name, present, absent in CHIP_VALUES:
+        text = (DEVICE / name).read_text()
+        errors += [f'{name}: SM8475 value missing: {value}' for value in present if value not in text]
+        errors += [f'{name}: SM8550 value present: {value}' for value in absent if value in text]
     policies = DEVICE / 'scripts/policies/macos-27.3-26C5035r'
     for window in ('OS', 'SystemOS', 'App'):
         if not (policies / window / 'manifest.header.bin').is_file():

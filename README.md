@@ -14,6 +14,7 @@
 | `drivers/SoftwareAES` 源码 | 上游只留了空的子模块指针，构建会静默跳过 AES 驱动 | [UniXNU/SoftwareAES](https://github.com/UniXNU/SoftwareAES) `6354bd7`（即指针所指版本） |
 | `touch-fw=0` | 华星（CSOT）屏 | 本机实测面板 `mdss_dsi_m81_42_02_0b`；天马屏（`m81_36_02_0a`）须用 `touch-fw=1`，用错会左右颠倒 |
 | UniXNU 核心 | 固定 `733ec93` | 之后的 `main` 与 `patches/unixnu/0004` 冲突 |
+| `ShengUfs`、`QcomDwc3`、`ShengHidInput` 的芯片与面板参数 | SM8475 / 1800×2880 | 官方驱动写的是平板 6S Pro（SM8550）的值。存储、USB 取自 jcs66（同型号真机），触摸按本机面板尺寸；`scripts/check-liuqin.py` 会拦截改回去的情况 |
 
 面向小米平板 6 Pro（`liuqin` / `23046RP50C`，Qualcomm SM8475）的 **UniXNU Format 2 设备仓库**，已重新移植到官方 `UniXNU/UniXNU` 与 `UniXNU/uefi-sheng` main（本次本地构建基线：核心 `733ec93`、UEFI `f8cd578`；对照官方 `UniXNU-sheng` main `358df51`）。
 
@@ -27,10 +28,11 @@
 | --- | --- |
 | 内核 / package / UEFI 固件 | 已在本地 macOS 27.3（arm64e）完成构建测试 |
 | userdata / payload / boot.img | 已按本地流程构建测试（产物未提交） |
-| 实机启动与硬件功能 | **未测试** |
+| 实机启动 | 临时启动 1 次（2026-12-25，`fastboot boot`，未写入）：UEFI、屏幕与内核交接正常，内核在驱动启动前停止；原因已修复，尚未再次启动 |
+| 硬件功能 | **未测试** |
 | 刷机 / 安装 | **禁止；本仓库源码未经实机验证，请勿刷入** |
 
-没有任何硬件结果来自真实设备。`porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。
+`porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。
 
 ## 当前板级配置
 

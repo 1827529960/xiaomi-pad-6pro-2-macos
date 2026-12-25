@@ -13,7 +13,7 @@ struct UfsSlot {
 static UfsSlot gSlotGeom[kSlots];
 static bool gListUncached = false;
 // Hardware IO-coherence fast path (migrated from caihong v110): stays false until NativeUfs
-// passes a 3-round read-only LBA 1 silicon proof at bring-up (opt-out: native-ufs-coherent=0).
+// passes a 3-round read-only LBA 1 silicon proof at bring-up (opt-in: native-ufs-coherent=1).
 static bool gUfsCoherent = false;
 // Set while that proof runs (hostProbeSnoop): only the data buffer goes without cache maintenance. The request list entry, the command
 // and the response keep theirs, so the probe's own commands work on a controller that turns out not to snoop.
@@ -135,7 +135,9 @@ static IOReturn hostIssue (const UfsSlot &slot, uint32_t direction, uint32_t dat
   gRootDiagnostic.sense = 0;
   uint8_t *utrd = slot.utrd;
   uint64_t ucdPhys = slot.ucdPhys;
-  uint32_t *words = reinterpret_cast<uint32_t *> (utrd);
+  // Volatile: the request list may be mapped as device memory (hostContiguous), and clang otherwise merges these stores into 8-byte ones
+  // at 4-byte offsets, which fault there (reported on SM8450, 2026-11-14).
+  volatile uint32_t *words = reinterpret_cast<volatile uint32_t *> (utrd);
   for (unsigned index = 0; index < 8; index++) {
     words[index] = 0;
   }
