@@ -28,8 +28,8 @@
 | --- | --- |
 | 内核 / package / UEFI 固件 | 已在本地 macOS 27.3（arm64e）完成构建测试 |
 | userdata / payload / boot.img | 已按本地流程构建测试（产物未提交） |
-| 实机启动 | 临时启动 3 次（2026-12-25，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：系统镜像写入 `userdata` 后 macOS 用户态已经运行；`WindowServer` 反复中止，还没有桌面 |
-| 硬件功能 | UFS 读取与根卷挂载正常；写入的数据重启后能否保留、GPU、触摸、USB 等**未验证** |
+| 实机启动 | 临时启动 4 次（2026-12-25，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：系统镜像写入 `userdata` 后 macOS 用户态已经运行；显卡驱动没有启动成功，`WindowServer` 因此反复中止，还没有桌面。原因已找到并修改，修改后还没有上机 |
+| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；触摸固件和蓝牙固件能启动，功能未测；GPU **不工作**；声音、Wi-Fi、按键动作、亮度调节**未验证** |
 | 刷机 / 安装 | **禁止；本仓库源码未经实机验证，请勿刷入** |
 
 `porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。

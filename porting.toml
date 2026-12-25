@@ -124,13 +124,14 @@ findings = [
   "The device is in UFS power-down (bCurrentPowerMode 0x33) at the hand-off on this tablet; the driver's START STOP UNIT wakes it.",
 ]
 completion = ["Root policy tables verify against the shipped signed headers and static kernel preflight reports all three windows."]
-limits = ["macOS has started from userdata once, with a new Data store. Whether that store is taken up again by the next start is not verified."]
-next_action = ["Start without data-reset=1 and check that the Data store of the first start is used."]
+limits = ["macOS has started from userdata twice (2026-12-25). Sustained writes and a clean shutdown are not verified."]
+next_action = ["Check that settings made in the desktop are still there after a restart."]
 evidence = [
   { kind = "source", reference = "scripts/policies/macos-27.3-26C5035r/OS/verification.json", result = "Recorded RSA and 4096-byte block verification for the shipped macOS 27.3 OS policy header." },
   { kind = "source", reference = "scripts/prepare-macos-install.py", result = "Prepares the local Data seed and VerifiedRoot hash-table objects for OS, SystemOS and App." },
   { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot.img (sha256 ce26893d, native-ufs-diagnostics=1)", revision = "44cc7b07abe481f05e230ee7b2d651c28f295df6", result = "Seven commands completed without SMMU or UniPro errors; the GPT gave userdata 0x2a1600..0x3adf3fa, as measured in Android, and the missing root manifest was refused." },
   { kind = "device", reference = "reports/ram-starts.md", command = "fastboot flash userdata userdata-root.simg; fastboot boot boot-first-install.img (sha256 9011b9c1, data-reset=1 exec-log=1 vc-text=1)", revision = "44cc7b07abe481f05e230ee7b2d651c28f295df6", result = "The verified root was mounted and launchd ran services from it for at least nine minutes without a kernel stop." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4 exec-log=1 vc-text=1)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "Without data-reset=1 the Data store of the start before was mounted again; 40 of its 41 GPU addon files still had the same content and one was replaced by the new image's." },
 ]
 
 [[area]]
@@ -160,9 +161,12 @@ findings = [
   "ShengHidInput scales touch coordinates by this panel's 1800 x 2880 (package/TouchBoard.h); official main divides by the Pad 6S Pro's 3048 x 2032.",
 ]
 completion = ["Touch and button probes compile and link."]
-limits = ["Touch, pen/cover and button behavior are not hardware-tested."]
-next_action = ["Verify touch reports and button events on hardware."]
-evidence = [{ kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=0." }]
+limits = ["The touch controller runs its CSOT firmware and has sent frames (2026-12-25). Coordinates, gestures, pen, cover and button events are not checked."]
+next_action = ["Verify touch positions and button events in the desktop."]
+evidence = [
+  { kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=0." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "liuqin touch: ready fw=csot ver=0x19 pid=0x5973 38x60 abs=18000x28800 bit16=1 irq=1; two touch frames counted (tch=4/2)." },
+]
 
 [[area]]
 id = "gpu"
@@ -175,12 +179,15 @@ procedure = ["Build the Adreno kits and accelerator archives through the kernel 
 findings = [
   "Vendored LiuqinAdreno SM8475 GPU power/CP/ZAP sources remain in use; upstream core patches are applied for the new core.",
   "Turnip has cached coherent memory only if the kernel sets native_adreno_io_coherent and native_adreno_owned_coherent, and metal2vulkan refuses a GPU without it. The vendored sources set neither. LiuqinAdrenoCoherence.cpp now tries both directions on one buffer before the GPU is published, as official sheng does; jcs66/UniXNU-liuqin-ipados27 sets both flags on this model without a test.",
-  "WindowServer opened the framebuffer and aborted in a loop on this tablet on 2026-12-25, before that change. No GPU line of that start was captured, so whether the Adreno 730 came up is not known.",
+  "On this tablet the GPU driver stopped at start_smmu() on 2026-12-25 (FAIL GMU SMMU), so WindowServer had no Metal device and aborted about every 31 s; the coherence test above was not reached. The GMU's 8 KB buffer was no multiple of the 16 KB CPU page, which NativeAdrenoSetPagesCacheMode() refuses. The ports this file comes from have 4 KB pages. The GMU buffers now take whole pages.",
 ]
 completion = ["Adreno 730 archives compile and link with the metal2vulkan addon."]
-limits = ["GPU rendering and power management have not been verified on hardware in this upgrade."]
-next_action = ["Check the metal2vulkan plugin and GPU initialization on hardware."]
-evidence = [{ kind = "source", reference = "board.toml", result = "gpu_backend = m2v for liuqin Adreno 730." }]
+limits = ["The GPU has not come up on this tablet yet; the page fix has not run on hardware."]
+next_action = ["Start once with usb=4 and read the LIUQIN ADRENO and LIUQIN METAL lines."]
+evidence = [
+  { kind = "source", reference = "board.toml", result = "gpu_backend = m2v for liuqin Adreno 730." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "Parent votes, CX clocks and the GPU SMMU's ID registers were good; start_smmu() then failed and the GPU stayed off." },
+]
 
 [[area]]
 id = "network"
@@ -192,9 +199,12 @@ configuration = ["QcaBluetooth, QcomGeniSpi and the UCSI part of QcomDwc3 are of
 procedure = ["Stage Bluetooth firmware with scripts/stage-bluetooth-firmware.py during packaging; inspect USB/Bluetooth rows on a future hardware boot."]
 findings = ["QCA6490 Bluetooth file naming differs from the sheng QCA7801 names, so liuqin keeps the pinned hpbtfw/hpnv validation.", "Wi-Fi is not enabled in the default macOS configuration.", "The USB rails (ldob5, ldoc10, smpb10, ldob2), PHY and repeater differ from the Pad 6S Pro, whose values official QcomDwc3 holds; the liuqin driver is USB 2 only."]
 completion = ["Bluetooth probe, userspace builder and USB controllers compile and link."]
-limits = ["Bluetooth, USB and network behavior are not hardware-tested; Wi-Fi is disabled."]
+limits = ["The Bluetooth chip takes its firmware and USB works as a log port (2026-12-25). Pairing, USB host mode and the network are not tested; Wi-Fi is disabled."]
 next_action = ["Test USB gadget/host and Bluetooth bring-up when hardware testing is permitted."]
-evidence = [{ kind = "source", reference = "firmware/bluetooth/manifest.json", result = "Pinned QCA6490 Bluetooth firmware hashes and sizes." }]
+evidence = [
+  { kind = "source", reference = "firmware/bluetooth/manifest.json", result = "Pinned QCA6490 Bluetooth firmware hashes and sizes." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "[bluetooth tty] power=1 error=0 firmware=BTFW.HSP.2.1.0-00680-VER_PATCHZ-1 speed=3200000." },
+]
 
 [[area]]
 id = "audio"
@@ -220,7 +230,7 @@ configuration = ["SoftwareAES was updated from official main and is compiled by 
 procedure = ["Inspect battery, charger, thermal and power rows after a future hardware boot."]
 findings = ["Thermal and battery probes keep the liuqin SM8475 sensor configuration; software AES satisfies AppleImage4's IOAESAccelerator wait."]
 completion = ["Power, thermal, battery and SoftwareAES objects compile and link."]
-limits = ["Power management and charging behavior are not hardware-tested."]
+limits = ["The battery gauge reads 62 % and 4050 mV (2026-12-25, fourth start). Charging, thermal limits and sleep are not tested."]
 next_action = ["Verify battery, charging and thermal reporting on hardware."]
 evidence = [{ kind = "source", reference = "drivers/SoftwareAES/NativeAES.cpp", result = "Software AES accelerator updated from official main for macOS 27.3." }]
 
@@ -251,9 +261,10 @@ configuration = ["UFS log boot argument log=1 is enabled in payload.kernel_args.
 procedure = ["With usb=4 run scripts/liuqin-usb-log.py --output FILE on the computer at the other end of the cable.", "Read UFS logs with scripts/read-liuqin-log.py after a future hardware boot; kernel build fails on any unresolved symbol."]
 findings = ["Comma-separated weak_import declarations and struct/enum types for BootLog/BootDiagExport are handled by scripts/gen-liuqin-weak-defaults.py, compiled with their matching osfmk/BSD kernel recipes.", "A panic parks one CPU with interrupts masked and the others go on, so usb=4 polls from threads bound to two CPUs and still sends the panic text."]
 completion = ["Kernel links with the full upstream diagnostic sources and no unresolved diagnostic symbols."]
-limits = ["Neither log has been collected from hardware."]
-next_action = ["Collect UFS logs from a first non-destructive RAM boot when testing is authorized."]
+limits = ["The USB log works on this tablet. The UFS log has not been read back, and the fastboot command has not been tried."]
+next_action = ["Send the fastboot command to a running usb=4 start."]
 evidence = [
   { kind = "source", reference = "scripts/gen-liuqin-weak-defaults.py", result = "Generates hidden weak defaults for unselected optional diagnostic providers." },
   { kind = "source", reference = "scripts/check-usb-log.py", result = "The controller core's own tests and the log session pass over its register model." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "scripts/liuqin-usb-log.py --output usb-start-4.log during fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "The port appeared about 28 s after the start and delivered the kernel messages since early boot (pmap_startup), then live lines." },
 ]
