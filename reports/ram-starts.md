@@ -91,3 +91,38 @@ LIUQIN ADRENO: FAIL GMU SMMU result=1 a=0x0 b=0x0
 - 按键、背光驱动初始化完成，没有测试按键动作和亮度调节。
 - 电量计：62%，4050 mV。
 - 蓝牙：芯片通电，固件 `BTFW.HSP.2.1.0-00680-VER_PATCHZ-1` 加载完成；没有测试配对和连接。
+
+## 第 5 次：2026-12-25 18:36（+08），显卡启动，桌面运行
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `a1165daa71b07e4d7c120a622f2c946abf274d76`，UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 vc-text=1 build-tag=a` |
+| 启动镜像 SHA-256 | `1e7354a14ac2fc84a290e4ebbee22b1365996ae517bfa774a36ab7c2375293a0` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+启动前用 `liuqin-usb-log.py --fastboot` 让正在运行的平板重启，约 5 秒后进入 fastboot，不需要按键。
+
+显卡驱动从头到尾都成功了，第 4 次停住的那一步也在其中：
+
+```text
+LIUQIN ADRENO: GMU native4K context result=0 a=0x1 b=0x6
+LIUQIN ADRENO: GPU 48b ctx/SQE ready result=0 a=0x3000000024 b=0x700000004
+LIUQIN ADRENO: GMU fw/HFI result=0 a=0x1f98000000001 b=0x4
+LIUQIN ADRENO: GMU power result=0 a=0x1e00000000 b=0x4
+LIUQIN ADRENO: CP_ME_INIT drained result=0 a=0xa b=0x1
+LIUQIN ADRENO: PAS13 ZAP auth result=0 a=0x700000000 b=0x0
+LIUQIN ADRENO: GPU IRQ 332 result=0 a=0xa003 b=0x0
+LIUQIN ADRENO: GPU sees CPU caches result=0 a=0x100000040 b=0x40004000400
+LIUQIN ADRENO: CP ready; nonsecure fence ok result=0 a=0x1 b=0x76737a
+LIUQIN METAL: AGXAccelerator registered (NativeAdrenoMetal / A730 0x07030002)
+```
+
+- 上次启动停住的原因因此得到证实：改动只有整页缓冲区和失败名称，`start_smmu()` 这次通过。
+- “显卡能看到 CPU 缓存”是测出来的：读、写两个方向各 1024 个字都正确。
+- `WindowServer` 只启动一次，没有中止。Metal 插件送出 256 帧，失败 0 帧；插件自己抽查的 4 帧没有不一致的行。
+- 账户自动登录，`Dock`、`Finder`、`SystemUIServer`、`ControlCenter`、`MenuBarAgent` 都在运行。日志里没有显卡错误，也没有内核停止。
+- `Dock` 在启动 32 秒后以退出码 1 退出一次，马上重新启动，之后一直在运行；`CacheDeleteExtension` 和 `WallpaperLegacyExtension` 各崩溃一次；部分小组件在刚登录时因为超时被系统结束（`ChronodWidgetExtensionWatchdog`）。这些原因都没有查。
+- 经 USB 连着 Mac 时电池在充电：第 4 次启动时 62%，这次 67%。
+
+日志不能证明屏幕上的画面是否正确，触摸位置、按键、亮度、声音也没有检查。
