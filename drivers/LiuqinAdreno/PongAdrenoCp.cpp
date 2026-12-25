@@ -96,6 +96,12 @@ static void note(const char *phase, unsigned result, uint64_t a = 0, uint64_t b 
     gpu->ops.record(phase, result, a, b);
 }
 
+static IOReturn failed(const char *step, IOReturn status, uint64_t a = 0, uint64_t b = 0)
+{
+    note(step, unsigned(status), a, b);
+    return status;
+}
+
 static uint32_t rd(uint32_t reg)
 {
     uint32_t v = 0;
@@ -442,7 +448,8 @@ IOReturn PongAdrenoCpPrepare(const PongCpOps *ops)
     const bool ex = (id0 >> 8) & 1;
     const uint8_t bits[] = {32, 36, 40, 42, 44, 48};
     const unsigned code = (id2 >> 4) & 15;
-    if ((id1 >> 31) || count < gpu_stream_count || (id1 & 255) < 2 || code >= 6) return kIOReturnUnsupported;
+    if ((id1 >> 31) || count < gpu_stream_count || (id1 & 255) < 2 || code >= 6)
+        return failed("FAIL GPU SMMU IDs", kIOReturnUnsupported, id0, (uint64_t(id1) << 32) | id2);
     gpu->output_bits = bits[code] > 40 ? 40 : bits[code];
     unsigned slots[gpu_stream_count] = {~0u, ~0u, ~0u, ~0u}, found = 0;
     for (unsigned i = 0; i < count; i++) {
@@ -453,11 +460,12 @@ IOReturn PongAdrenoCpPrepare(const PongCpOps *ops)
         bool matches = false;
         for (uint16_t wanted : gpu_sids) matches |= !((sid ^ wanted) & ~mask & 65535);
         if (matches) {
-            if ((mask != 0 && mask != 0x400) || (sid & ~0x401u) || found == gpu_stream_count) return kIOReturnBusy;
+            if ((mask != 0 && mask != 0x400) || (sid & ~0x401u) || found == gpu_stream_count)
+                return failed("FAIL GPU stream mask", kIOReturnBusy, i, smr);
             slots[found++] = i;
             if (!sw(0xc00 + 4 * i, 0x20000 | (ex ? 1024 : 0))) return kIOReturnIOError;
         } else if (!(sc & 0x30000) && !(sc & 255)) {
-            return kIOReturnBusy;
+            return failed("FAIL GPU bank 0 in use", kIOReturnBusy, smr, sc);
         }
     }
     for (unsigned i = 0; i < count && found < gpu_stream_count; i++) {
@@ -466,14 +474,14 @@ IOReturn PongAdrenoCpPrepare(const PongCpOps *ops)
         for (unsigned j = 0; j < found; j++) leased |= slots[j] == i;
         if (!valid && !leased) slots[found++] = i;
     }
-    if (found != gpu_stream_count) return kIOReturnNoResources;
+    if (found != gpu_stream_count) return failed("FAIL GPU stream slots", kIOReturnNoResources, found, count);
     const size_t bank = size_t(pages) * 4096;
     gpu->bank_offset = bank;
-    if (!sw(bank, 0) || sr(bank)) return kIOReturnIOError;
+    if (!sw(bank, 0) || sr(bank)) return failed("FAIL GPU bank off", kIOReturnIOError, sr(bank));
     /* SM8475 qcom,qsmmu-v500 ACTLR = 0x32b. */
     constexpr uint32_t actlr = 0x32b;
     if (!sw(bank + 4, actlr) || sr(bank + 4) != actlr || (sr(bank + 0x58) & SmmuContextFaultMask))
-        return kIOReturnIOError;
+        return failed("FAIL GPU ACTLR/FSR", kIOReturnIOError, sr(bank + 4), sr(bank + 0x58));
     for (unsigned i = 0; i < gpu_stream_count; i++) {
         if (!sw(0xc00 + slots[i] * 4, 0x20000) ||
             !sw(0x800 + slots[i] * 4, (ex ? 0 : 0x80000000u) | gpu_sids[i]) ||
@@ -537,7 +545,7 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
         return kIOReturnNotReady;
     }
     if (!hardware_init()) {
-        note("CP hw_init failed", 1);
+        note("CP hw_init failed", 1, rd(GEN7_RBBM_CLOCK_CNTL), gpu->poisoned);
         return kIOReturnIOError;
     }
     NativeAdrenoRingCache cache = {nullptr, publish_ring, acquire_fence};

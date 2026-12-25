@@ -80,7 +80,7 @@ LIUQIN ADRENO: GPU SMMU actual IDs result=0 a=0x4c017e1840000016 b=0x5511
 LIUQIN ADRENO: FAIL GMU SMMU result=1 a=0x0 b=0x0
 ```
 
-原因：`start_smmu()` 要把一块 8 KB 的缓冲区改成不经 CPU 缓存，而核心的 `NativeAdrenoSetPagesCacheMode()` 只接受整页。macOS 内核的页是 16 KB，8 KB 不足一页，每次都会被拒绝。这份代码来自 iPadOS 移植，那边的内核页是 4 KB，所以没有出现过。在电脑上用同一个函数测试：16 KB 页时传入 8 KB 返回 `0xe00002c2`，取整到一页后成功；4 KB 页时两种都成功。修复后所有缓冲区都占整页，`start_smmu()` 的每个失败点也会写出自己的名称。修复还没有在平板上运行过。
+在 `start_smmu()` 里找到一处必然失败的地方：它要把一块 8 KB 的缓冲区改成不经 CPU 缓存，而核心的 `NativeAdrenoSetPagesCacheMode()` 只接受整页。macOS 内核的页是 16 KB，8 KB 不足一页，每次都会被拒绝。这份代码来自 iPadOS 移植，那边的内核页是 4 KB，所以没有出现过。这一步之前的几项检查失败时也只返回，不写名称，所以这次是不是停在更早的地方，要看下一次启动的日志。在电脑上用同一个函数测试：16 KB 页时传入 8 KB 返回 `0xe00002c2`，取整到一页后成功；4 KB 页时两种都成功。修复后所有缓冲区都占整页，`start_smmu()` 和下一步 `PongAdrenoCpPrepare()` 的失败点会写出自己的名称。修复还没有在平板上运行过。
 
 同一份日志里的其他结果：
 
