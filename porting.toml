@@ -4,7 +4,7 @@ schema_version = 1
 name = "liuqin"
 soc = "SM8475"
 os_profile = "macos-27.3-26C5035r"
-summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 12 GB / 256 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Started once from RAM on the tablet, where the kernel stopped early; nothing has been flashed. Do not flash."
+summary = "Xiaomi Pad 6 Pro (liuqin, SM8475, 12 GB / 256 GB) UniXNU Format 2 device port targeting macOS 27.3 (26C5035r). Started twice from RAM on the tablet: the second start read its UFS storage and stopped because no macOS system image is installed; nothing has been flashed. Do not flash."
 
 [[area]]
 id = "configuration"
@@ -36,7 +36,7 @@ findings = [
   "Device-side core patches are applied by scripts/package.sh and .github/workflows/macos-lab.yml. patches/unixnu/0004-rust-pac-rewrite-outlined-x28.patch carries the upstream #361 outlined tail-call x0-x28 classification (fixes FAIL-CLOSED br x23 in _OUTLINED_FUNCTION_37 on Rust 1.98).",
 ]
 completion = ["board.toml, defconfigs, patches and local helpers resolve through defconfig, fetch and status."]
-limits = ["One temporary start on the tablet (fastboot boot, 2026-12-25) stopped before any driver ran, so no peripheral is verified; the Android boot image fits boot_a (192 MiB) but has never been flashed."]
+limits = ["Two temporary starts on the tablet (fastboot boot, 2026-12-25, reports/ram-starts.md) verify only UFS reads, no other peripheral; the Android boot image fits boot_a (192 MiB) but has never been flashed."]
 next_action = ["When hardware testing is explicitly requested, boot the local build non-destructively with fastboot boot and collect serial/log evidence before any flashing."]
 evidence = [
   { kind = "source", reference = "board.toml", result = "Format 2 board configuration for liuqin macOS 27.3 (26C5035r), 16 KiB default with 4 KiB fallback." },
@@ -66,7 +66,7 @@ findings = [
   "The DTS leaves the GPU, GMU and GPU SMMU nodes disabled: no driver in this build reads them, and the exported GPU interrupts property made XNU abort in IODTGetICellCounts() on this tablet (2026-12-25).",
 ]
 completion = ["UEFI firmware volume and boot.img assemble locally with zero static check errors."]
-limits = ["Run once on the tablet (fastboot boot, 2026-12-25): UEFI, its display output and the hand-off to the kernel worked. Nothing later in the boot is verified."]
+limits = ["Run twice on the tablet (fastboot boot, 2026-12-25): UEFI, its display output and the hand-off to the kernel worked both times."]
 next_action = ["Boot the assembled image from RAM only after explicit device-testing approval."]
 evidence = [
   { kind = "source", reference = "scripts/check-liuqin.py", result = "Static preflight checks DTB reservations, memory map, 128 GB userdata geometry, Tianma touch firmware identities and root-policy headers." },
@@ -118,16 +118,18 @@ procedure = [
 findings = [
   "Official main no longer ships the earlier liuqin owner wrapper helpers; SourceRootBinding.cpp now provides native_owner_boot_manifest_provided, native_owner_cache_diagnostic and native_owner_publish_boot_manifest_seeded while keeping upstream verification.",
   "The upstream BootLog.c and BootDiagExport.c expect full diagnostic providers; liuqin generates hidden weak defaults for unselected providers at build time.",
-  "ShengUfs is official main with this chip's values: compatible qcom,sm8475-ufshc, apps SMMU stream 0xe0 and the GCC UFS block at 0x87000. The stream and the compatible agree with the tablet's Android device tree (1696108518/uefi-liuqin Resources/DTBs/liuqin.dtb), and jcs66/UniXNU-liuqin-ipados27 reads UFS on this model with all three.",
+  "ShengUfs is official main with this chip's values: compatible qcom,sm8475-ufshc, apps SMMU stream 0xe0 and the GCC UFS block at 0x87000. The stream agrees with the tablet's Android device tree (1696108518/uefi-liuqin Resources/DTBs/liuqin.dtb; its UFS node is only qcom,ufshc, so the compatible is dts/liuqin.dts's own), and jcs66/UniXNU-liuqin-ipados27 reads UFS on this model with all three.",
   "Also as in that port: the host's six clock branches are switched on before use, SMMU registers are accessed with one plain load or store each, and request descriptors are written in 4-byte stores. Its unverified-read switch and relaxed root publication were not taken.",
   "Hardware IO coherence and WriteBooster are off unless native-ufs-coherent=1 or native-ufs-wb=1 is given; neither has run on SM8475.",
+  "The device is in UFS power-down (bCurrentPowerMode 0x33) at the hand-off on this tablet; the driver's START STOP UNIT wakes it.",
 ]
 completion = ["Root policy tables verify against the shipped signed headers and static kernel preflight reports all three windows."]
-limits = ["UFS and root mounting are build-tested only; hardware verification is pending."]
-next_action = ["Run a RAM boot and retain the serial log before any storage flashing."]
+limits = ["On hardware only the partition table and the first userdata block have been read. Sustained reads, writes and the root mount are not verified."]
+next_action = ["With the owner's approval, write userdata-root.img to userdata, start from RAM and record the root mount."]
 evidence = [
   { kind = "source", reference = "scripts/policies/macos-27.3-26C5035r/OS/verification.json", result = "Recorded RSA and 4096-byte block verification for the shipped macOS 27.3 OS policy header." },
   { kind = "source", reference = "scripts/prepare-macos-install.py", result = "Prepares the local Data seed and VerifiedRoot hash-table objects for OS, SystemOS and App." },
+  { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot.img (sha256 ce26893d, native-ufs-diagnostics=1)", revision = "44cc7b07abe481f05e230ee7b2d651c28f295df6", result = "Seven commands completed without SMMU or UniPro errors; the GPT gave userdata 0x2a1600..0x3adf3fa, as measured in Android, and the missing root manifest was refused." },
 ]
 
 [[area]]
