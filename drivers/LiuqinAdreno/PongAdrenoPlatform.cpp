@@ -86,6 +86,12 @@ static void record(const char *phase, unsigned result, uint64_t a = 0, uint64_t 
           phase ? phase : "?", result, (unsigned long long)a, (unsigned long long)b);
 }
 
+static bool failed(const char *step, uint64_t a = 0, uint64_t b = 0)
+{
+    record(step, 1, a, b);
+    return false;
+}
+
 static bool map(Mapping &m, uint64_t physical, size_t bytes)
 {
     OSSharedPtr<IOMemoryDescriptor> memory(
@@ -148,21 +154,24 @@ static void clean(const void *memory, size_t bytes)
     __asm__ volatile("dsb sy" ::: "memory");
 }
 
+/* The buffer takes whole CPU pages (16 KB in the macOS build), as a page's cache mode is set for all of it. m.bytes stays the
+ * requested size, which the GMU is given. */
 static bool allocate(Memory &m, size_t bytes)
 {
+    const size_t backing = NativeAdrenoMemory::backingAllocationBytes(bytes);
     m.keep = IOBufferMemoryDescriptor::inTaskWithOptions(
         kernel_task,
         IOOptionBits(kIODirectionInOut) | IOOptionBits(kIOMemoryPhysicallyContiguous) | IOOptionBits(kIOMemoryMapperNone),
-        bytes, 4096);
+        backing, PAGE_SIZE);
     if (!m.keep) return false;
     IOByteCount contiguous = 0;
     m.cpu = static_cast<uint8_t *>(m.keep->getBytesNoCopy());
     m.pa = m.keep->getPhysicalSegment(0, &contiguous, kIOMemoryMapperNone);
     m.bytes = bytes;
-    if (!m.cpu || !m.pa || (m.pa & 4095) || contiguous < bytes || m.pa + bytes > (UINT64_C(1) << 36))
+    if (!m.cpu || !m.pa || (m.pa & PAGE_MASK) || contiguous < backing || m.pa + backing > (UINT64_C(1) << 36))
         return false;
-    bzero(m.cpu, bytes);
-    clean(m.cpu, bytes);
+    bzero(m.cpu, backing);
+    clean(m.cpu, backing);
     return true;
 }
 
@@ -393,18 +402,19 @@ static bool start_smmu()
         const uint32_t mask = (smr >> 16) & (ex ? 65535 : 32767), sid = smr & 65535;
         const bool matches = !((sid ^ 5) & ~mask & 65535) || !((sid ^ 0x405) & ~mask & 65535);
         if (!matches) continue;
-        if ((mask != 0 && mask != 0x400) || (sid & ~0x400u) != 5) return false;
+        if ((mask != 0 && mask != 0x400) || (sid & ~0x400u) != 5) return failed("FAIL GMU stream mask", i, smr);
         wr(m, 0xc00 + 4 * i, 0x20000 | (ex ? 1024 : 0));
-        if (rd(m, 0xc00 + 4 * i) != (0x20000u | (ex ? 1024u : 0u))) return false;
+        if (rd(m, 0xc00 + 4 * i) != (0x20000u | (ex ? 1024u : 0u)))
+            return failed("FAIL GMU stream off", i, rd(m, 0xc00 + 4 * i));
         if (found < 2) slots[found++] = i;
-        else return false;
+        else return failed("FAIL GMU stream count", i);
     }
     for (unsigned i = 0; i < groups && found < 2; i++) {
         const uint32_t smr = rd(m, 0x800 + 4 * i), s2cr = rd(m, 0xc00 + 4 * i);
         const bool valid = ex ? !!(s2cr & 1024) : !!(smr & 0x80000000);
         if (!valid && i != slots[0]) slots[found++] = i;
     }
-    if (found != 2) return false;
+    if (found != 2) return failed("FAIL GMU stream slots", found, groups);
     unsigned bank = 0;
     for (unsigned b = 1; b < banks; b++) {
         bool other = false;
@@ -418,16 +428,16 @@ static bool start_smmu()
             break;
         }
     }
-    if (!bank) return false;
+    if (!bank) return failed("FAIL GMU context bank", banks);
     bank_offset = uint64_t(pages + bank) * 4096;
     wr(m, bank_offset, 0);
-    if (rd(m, bank_offset) != 0) return false;
+    if (rd(m, bank_offset) != 0) return failed("FAIL GMU bank off", bank, rd(m, bank_offset));
     wr(m, bank_offset + 0x618, 0);
     wr(m, bank_offset + 0x7f0, 0);
     if (!poll(m, bank_offset + 0x7f4, 1, 0, 2000) || (rd(m, bank_offset + 0x58) & 0xc00001feu))
-        return false;
+        return failed("FAIL GMU TLB sync/FSR", rd(m, bank_offset + 0x7f4), rd(m, bank_offset + 0x58));
     wr(m, bank_offset + 4, 0x32b);
-    if (rd(m, bank_offset + 4) != 0x32b) return false;
+    if (rd(m, bank_offset + 4) != 0x32b) return failed("FAIL GMU ACTLR", bank, rd(m, bank_offset + 4));
     const uint32_t scr = (rd(m, 0) & ~9u) | 0x406u | (ex ? 8u : 0u);
     wr(m, 0, scr);
     for (unsigned i = 0; i < 2; i++) {
@@ -437,18 +447,18 @@ static bool start_smmu()
     }
     if (!allocate(cache, 0xffc000) || !allocate(dummy, 0x2000) || !allocate(hfi, 0x4000) ||
         !allocate(logmem, 0x4000) || !allocate(tables, 32 * 4096))
-        return false;
+        return failed("FAIL GMU memory", cache.pa, tables.pa);
     Memory *shared_pages[] = {&dummy, &hfi, &logmem};
     for (Memory *shared : shared_pages) {
-        const NativeAdrenoPhysicalSpan span = {0, shared->pa, shared->bytes};
-        if (NativeAdrenoSetPagesCacheMode(&span, 1, true)) return false;
+        const NativeAdrenoPhysicalSpan span = {0, shared->pa, NativeAdrenoMemory::backingAllocationBytes(shared->bytes)};
+        if (NativeAdrenoSetPagesCacheMode(&span, 1, true)) return failed("FAIL GMU page cache mode", span.physical, span.bytes);
     }
     Memory *mem[] = {&cache, &dummy, &hfi, &logmem};
     const uint64_t iovas[] = {0x4000, 0x60000000, 0x60002000, 0x60006000};
     for (unsigned i = 0; i < 4; i++) ranges[i] = {iovas[i], mem[i]->pa, mem[i]->bytes, i ? 3u : 15u, 0, 2};
     table_config = {32, 36, tables.pa, 8192};
     if (ArmSmmu4KBuild(&table_config, ranges, 4, reinterpret_cast<uint64_t *>(tables.cpu), 32, &table_result))
-        return false;
+        return failed("FAIL GMU page tables");
     clean(tables.cpu, tables.bytes);
     region = {ranges, 4, 32, 32 * 512, visited, sizeof(visited)};
     audit = {{nullptr, read_table}, &region, nullptr};
