@@ -28,6 +28,7 @@ char native_liuqin_gpu_phase[64];
 char native_liuqin_gpu_log[2048];
 extern volatile uint32_t native_gpu_dcvs[15];
 extern volatile uint32_t native_hid_input_events[8] __attribute__((weak_import));
+extern volatile uint32_t native_keyboard_input_count __attribute__((weak_import)); // LiuqinKeyboard.cpp
 extern volatile int32_t native_backlight_stats[16] __attribute__((weak_import));
 }
 
@@ -655,6 +656,13 @@ static unsigned a730_level_for_mhz(uint64_t mhz)
     return PongAdrenoPowerLevelCount;
 }
 
+// Touches on the screen and input from the keyboard cover.
+static uint32_t user_inputs()
+{
+    return ((&native_hid_input_events != nullptr) ? native_hid_input_events[6] : 0) +
+           ((&native_keyboard_input_count != nullptr) ? native_keyboard_input_count : 0);
+}
+
 static void gpu_dcvs_loop(void *, wait_result_t)
 {
     thread_set_thread_name(current_thread(), "liuqin-gpu-dcvs");
@@ -683,7 +691,7 @@ static void gpu_dcvs_loop(void *, wait_result_t)
     uint64_t last_t = mach_absolute_time();
     uint64_t idle_since = last_t, touch_end = 0, wake_end = 0;
     uint64_t run_ns = 0, win_busy = 0, win_ns = 0;
-    uint32_t touches = (&native_hid_input_events != nullptr) ? native_hid_input_events[6] : 0;
+    uint32_t touches = user_inputs();
     unsigned down = 0, hold = 0;
     bool idle = false;
 
@@ -746,8 +754,8 @@ static void gpu_dcvs_loop(void *, wait_result_t)
                 wake_end = t + wake_abs;
                 native_gpu_dcvs[14] = native_gpu_dcvs[14] + 1;
             }
-            if (boost_abs && (&native_hid_input_events != nullptr) && native_hid_input_events[6] != touches) {
-                touches = native_hid_input_events[6];
+            if (boost_abs && user_inputs() != touches) {
+                touches = user_inputs();
                 if (t >= touch_end) native_gpu_dcvs[13] = native_gpu_dcvs[13] + 1;
                 touch_end = t + boost_abs;
             }
@@ -773,7 +781,7 @@ static void gpu_dcvs_loop(void *, wait_result_t)
             }
             down = 0;
         }
-        if (win_ns >= 10000000000ull) {
+        if (win_ns >= 2000000000ull) {
             native_gpu_dcvs[4] = uint32_t((win_busy * 100ull) / win_ns);
             win_busy = 0;
             win_ns = 0;

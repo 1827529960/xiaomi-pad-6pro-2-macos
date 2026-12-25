@@ -69,6 +69,7 @@ struct native_cpufreq_rec *native_cpufreq_ring;
 volatile uint32_t native_cpufreq_count;
 extern volatile uint32_t native_adreno_method_stats[20][4] __attribute__((weak_import));
 extern volatile uint32_t native_hid_input_events[8] __attribute__((weak_import));
+extern volatile uint32_t native_keyboard_input_count __attribute__((weak_import));   // LiuqinKeyboard.cpp
 uint64_t sheng_cpu_idle_mach(int cpu);
 }
 static_assert(sizeof(native_cpufreq_rec) == 32, "cpufreq record");
@@ -222,6 +223,11 @@ void setLevel(unsigned d, unsigned at) {
     w.votedKHz = gLevels[d].khz[at];
 }
 
+// Touches on the screen and input from the keyboard cover.
+uint32_t userInputs() {
+    return (&native_hid_input_events ? native_hid_input_events[6] : 0) + (&native_keyboard_input_count ? native_keyboard_input_count : 0);
+}
+
 void governorThread(void *, wait_result_t) {
     uint64_t lastIdle[kCpus] = {}, lastT = mach_absolute_time();
     for (unsigned c = 0; c < kCpus; ++c) lastIdle[c] = sheng_cpu_idle_mach((int)c);
@@ -229,7 +235,7 @@ void governorThread(void *, wait_result_t) {
     bool ready[3] = {};
     uint64_t boostAbs = 0, boostEnd = 0;
     nanoseconds_to_absolutetime((uint64_t)gBoostMs * 1000000, &boostAbs);
-    uint32_t touches = &native_hid_input_events ? native_hid_input_events[6] : 0;
+    uint32_t touches = userInputs();
     uint64_t frameAbs = 0, frameEnd = 0;
     nanoseconds_to_absolutetime((uint64_t)gFrameMs * 1000000, &frameAbs);
     uint32_t submits = &native_adreno_method_stats ? native_adreno_method_stats[5][0] : 0, recent = 0;
@@ -243,8 +249,8 @@ void governorThread(void *, wait_result_t) {
         const uint64_t t = mach_absolute_time(), dt = t - lastT;
         lastT = t;
         if (!dt) continue;
-        if (!screenOff && boostAbs && &native_hid_input_events && native_hid_input_events[6] != touches) {
-            touches = native_hid_input_events[6];
+        if (!screenOff && boostAbs && userInputs() != touches) {
+            touches = userInputs();
             if (t >= boostEnd) native_cpufreq_boosts = native_cpufreq_boosts + 1;
             boostEnd = t + boostAbs;
         }

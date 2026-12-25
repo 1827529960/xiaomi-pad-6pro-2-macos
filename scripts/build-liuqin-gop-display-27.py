@@ -654,37 +654,57 @@ def object_vtable(data, found, name, count):
     return [entries.get(va + 16 + i * 8) for i in range(count)]
 
 
+# The keyboard cover's HID devices (KeyboardCover.cpp) with the command NativeHidInput was compiled with: the same public IOHIDFamily
+# headers, so its IOHIDDevice virtuals sign with the original discriminators and bind to the same original entries.
+KEYBOARD_DIR = OUT / 'keyboard'
+KEYBOARD_DIR.mkdir(exist_ok=True)
+hid_command = json.loads((SRC / 'NativeHidInput.command.json').read_text())
+hid_source = next(a for a in hid_command if a.endswith('NativeHidInput.cpp'))
+keyboard_command, i = [], 0
+while i < len(hid_command):
+    value = hid_command[i]
+    if value == hid_source:
+        keyboard_command.append(str(ROOT / 'kits/sheng/KeyboardCover.cpp'))
+    elif value in ('-o', '-MF'):
+        keyboard_command += [value, str(KEYBOARD_DIR / ('KeyboardCover.o' if value == '-o' else 'KeyboardCover.d'))]
+        i += 1
+    elif value != '-DNATIVE_HID_SOURCE_API=1':
+        keyboard_command.append(value)
+    i += 1
+run(keyboard_command, cwd=r['directory'])
+
 hid_bindings = {n: int(v, 16) + slide for n, v in hid_abi['bindings'].items()}
 by_diversity = {}
 for i, (_, d) in enumerate(hid_slots):
     by_diversity.setdefault(d, []).append(i)
 hid_vtables = []
 slot_of = {}
-hid_raw = (SRC / 'NativeHidInput.o').read_bytes()
-hid_found = object_symbols(hid_raw)
-vtables = [n for n, _, k in hid_found if n.startswith('__ZTV') and k != 1 and '9MetaClassE' not in n]
-for vt_name in vtables:
-    for i, entry in enumerate(object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))):
-        if entry and '11IOHIDDevice' in entry[0]:
-            require(slot_of.setdefault(entry[0], i) == i, f'{entry[0]}: one slot in every owned vtable')
-for name in sorted({n for n, _, k in hid_found if k == 1 and ('11IOHIDDevice' in n)} - set(hid_bindings)):
-    if name in slot_of:
-        slot = slot_of[name]
-    else:
-        matches = by_diversity.get(discriminator(name[1:]), [])
-        require(len(matches) == 1, f'{name}: one original IOHIDDevice slot with its discriminator')
-        slot = matches[0]
-    require(slot not in hid_pure, f'{name}: not an abstract original slot')
-    hid_bindings[name] = hid_slots[slot][0] + slide
-for vt_name in vtables:
-    entries = object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))
-    require(all(entries), f'{vt_name}: at least the {len(hid_slots)} IOHIDDevice entries')
-    for i, (name, word) in enumerate(entries):
-        require(word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and (word >> 32) & 0xffff == hid_slots[i][1],
-                f'{vt_name} slot {i} ({name}) signed with the original diversity {hid_slots[i][1]:#x}')
-        if '11IOHIDDevice' in name:
-            require(hid_bindings.get(name) == hid_slots[i][0] + slide, f'{vt_name} slot {i} ({name}) is the original entry')
-hid_vtables += vtables
+for hid_object in (SRC / 'NativeHidInput.o', KEYBOARD_DIR / 'KeyboardCover.o'):
+    hid_raw = hid_object.read_bytes()
+    hid_found = object_symbols(hid_raw)
+    vtables = [n for n, _, k in hid_found if n.startswith('__ZTV') and k != 1 and '9MetaClassE' not in n]
+    for vt_name in vtables:
+        for i, entry in enumerate(object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))):
+            if entry and '11IOHIDDevice' in entry[0]:
+                require(slot_of.setdefault(entry[0], i) == i, f'{entry[0]}: one slot in every owned vtable')
+    for name in sorted({n for n, _, k in hid_found if k == 1 and ('11IOHIDDevice' in n)} - set(hid_bindings)):
+        if name in slot_of:
+            slot = slot_of[name]
+        else:
+            matches = by_diversity.get(discriminator(name[1:]), [])
+            require(len(matches) == 1, f'{name}: one original IOHIDDevice slot with its discriminator')
+            slot = matches[0]
+        require(slot not in hid_pure, f'{name}: not an abstract original slot')
+        hid_bindings[name] = hid_slots[slot][0] + slide
+    for vt_name in vtables:
+        entries = object_vtable(hid_raw, hid_found, vt_name, len(hid_slots))
+        require(all(entries), f'{vt_name}: at least the {len(hid_slots)} IOHIDDevice entries')
+        for i, (name, word) in enumerate(entries):
+            require(word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and (word >> 32) & 0xffff == hid_slots[i][1],
+                    f'{vt_name} slot {i} ({name}) signed with the original diversity {hid_slots[i][1]:#x}')
+            if '11IOHIDDevice' in name:
+                require(hid_bindings.get(name) == hid_slots[i][0] + slide, f'{vt_name} slot {i} ({name}) is the original entry')
+    hid_vtables += vtables
 HID_DATA = {'__ZN11IOHIDDevice10gMetaClassE', '__ZTV11IOHIDDevice'}
 hid_text, hid_addresses = '.text\n.p2align 2\n', ''
 for name, va in sorted(hid_bindings.items()):
@@ -700,9 +720,13 @@ for stem in ('hid-bindings', 'hid-addresses'):
 hid_late = OUT / 'NativeHidInput.late.o'
 run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_NativeHidInput.cpp',
      SRC / 'NativeHidInput.o', hid_late])
+# LiuqinKeyboard.cpp registers these classes once IOHIDFamily is loaded, as HidInputProbe does for NativeHidInput.
+keyboard_late = KEYBOARD_DIR / 'KeyboardCover.late.o'
+run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_KeyboardCover.cpp',
+     KEYBOARD_DIR / 'KeyboardCover.o', keyboard_late])
 hid_probe = ROOT / 'kits/sheng/HidInputProbe.cpp'
 compile_cpp(hid_probe, OUT / 'HidInputProbe.o')
-input_objects = [hid_late, OUT / 'hid-bindings.o', OUT / 'hid-addresses.o', OUT / 'HidInputProbe.o'] + \
+input_objects = [hid_late, keyboard_late, OUT / 'hid-bindings.o', OUT / 'hid-addresses.o', OUT / 'HidInputProbe.o'] + \
     [SRC / (stem + '.o') for stem in ('TouchProbe', 'ButtonProbe', 'GeniSpi', 'NvtProtocol', 'NvtTouchCore', 'NvtFirmware')]
 print(f'HID: {len(hid_bindings)} original IOHIDDevice bindings, vtables {hid_vtables} match the original diversities')
 
@@ -711,7 +735,8 @@ board_dir = OUT / 'board'
 board_dir.mkdir(exist_ok=True)
 KITS = ROOT / 'kits/sheng'
 board_objects = []
-for stem in ('CpuFreqProbe', 'ThermalProbe', 'BacklightProbe', 'DisplayTimingProbe', 'BoardClock', 'AdspProbe', 'BatteryProbe', 'AudioProbe'):
+for stem in ('CpuFreqProbe', 'ThermalProbe', 'BacklightProbe', 'DisplayTimingProbe', 'BoardClock', 'AdspProbe', 'BatteryProbe', 'AudioProbe',
+             'LiuqinKeyboard'):
     compile_cpp(KITS / (stem + '.cpp'), board_dir / (stem + '.o'))
     board_objects.append(board_dir / (stem + '.o'))
 BLUETOOTH = Path(os.environ.get('QCA_BLUETOOTH_DIR') or
@@ -728,7 +753,7 @@ for stem in ('AppleARMBacklight', 'ShengBattery', 'ShengAudioService', 'ThermalL
     run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', f'--globalize-symbol=__GLOBAL__sub_I_{stem}.cpp',
          board_dir / (stem + '.o'), board_dir / (stem + '.late.o')])
     board_objects.append(board_dir / (stem + '.late.o'))
-for stem in ('GeniI2c', 'QcomMdt', 'FatVolume', 'QcomSmem', 'QcomSmp2p', 'QcomGlink', 'QcomQmp', 'QcomRpmh',
+for stem in ('GeniI2c', 'Wn8030', 'QcomMdt', 'FatVolume', 'QcomSmem', 'QcomSmp2p', 'QcomGlink', 'QcomQmp', 'QcomRpmh',
              'ShengBattmgr', 'ShengChargeAuth', 'ShengGpr', 'ShengAudioReach', 'LiuqinCs35l41', 'LiuqinScmLock'):
     compile_c(KITS / (stem + '.c'), board_dir / (stem + '.o'))
     board_objects.append(board_dir / (stem + '.o'))
@@ -1028,6 +1053,11 @@ sources = [
     USB_LOG / 'usb/Dwc3Regs.h',
     KITS / 'GeniI2c.c',
     KITS / 'GeniI2c.h',
+    KITS / 'LiuqinKeyboard.cpp',
+    KITS / 'LiuqinKeyboardFrame.h',
+    KITS / 'KeyboardCover.cpp',
+    KITS / 'Wn8030.c',
+    KITS / 'Wn8030.h',
     USB / 'QcomDwc3.cpp',
     USB / 'QcomEusb2Phy.h',
     USB / 'QcomUcsi.h',

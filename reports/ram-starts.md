@@ -133,3 +133,34 @@ LIUQIN METAL: AGXAccelerator registered (NativeAdrenoMetal / A730 0x07030002)
 - 日志记录到 5367 秒，没有内核停止。
 
 针对前两点的改动（还没有在平板上运行）：显示驱动向 macOS 上报 2880x1800，每一帧在写到屏幕前旋转，由显卡完成，显卡不可用时由处理器完成（`patches/gopframebuffer/0001`、`patches/adrenometal/0002`）；触摸坐标用同一条规则旋转；补上 `split=1`。`gop-landscape=0` 可以退回竖屏。旋转程序用同一套翻译器在软件 Vulkan 上按平板的实际尺寸逐像素比对过，没有错误的像素。
+
+## 第 6 次：2026-12-25 21:27（+08），横屏显示，触摸进入系统
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `2e4b582b22721a17c685ea9fd6c1ad7ea24df2af`，UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 vc-text=1 build-tag=a` |
+| 启动镜像 SHA-256 | `0794ea81aeeb594f7f20bb90601e1c2c58101534e87abc7adb3a368d75972ded` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+```text
+NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
+[hid] touch digitizer published
+[hid] touch event service AppleUserHIDEventService, picture turned
+[hid] touch report ...: panel 17935,8764 -> 9971,117 of 32767, result 0
+```
+
+- 横屏：macOS 按 2880x1800 画桌面。1821 帧全部成功，抽查的 4 帧旋转后没有不一致的行。
+- 触摸：触摸屏设备建立成功，系统识别为 10 点触控（第 5 次是 0）。点按和一次拖动的坐标都按规则旋转，每次上报的结果都是 0。
+- `WindowServer` 只启动一次，桌面程序都在运行，记录到 5411 秒没有内核停止。
+- 182 秒时系统因为没有操作而睡眠、屏幕变暗，998 秒被唤醒，背光 106 毫秒后恢复；1060 秒再次变暗。
+- 帧率偏低：静止时每帧复制 6–7 毫秒，唤醒后的 60 秒里画面一直在动，每帧约 40 毫秒（约每秒 25 帧）。原因还没有查清，当时的显卡频率没有记录。
+
+机主看到的结果：**键盘保护套的按键和触控板没有反应**。这次的镜像里没有键盘驱动。画面方向和触摸位置是否准确，机主还没有回答。
+
+针对这次结果的改动（还没有在平板上运行）：
+
+- 新增键盘保护套驱动 `package/LiuqinKeyboard.cpp`。转接芯片 WN8030 在 I2C13 上，引脚、供电、时序和数据格式取自在同型号平板上能用的 Linux 移植；键盘和触控板设备（`KeyboardCover.cpp`、`Wn8030.c`）取自官方 UniXNU-sheng，改成本机触控板的坐标范围。默认启用，`keyboard=0` 关闭。日志不记录按了哪些键。
+- verssionhack 的移植在同型号平板上试过键盘，I2C 写入超时，两根总线一直是低电平。本驱动先请求 L12C（1.8 V）和 L13C（3.3 V）两路供电，并在日志里记录供电前后的总线电平。
+- 亮度第一次被设置之前，处理器和显卡的调频程序把屏幕当作已关闭，显卡停在 220 MHz。现在用启动时读到的亮度。
+- 日志每 2 秒记录一次显卡频率和占用率，用来查帧率。

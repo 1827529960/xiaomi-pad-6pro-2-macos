@@ -525,6 +525,7 @@ extern void sheng_thermal_level_probe(void) __attribute__((weak_import));
 extern void sheng_bluetooth_probe(void) __attribute__((weak_import));
 extern void native_touch_probe(void);
 extern void sheng_buttons_probe(void);
+extern void sheng_keyboard_probe(void);
 extern void sheng_backlight_probe(void);
 extern void sheng_dpu_probe(void);
 extern void sheng_board_clock_probe(void);
@@ -682,6 +683,7 @@ void native_legacy_display_late_probe(void) {
 #endif
     if (sheng_bluetooth_probe) sheng_bluetooth_probe();
     sheng_buttons_probe();
+    sheng_keyboard_probe();
     sheng_backlight_probe();
     native_hid_input_probe();
     IOService *display=pendingLegacyDisplay;if(!display){native_legacy_display_checkpoint();return;}pendingLegacyDisplay=nullptr;
