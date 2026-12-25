@@ -1,4 +1,5 @@
 # Board patch paths for xnu-12377, one per line in application order.
+linux-clang-ptrauth-auth-null.patch
 zzye-sheng-cpu-idle.patch
 zzyf-sheng-amp.patch
 source-storage-runtime.patch

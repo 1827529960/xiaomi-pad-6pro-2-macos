@@ -1,0 +1,33 @@
+diff --git a/scripts/prepare-xnu-source.py b/scripts/prepare-xnu-source.py
+index 93a0341..5d4d424 100755
+--- a/scripts/prepare-xnu-source.py
++++ b/scripts/prepare-xnu-source.py
+@@ -68,6 +68,19 @@ def archive_entries(directory, tag):
+     return entries
+ 
+ 
++def archived(url, tag):
++    """The file from the Apple tag archive when archive_entries already downloaded it."""
++    archive = CACHE.parent / f'xnu-public-headers-{tag}.tar.gz'
++    prefix = f'https://raw.githubusercontent.com/apple-oss-distributions/xnu/{tag}/'
++    if not archive.exists() or not url.startswith(prefix):
++        return None
++    with tarfile.open(archive, 'r:gz') as source:
++        for member in source:
++            if member.isfile() and member.name.partition('/')[2] == url[len(prefix):]:
++                return source.extractfile(member).read()
++    return None
++
++
+ def directory_entries(cache, directory, tag):
+     if cache.exists():
+         return json.loads(cache.read_text())
+@@ -96,7 +109,7 @@ def restore(entry, destination=DESTINATION, tag=TAG):
+     target = destination / name
+     if target.exists():
+         return None
+-    data = fetch(entry['download_url'])
++    data = archived(entry['download_url'], tag) or fetch(entry['download_url'])
+     digest = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+     if digest != entry['sha']:
+         raise ValueError(f'Git blob hash mismatch: {entry["name"]}')
