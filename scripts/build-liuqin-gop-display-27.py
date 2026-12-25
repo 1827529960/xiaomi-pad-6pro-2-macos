@@ -906,6 +906,7 @@ input_objects += [usb_late, USB_OUT / 'usb-bindings.o', USB_OUT / 'usb-addresses
 # IOAESAccelerator service, holding IOKit busy and delaying configd/en0/SpringBoard by 240 seconds.
 aes_abi_path = DEVICE / f'scripts/software-aes-{BUILD}.json'
 aes_src = DEVICE / 'drivers/SoftwareAES/NativeAES.cpp'
+require(aes_src.is_file(), f'{aes_src}: missing SoftwareAES source (the kernel would wait for IOAESAccelerator)')
 if aes_abi_path.is_file() and aes_src.is_file():
     AES_OUT = board_dir / 'software-aes'
     AES_OUT.mkdir(parents=True, exist_ok=True)

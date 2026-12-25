@@ -4,16 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       core_ref:
-        description: UniXNU core branch or commit (empty matches this branch if present, else main)
+        description: UniXNU core commit (the device patches need this one; later main commits conflict with 0004)
         type: string
-        default: ""
+        default: "733ec93c4b6e41e9b08eef71c7062a9f4758418f"
       page_size:
         description: CPU page size (16k = 16 KiB CPU + 4 KiB GPU hybrid default; 4k optional)
         type: choice
         options: ["16k", "4k"]
         default: "16k"
       root_storage:
-        description: Build the userdata root image (outputs stay on the runner; no image artifacts)
+        description: Also build the userdata root image (stays on the runner; too large for an artifact)
+        type: boolean
+        default: false
+      export_boot:
+        description: Upload boot.img as an artifact (private repository only)
         type: boolean
         default: true
       unique_chip_id:
@@ -193,6 +197,22 @@ jobs:
           path: artifacts/
           retention-days: 3
           if-no-files-found: warn
+
+      - name: Stage boot image
+        if: ${{ inputs.export_boot && github.event.repository.private }}
+        run: |
+          WORK="${{ steps.refs.outputs.work_dir }}"
+          mkdir -p boot-artifact
+          cp "$WORK/boot/boot.img" boot-artifact/
+          (cd boot-artifact && shasum -a 256 boot.img > boot.img.sha256 && cat boot.img.sha256)
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.export_boot && github.event.repository.private }}
+        with:
+          name: liuqin-macos-${{ inputs.page_size }}-boot
+          path: boot-artifact/
+          retention-days: 3
+          if-no-files-found: error
 
       - name: Print failure logs inline
         if: failure()

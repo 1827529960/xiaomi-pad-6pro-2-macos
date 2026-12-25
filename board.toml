@@ -3,7 +3,7 @@
 ["board"]
 "name" = "liuqin"
 "soc" = "SM8475"
-"description" = "Xiaomi Pad 6 Pro (liuqin, SM8475, 8GB/128GB)"
+"description" = "Xiaomi Pad 6 Pro (liuqin, SM8475, 12GB/256GB)"
 "kit" = "sheng"
 "soc_source" = "sm8475"
 "os_profile" = "macos-27.3-26C5035r"
@@ -13,12 +13,13 @@
 "page_size" = 16384
 
 ["userdata"]
-# Measured on this 8GB + 128GB Xiaomi Pad 6 Pro (liuqin) via adb (2026-12-17):
-#   logical-block-size = 0x1000 (4096 bytes)
-#   /dev/block/sda35 (userdata) = 113,596,411,904 bytes (105.79 GiB = 27,733,499 4 KiB sectors)
-# LUN 0 GPT: first_lba = 0x2A1600 (2758144), last_lba = 0x1D15CDA (30491642)
+# 256 GB SKU. Geometry measured by jcs66/UniXNU-liuqin-ipados27 on its 256 GB unit:
+#   userdata = 241,556,238,336 bytes, first_lba = 0x2A1600, last_lba = 0x3ADF3FA, 4096-byte blocks.
+# This tablet (2026-12-25, adb without root): df reports 235,892,716 KiB for /data, 2 MiB less than that
+# partition. NOT yet read from this tablet's own GPT: confirm with "fastboot getvar partition-size:userdata"
+# (expected 0x383DDFB000) before writing anything.
 "first_lba" = 2758144
-"last_lba" = 30491642
+"last_lba" = 61731834
 "lba_bytes" = 4096
 
 ["kernel"]
@@ -83,7 +84,7 @@
 "MEMORY_PROTECTION" = "TRUE"
 "SHIP_MODE" = "FALSE"
 "BUILDID_STRING" = "liuqin-macos27"
-"LIUQIN_RAM_GB" = "8"
+"LIUQIN_RAM_GB" = "12"
 "SHENG_BOOT_GUARD" = "0"
 
 ["payload"]
@@ -129,6 +130,7 @@
   "dpu-scanout=0",
   "gpu-power=9",
   "gpu-metal=1",
+  "ir3-debug=noaliastex",
   "gpu-dcvs=1",
   "gpu-dcvs-min=5",
   "gpu-dcvs-boost-ms=1200",
@@ -174,7 +176,7 @@
 # The liuqin SM8475/Adreno 730 port uses the reviewed metal2vulkan/Turnip backend; NativeMetal targets Adreno 740/750.
 "gpu_backend" = "m2v"
 "gpu_addon" = true
-"data_gib" = 80
+"data_gib" = 200
 "skip_setup" = false
 "data_seed_tool" = "scripts/make-macos-data-seed.py"
 "boot_shims" = true
@@ -192,12 +194,14 @@
 
 ["payload"."adt"]
 "chip_id" = "6050"
-# Leave headroom for firmware allocations within the 8 GB high bank; remaining free runs are adopted outside the window.
-"owned_memory_size" = "0x100000000"
+# 12 GB unit: 6 GiB window at 0x8E8000000..0xA80000000, in step with MemoryMapLib.c; the high DRAM below it is adopted
+# through the outside table. The low bank stays out of that table: the kernel accepts a span of at most 4 GiB.
+# Values from 1696108518/UniXNU-liuqin-ipados27, whose 12 GB unit boots with them.
+"owned_memory_size" = "0x180000000"
 "owned_memory_excluded_ranges" = 64
 "loader_inputs" = true
 "owned_memory_outside_ranges" = 64
-"owned_memory_outside_reserved" = ["0xd0000000:0x11000"]
+"owned_memory_outside_reserved" = ["0x80000000:0x80000000"]
 "packed_data_ramdisk" = true
 "persistent_data" = true
 "unique_chip_id" = "required"

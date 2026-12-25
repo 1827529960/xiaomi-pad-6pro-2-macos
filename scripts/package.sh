@@ -16,7 +16,7 @@ Options:
   --page-size <16k|4k>    CPU page size (default: 16k = 16 KiB CPU + 4 KiB GPU hybrid).
   --gpu-backend <m2v|native>
                           Metal GPU backend (default/qualified for liuqin: m2v metal2vulkan/Turnip).
-  --ram <8gb>             UEFI RAM memory-map target (liuqin is an 8 GB static board map).
+  --ram <12gb>            UEFI RAM memory-map target (this tree carries the 12 GB static board map).
   --uefi <path>           Path to uefi-sheng checkout (forwarded to unixnu).
   --init-data             Create a new installation Data seed if none exists (forwarded).
   --dry-run               Print resolved paths, defconfig and command without building.
@@ -32,7 +32,7 @@ OS_RAW=""
 UNIXNU_ARG="${UNIXNU_ROOT:-}"
 PAGE_SIZE_RAW=""
 GPU_BACKEND="${UNIXNU_GPU_BACKEND:-m2v}"
-RAM_RAW="8gb"
+RAM_RAW="12gb"
 UEFI_ARG="${UNIXNU_UEFI:-}"
 INIT_DATA=0
 DRY_RUN=0
@@ -115,9 +115,9 @@ case "$GPU_BACKEND" in
 esac
 
 case "$RAM_RAW" in
-  8|8gb|8GB) RAM_LABEL="8gb" ;;
+  12|12gb|12GB) RAM_LABEL="12gb" ;;
   *)
-    echo "error: liuqin has an 8 GB UEFI memory map; unsupported --ram '$RAM_RAW'" >&2
+    echo "error: this tree has a 12 GB UEFI memory map; unsupported --ram '$RAM_RAW'" >&2
     exit 2 ;;
 esac
 
@@ -147,7 +147,7 @@ esac
 export UNIXNU_PAGE_SIZE="$PAGE_SIZE_BYTES"
 export UNIXNU_GPU_BACKEND="$GPU_BACKEND"
 export UNIXNU_UNIQUE_CHIP_ID="${UNIXNU_UNIQUE_CHIP_ID:-00000001}"
-export LIUQIN_RAM_GB=8
+export LIUQIN_RAM_GB=12
 export UNIXNU_ROOT="$ROOT"
 
 # Device-side core patches (initrd FAT scan, fileset-reference stubs, Adreno740
@@ -159,6 +159,16 @@ if [ "$DRY_RUN" = 0 ]; then
       git -C "$ROOT" apply "$patch"
     elif ! git -C "$ROOT" apply --reverse --check "$patch" >/dev/null 2>&1; then
       echo "error: device patch does not apply cleanly: $patch" >&2
+      exit 1
+    fi
+  done
+  # Adreno 730 fixes for the Metal plugin, applied to the core's AdrenoMetal submodule.
+  for patch in "$DEVICE"/patches/adrenometal/*.patch; do
+    [ -f "$patch" ] || continue
+    if git -C "$ROOT/drivers/AdrenoMetal" apply --check "$patch" >/dev/null 2>&1; then
+      git -C "$ROOT/drivers/AdrenoMetal" apply "$patch"
+    elif ! git -C "$ROOT/drivers/AdrenoMetal" apply --reverse --check "$patch" >/dev/null 2>&1; then
+      echo "error: AdrenoMetal patch does not apply cleanly: $patch" >&2
       exit 1
     fi
   done
