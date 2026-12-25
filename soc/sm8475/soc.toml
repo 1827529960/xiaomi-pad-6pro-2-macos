@@ -1,0 +1,14 @@
+schema_version = 2
+
+[soc]
+name = "sm8475"
+description = "Qualcomm SM8475 (Snapdragon 8+ Gen 1, cape / taro)"
+source_repository = "https://github.com/torvalds/linux"
+source_revision = "f1586048fb1dabb91c82fbe11557e505587973d3"
+
+[components]
+# Architectural providers shared across all SM8475 boards (arm64 and arm64e).
+# GPU/A730 support is provided by the board LiuqinAdreno sources and the
+# embedded Adreno740/SM8475 binding; the shared DTSI keeps nodes disabled so
+# each board enables and configures them explicitly.
+include = ["ArmCpu", "ArmDTPlatform"]
