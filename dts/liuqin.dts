@@ -91,6 +91,3 @@
 
 &ufs { status = "okay"; };
 &ufsphy { status = "okay"; };
-&gpu { status = "okay"; };
-&gmu { status = "okay"; };
-&gpu_smmu { status = "okay"; };

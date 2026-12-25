@@ -34,6 +34,14 @@ def main():
                 base = (values[index] << 32) | values[index + 1]
                 size = (values[index + 2] << 32) | values[index + 3]
                 reservations.append((node, base, size))
+        # The ADT generator writes `phandle`, but XNU finds interrupt parents by `AAPL,phandle`: an exported node with
+        # `interrupts` aborts in IODTGetICellCounts() before any driver starts.
+        for parent in ('/', '/soc'):
+            for node in subprocess.check_output(['fdtget', '-l', str(DTB), parent], text=True).split():
+                path = f'{parent.rstrip("/")}/{node}'
+                status = subprocess.run(['fdtget', '-d', 'okay', str(DTB), path, 'status'], capture_output=True, text=True).stdout.strip()
+                if status == 'okay' and cells(path, 'unixnu,adt-name') and cells(path, 'interrupts'):
+                    errors.append(f'exported node has an interrupts property: {path}')
     else:
         errors.append(f'missing DTB: {DTB}')
     memory_source = (PLATFORM / 'Library/MemoryMapLib/MemoryMapLib.c').read_text()
