@@ -87,8 +87,8 @@ def main():
     if capacity != 241556238336:
         errors.append(f'12 GB + 256 GB userdata capacity changed: {capacity}')
     payload = BOARD['payload']
-    if 'touch-fw=1' not in payload.get('kernel_args', []):
-        errors.append('Tianma touch-fw=1 kernel argument missing')
+    if 'touch-fw=0' not in payload.get('kernel_args', []):
+        errors.append('CSOT touch-fw=0 kernel argument missing')
     for name, digest in (
         ('novatek_nt36532_m81_fw_tm.bin', '3d9737da5e0fc3ea64e340c495067d4d6dcbd5ca2a2351fe955ec88fab35da1e'),
         ('novatek_nt36532_m81_fw_csot.bin', '2582cf81d6eeb69b57cb8b18b2afe683e9cd7e20ed0be390e14ed75302b0c584'),

@@ -7,12 +7,12 @@
 
 | 项目 | 本仓库的值 | 来源 |
 | --- | --- | --- |
-| 内存布局、`owned_memory_size = 0x180000000` | 12 GB | [1696108518/UniXNU-liuqin-ipados27](https://github.com/1696108518/UniXNU-liuqin-ipados27) 的 12 GB 真机 |
-| `userdata` `last_lba = 61731834` | 256 GB | [jcs66/UniXNU-liuqin-ipados27](https://github.com/jcs66/UniXNU-liuqin-ipados27) 的 256 GB 真机；写入前须用 `fastboot getvar partition-size:userdata` 核对为 `0x383DDFB000` |
+| 内存布局、`owned_memory_size = 0x180000000` | 12 GB；已与本机 `/proc/iomem` 核对：高位内存 `0x800000000–0x8398FFFFF`、`0x840000000–0xA7FFFFFFF` 可用 | [1696108518/UniXNU-liuqin-ipados27](https://github.com/1696108518/UniXNU-liuqin-ipados27) 的 12 GB 真机 |
+| `userdata` `last_lba = 61731834` | 256 GB | 本机只读实测（`sda35`，241,556,238,336 字节），与 [jcs66/UniXNU-liuqin-ipados27](https://github.com/jcs66/UniXNU-liuqin-ipados27) 的 256 GB 真机一致 |
 | `data_gib = 200` | 根镜像余量 23.9 GiB | 按分区大小计算 |
 | `ir3-debug=noaliastex` 与 `patches/adrenometal/` | Adreno 730 花屏修复 | jcs66，iPadOS 27 真机验证；macOS 上未验证 |
 | `drivers/SoftwareAES` 源码 | 上游只留了空的子模块指针，构建会静默跳过 AES 驱动 | [UniXNU/SoftwareAES](https://github.com/UniXNU/SoftwareAES) `6354bd7`（即指针所指版本） |
-| `touch-fw=1`（天马屏） | **待确认** | 华星屏须改为 `touch-fw=0`，否则触控左右颠倒 |
+| `touch-fw=0` | 华星（CSOT）屏 | 本机实测面板 `mdss_dsi_m81_42_02_0b`；天马屏（`m81_36_02_0a`）须用 `touch-fw=1`，用错会左右颠倒 |
 | UniXNU 核心 | 固定 `733ec93` | 之后的 `main` 与 `patches/unixnu/0004` 冲突 |
 
 面向小米平板 6 Pro（`liuqin` / `23046RP50C`，Qualcomm SM8475）的 **UniXNU Format 2 设备仓库**，已重新移植到官方 `UniXNU/UniXNU` 与 `UniXNU/uefi-sheng` main（本次本地构建基线：核心 `733ec93`、UEFI `f8cd578`；对照官方 `UniXNU-sheng` main `358df51`）。
