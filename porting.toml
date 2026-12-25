@@ -171,7 +171,7 @@ components = ["Adreno740", "AdrenoMetal", "AirNir", "AdrenoFirmware", "AdrenoPM4
 paths = ["drivers/LiuqinAdreno/**", "scripts/build-liuqin-adreno-kits.py", "scripts/fetch-liuqin-adreno-firmware.py", "scripts/build-liuqin-gop-display-27.py", "board.toml"]
 inputs = ["Adreno 730 firmware fetched into the local cache by fetch-liuqin-adreno-firmware.py; metal2vulkan/Turnip backend."]
 configuration = ["gpu_backend = m2v because official NativeMetal supports Adreno 740/750, not liuqin's Adreno 730.", "kernel_args enable gpu-power=9, gpu-metal=1, gpu-dcvs=1, fb-gpu=1 and gpu-addon=1."]
-procedure = ["Build the Adreno kits and accelerator archives through the kernel step; inspect GPU rows after a future hardware boot."]
+procedure = ["Build the Adreno kits and accelerator archives through the kernel step.", "Start with usb=4: the kernel log then has the driver's own lines (LIUQIN ADRENO), the coherence result, and every step and failure text the Metal plugin reports (LIUQIN METAL, LiuqinMetalLog.cpp)."]
 findings = [
   "Vendored LiuqinAdreno SM8475 GPU power/CP/ZAP sources remain in use; upstream core patches are applied for the new core.",
   "Turnip has cached coherent memory only if the kernel sets native_adreno_io_coherent and native_adreno_owned_coherent, and metal2vulkan refuses a GPU without it. The vendored sources set neither. LiuqinAdrenoCoherence.cpp now tries both directions on one buffer before the GPU is published, as official sheng does; jcs66/UniXNU-liuqin-ipados27 sets both flags on this model without a test.",

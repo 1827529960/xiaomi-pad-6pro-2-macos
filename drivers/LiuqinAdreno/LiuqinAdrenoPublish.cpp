@@ -18,6 +18,7 @@ extern "C" IOService *native_adreno_accelerator_allocate(void);
 extern "C" unsigned native_adreno_accelerator_instance_size(void);
 extern "C" kern_return_t OSKextLoadKextWithIdentifier(const char *);
 extern "C" kmod_info_t g_kernel_kmod_info;
+extern "C" void liuqin_metal_log_start(void);
 extern "C" volatile uint32_t native_liuqin_gpu_stats[8];
 extern "C" volatile uint32_t native_adreno_cp_aperture[4];
 extern "C" volatile uint32_t native_adreno_table_switches[8];
@@ -95,6 +96,7 @@ void publishMetalAccelerator()
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnNotAttached);
         return;
     }
+    liuqin_metal_log_start();
     accelerator->registerService();
     native_liuqin_gpu_stats[7] = 1;
     native_liuqin_gpu_stats[5] = 5;

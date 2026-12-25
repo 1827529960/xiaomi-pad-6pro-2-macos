@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -127,6 +128,13 @@ trace_id = trace_hash.hexdigest()[:16]
     'target': TRIPLE,
 }, indent=2) + '\n')
 
+# LiuqinMetalLog.cpp reads the plugin's reports where the shared driver keeps them: the types come from that source, not from a copy.
+publish = (ROOT / 'drivers/Adreno740/NativeAdrenoPublish.cpp').read_text()
+reports = re.findall(r'^(struct (NativeAdrenoMetalDiag|NativeAdrenoClientText) \{.*?\})(?: native_adreno_metal_diag)?;', publish, re.M | re.S)
+if {name for _, name in reports} != {'NativeAdrenoMetalDiag', 'NativeAdrenoClientText'}:
+    sys.exit('NativeAdrenoPublish.cpp no longer has the plugin report types LiuqinMetalLog.cpp reads')
+(OUT / 'NativeAdrenoPluginReports.inc').write_text('#include <stdint.h>\n' + ''.join(text + ';\n' for text, _ in reports))
+
 LIUQIN_ADRENO = DEVICE / 'drivers/LiuqinAdreno'
 sources = []
 sources += sorted(p for p in (ROOT / 'kits/ArmSmmu4K').glob('ArmSmmu4K*.c'))
@@ -145,9 +153,11 @@ sources += [
     LIUQIN_ADRENO / 'PongAdrenoPlatform.cpp',
     LIUQIN_ADRENO / 'LiuqinAdrenoCoherence.cpp',
     LIUQIN_ADRENO / 'LiuqinAdrenoPublish.cpp',
+    LIUQIN_ADRENO / 'LiuqinMetalLog.cpp',
 ]
 
 include_flags = [
+    '-I', str(OUT),
     '-I', str(LIUQIN_ADRENO),
     '-I', str(ROOT / 'drivers/Adreno740'),
     '-I', str(ROOT / 'kits/ArmSmmu4K'),
