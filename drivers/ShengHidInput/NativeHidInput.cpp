@@ -35,7 +35,11 @@ extern "C" void native_buttons_set_sink(void (*)(void *, uint32_t), void *) __at
 extern "C" {
 extern volatile uint32_t native_touch_seq, native_touch_count, native_touch_hid_reports;
 extern volatile int native_touch_xs[12], native_touch_ys[12], native_touch_ids[12];
+// 1 while the display driver shows a landscape picture on the portrait panel (GopFramebuffer NativeLegacyDisplay.cpp).
+extern volatile uint32_t native_legacy_turned __attribute__((weak_import));
 }
+// Contacts arrive in the panel's axes. Panel pixel (column x, row y) of a turned picture shows picture pixel (y, 1799-x).
+static inline bool pictureTurned(void) {return &native_legacy_turned && native_legacy_turned!=0;}
 // Keyboard Application collection ensures the original generic keyboard
 // personality can match. Report 2 carries the Consumer buttons, bit 0 Menu (Home),
 // bit 1 Power, bit 2 Volume Increment, bit 3 Volume Decrement. Report 1 is an
@@ -96,7 +100,7 @@ static void install(IORegistryEntry *) {}
 enum {kSlots=256,kDispatch=198,kGetType=18,kGetInteger=23,kSetInteger=24,kGetFixed=25,kContacts=256};
 enum : uint32_t {kDigitizer=11,kX=0xB0000,kY=0xB0001,kIndex=0xB0005,kMask=0xB0007,kTouch=0xB0009,kMaskTouch=2,kFromEdgeTip=0x800};
 // 48 panel pixels of 1800 x 2880 (the sweet reference uses 48 px), in the driver's normalised IOFixed coordinates.
-static const int32_t kEdgeX=48*65536/1800,kEdgeY=48*65536/2880;
+static const int32_t kEdgeShort=48*65536/1800,kEdgeLong=48*65536/2880;
 #if __has_feature(ptrauth_calls)
 static void (*originalDispatch)(IOService *,OSObject *,IOOptionBits);
 #else
@@ -136,7 +140,8 @@ static bool mark(void *child) {
     const bool touch=call<int32_t,uint32_t,IOOptionBits>(child,kGetInteger,kDivGetInteger,kTouch,0)!=0;
     if((mask&kMaskTouch) && touch) {   // the contact begins: its position now decides
         const int32_t x=call<int32_t,uint32_t,IOOptionBits>(child,kGetFixed,kDivGetFixed,kX,0),y=call<int32_t,uint32_t,IOOptionBits>(child,kGetFixed,kDivGetFixed,kY,0);
-        fromEdge[index]=x<kEdgeX || x>65536-kEdgeX || y<kEdgeY || y>65536-kEdgeY;
+        const int32_t edgeX=pictureTurned()?kEdgeLong:kEdgeShort,edgeY=pictureTurned()?kEdgeShort:kEdgeLong;
+        fromEdge[index]=x<edgeX || x>65536-edgeX || y<edgeY || y>65536-edgeY;
         native_touch_edge_stats[1]=native_touch_edge_stats[1]+1;
         if(fromEdge[index])native_touch_edge_stats[2]=native_touch_edge_stats[2]+1;
     }
@@ -273,6 +278,11 @@ class NativeHidInput : public IOHIDDevice {
             provider=provider->getProvider();
             if(provider==self) {
                 native_hid_live_checkpoint(self);
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+                // The display's UUID on the event service itself, before a client reads it there.
+                if(OSObject *uuid=self->copyProperty("displayUUID")){driver->setProperty("displayUUID",uuid);uuid->release();}
+#endif
+                IOLog("[hid] touch event service %s, picture %s\n",driver->getMetaClass()->getClassName(),pictureTurned()?"turned":"as the panel");
                 break;
             }
         }
@@ -355,6 +365,7 @@ class NativeHidInput : public IOHIDDevice {
                     previouslyDown=self->prevIds[j]>=0 && (ids[i]&0xff)==(self->prevIds[j]&0xff);
                 if(previouslyDown!=(pass==0))continue;
                 unsigned x=transformCoordinate(xs[i],18000),y=transformCoordinate(ys[i],28800);
+                if(pictureTurned()){const unsigned column=x;x=y;y=32767-column;}
                 unsigned char *f=report+1+slot*6;
                 f[0]=3;f[1]=(unsigned char)(ids[i]&0xff);f[2]=(unsigned char)x;f[3]=(unsigned char)(x>>8);f[4]=(unsigned char)y;f[5]=(unsigned char)(y>>8);
                 nextIds[downCount]=ids[i];nextX[downCount]=(int)x;nextY[downCount]=(int)y;
@@ -379,6 +390,9 @@ class NativeHidInput : public IOHIDDevice {
         } else {
             self->touchRetry=true;
         }
+        if(native_touch_hid_reports<12)
+            IOLog("[hid] touch report %u: %u down, panel %d,%d -> %d,%d of 32767, result %#x\n",native_touch_hid_reports,downCount,
+                  count?xs[0]:-1,count?ys[0]:-1,downCount?nextX[0]:-1,downCount?nextY[0]:-1,result);
         native_hid_input_observed(6,result);
         native_touch_hid_reports=native_touch_hid_reports+1;
     }

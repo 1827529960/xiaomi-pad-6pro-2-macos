@@ -26,6 +26,9 @@ const int kIODirectionNone = 0;
 uint32_t native_touch_seq, native_touch_count, native_touch_hid_reports;
 int native_touch_ids[12], native_touch_xs[12], native_touch_ys[12];
 namespace edge { uint32_t native_touch_hid_multi[3]; }
+static bool turned;
+static bool pictureTurned() { return turned; }
+#define IOLog(...) do { if (false) std::printf(__VA_ARGS__); } while (0)
 void native_hid_input_observed(unsigned, int) {}
 struct IOBufferMemoryDescriptor {
     unsigned char data[62];
@@ -176,6 +179,39 @@ int main() {
         frame(device, {});
         consume(device.reports.back(), active);
         assert(active.empty());
+    }
+    {
+        // The panel's axes in tenths of a pixel (column, row) against the picture that is shown there: as the panel, then turned.
+        struct {int column, row; unsigned x, y, turnedX, turnedY;} corners[] = {
+            {0, 0, 0, 0, 0, 32767}, {17999, 0, 32767, 0, 0, 0}, {0, 28799, 0, 32767, 32767, 32767}, {17999, 28799, 32767, 32767, 32767, 0},
+        };
+        for (auto &corner : corners) for (bool now : {false, true}) {
+            NativeHidInput device;
+            turned = now;
+            native_touch_count = 1; native_touch_ids[0] = 1; native_touch_xs[0] = corner.column; native_touch_ys[0] = corner.row;
+            native_touch_seq += 2;
+            device.touchSend();
+            auto down = device.reports.back();
+            const unsigned x = down[3] | down[4] << 8, y = down[5] | down[6] << 8;
+            assert(x == (now ? corner.turnedX : corner.x) && y == (now ? corner.turnedY : corner.y));
+            // The lift repeats the reported position; it is not turned again.
+            native_touch_count = 0; native_touch_seq += 2;
+            device.touchSend();
+            auto up = device.reports.back();
+            assert(up[1] == 2 && std::memcmp(&up[3], &down[3], 4) == 0);
+        }
+        // Same rule as the picture: pixel (px, py) of 2880 x 1800 is on panel column 1799-py, row px.
+        turned = true;
+        for (int px = 0; px < 2880; px += 13) for (int py = 0; py < 1800; py += 17) {
+            NativeHidInput device;
+            native_touch_count = 1; native_touch_ids[0] = 1;
+            native_touch_xs[0] = (1799 - py) * 10 + 5; native_touch_ys[0] = px * 10 + 5; native_touch_seq += 2;
+            device.touchSend();
+            auto r = device.reports.back();
+            const int gotX = (r[3] | r[4] << 8) * 2880 / 32768, gotY = (r[5] | r[6] << 8) * 1800 / 32768;
+            assert(gotX == px && gotY == py);
+        }
+        turned = false;
     }
     std::puts("touchSend host regression: PASS");
 }

@@ -125,4 +125,11 @@ LIUQIN METAL: AGXAccelerator registered (NativeAdrenoMetal / A730 0x07030002)
 - `Dock` 在启动 32 秒后以退出码 1 退出一次，马上重新启动，之后一直在运行；`CacheDeleteExtension` 和 `WallpaperLegacyExtension` 各崩溃一次；部分小组件在刚登录时因为超时被系统结束（`ChronodWidgetExtensionWatchdog`）。这些原因都没有查。
 - 经 USB 连着 Mac 时电池在充电：第 4 次启动时 62%，这次 67%。
 
-日志不能证明屏幕上的画面是否正确，触摸位置、按键、亮度、声音也没有检查。
+机主看到的结果：**桌面显示出来了，但是竖屏，触摸没有反应**。亮度、声音没有检查。
+
+- 竖屏：面板本身是竖的（1800x2880），显示驱动照原样上报，macOS 就按竖屏画桌面。官方的 Pad 6S Pro 面板天生是横的，所以上游没有旋转。
+- 触摸：触控芯片正常，但是 `package/HidInputProbe.cpp` 缺少官方在 macOS 上默认的 `split=1`，而 `NativeHidInput.cpp` 已经按它处理，结果触摸屏设备没有建立，系统收不到触摸。
+- 开机 764 秒后系统因为没有操作而让屏幕变暗，并反复进入和退出浅睡眠。1236 秒有一次按键，系统完整唤醒，背光 86 毫秒后恢复；1399 秒再次变暗。说明按键事件能到达 macOS。
+- 日志记录到 5367 秒，没有内核停止。
+
+针对前两点的改动（还没有在平板上运行）：显示驱动向 macOS 上报 2880x1800，每一帧在写到屏幕前旋转，由显卡完成，显卡不可用时由处理器完成（`patches/gopframebuffer/0001`、`patches/adrenometal/0002`）；触摸坐标用同一条规则旋转；补上 `split=1`。`gop-landscape=0` 可以退回竖屏。旋转程序用同一套翻译器在软件 Vulkan 上按平板的实际尺寸逐像素比对过，没有错误的像素。

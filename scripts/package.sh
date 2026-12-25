@@ -175,6 +175,16 @@ if [ "$DRY_RUN" = 0 ]; then
       exit 1
     fi
   done
+  # Landscape picture on this portrait panel, applied to the core's GopFramebuffer submodule.
+  for patch in "$DEVICE"/patches/gopframebuffer/*.patch; do
+    [ -f "$patch" ] || continue
+    if git -C "$ROOT/drivers/GopFramebuffer" apply --check "$patch" >/dev/null 2>&1; then
+      git -C "$ROOT/drivers/GopFramebuffer" apply "$patch"
+    elif ! git -C "$ROOT/drivers/GopFramebuffer" apply --reverse --check "$patch" >/dev/null 2>&1; then
+      echo "error: GopFramebuffer patch does not apply cleanly: $patch" >&2
+      exit 1
+    fi
+  done
 fi
 
 RELEASE_ARGS=(release -D "$DEVICE" --os "$OS_ARG" --gpu-backend "$GPU_BACKEND")

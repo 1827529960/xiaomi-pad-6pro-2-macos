@@ -1,0 +1,152 @@
+diff --git a/NativeLegacyDisplay.cpp b/NativeLegacyDisplay.cpp
+index a2acae6..160e761 100644
+--- a/NativeLegacyDisplay.cpp
++++ b/NativeLegacyDisplay.cpp
+@@ -327,6 +327,24 @@ extern "C" bool native_dpu_ubwc_companion_matches(uint64_t anchor_pa,const IOMem
+ // Panel power/blank state exported for TouchProbe: 0 = panel on, 1 = panel off or blanked.
+ extern "C" {volatile uint32_t native_legacy_panel_off=0;}
+ static bool gPanelBlanked=false;
++// 1 when the panel scans out portrait and macOS is told the landscape size (NativeLegacyRequest.h, native_legacy_blit_turned): the picture
++// is turned on its way to the scanout, by the GPU client's kernels or by the CPU copy. Exported for the touch digitizer, whose contacts
++// arrive in the panel's own axes.
++extern "C" {volatile uint32_t native_legacy_turned=0;}
++#if defined(NATIVE_LEGACY_MACOS) && NATIVE_LEGACY_MACOS
++// macOS draws its desktop in the shape the display reports. A tablet with a portrait panel is held landscape for a desktop, so the
++// landscape size is reported and the picture turned; gop-landscape=0 reports the panel as it is.
++static bool landscapeWanted(uint32_t width,uint32_t height) {
++    static const char kArg[] __attribute__((section("__DATA_CONST,__const")))="gop-landscape";
++    unsigned wanted=1;PE_parse_boot_argn(kArg,&wanted,sizeof(wanted));
++    return wanted && width<height;
++}
++#else
++static bool landscapeWanted(uint32_t,uint32_t) {return false;}
++#endif
++// The scanout's own size behind the display size the family holds.
++static inline uint32_t panelWidth(uint32_t width,uint32_t height) {return native_legacy_turned?height:width;}
++static inline uint32_t panelHeight(uint32_t width,uint32_t height) {return native_legacy_turned?width:height;}
+ extern "C" void sheng_display_standby_notify(bool off) __attribute__((weak_import));
+ extern "C" void sheng_display_standby_wait_awake(void) __attribute__((weak_import));
+ // The swap lifecycle: native_legacy_ring holds the newest native_legacy_ring_cap events (allocated at start: a static array of this size no longer fits the kernel's data segment), {[0] microseconds since boot (64 bit), [1] event << 56 | slot + 1 << 48 |
+@@ -789,6 +807,7 @@ class NativeLegacyDisplay : public IOMobileFramebufferLegacy {
+     void startDirect() {
+         unsigned mode=0;PE_parse_boot_argn("dpu-scanout",&mode,sizeof(mode));
+         if(mode<2 || !&native_ufs_dpu_map || !&native_ufs_dpu_state || !(native_ufs_dpu_state>>31) || !primary)return;
++        if(native_legacy_turned)return;   // the pipes would show the compositor's landscape surfaces unturned
+         IODeviceMemory *memory=IODeviceMemory::withRange(0xae01000,0x8f000);
+         mdpMap=memory?memory->map(kIOMapAnywhere|kIOMapInhibitCache):nullptr;
+         if(memory)memory->release();
+@@ -1835,6 +1854,7 @@ public:
+             // Validated blank swap (all layers disabled over black): solid-fill the actual GOP.
+             PE_Video blank={};
+             uint32_t bw=0,bh=0;getDisplayDimensions(&bw,&bh);
++            {const uint32_t w=bw,h=bh;bw=panelWidth(w,h);bh=panelHeight(w,h);}
+             uint64_t blankLength=(uint64_t)bw*bh*4;
+             if(PE_current_console(&blank) || blank.v_baseAddr!=bootMapping->getPhysicalAddress() ||
+                blank.v_width!=bw || blank.v_height!=bh || blank.v_depth!=32 || blank.v_rotate ||
+@@ -1880,8 +1900,8 @@ public:
+            !native_legacy_rect_in_bounds(dstRect,width,height) ||
+            !native_legacy_surface_bounds_bpp(srcRect[0]+srcRect[2],srcRect[1]+srcRect[3],bpp,sourceStride,allocation,memory->getLength()) ||
+            PE_current_console(&video) || video.v_baseAddr!=bootMapping->getPhysicalAddress() ||
+-           video.v_width!=width || video.v_height!=height || video.v_depth!=32 || video.v_rotate ||
+-           !native_legacy_surface_bounds(width,height,video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
++           video.v_width!=panelWidth(width,height) || video.v_height!=panelHeight(width,height) || video.v_depth!=32 || video.v_rotate ||
++           !native_legacy_surface_bounds(panelWidth(width,height),panelHeight(width,height),video.v_rowBytes,bootMapping->getLength(),bootMapping->getLength())) {
+             native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;
+         }
+         const bool nativeFull=native_legacy_is_full_rect(srcRect,width,height) &&
+@@ -1978,10 +1998,10 @@ public:
+             OSSafeReleaseNULL(source);native_legacy_transfer_observed(kIOReturnNoMemory,request,0);return;
+         }
+         flush_dcache64((addr64_t)source->getVirtualAddress(),(unsigned)source->getLength(),false);
+-        if(!nativeFull) {
++        if(!nativeFull || native_legacy_turned) {
+             if(!native_legacy_prepare_scanout()) {OSSafeReleaseNULL(source);native_legacy_transfer_observed(kIOReturnNotReady,request,0);return;}
+             uint64_t copyStart;__asm__ volatile("isb\n\tmrs %0, cntpct_el0":"=r"(copyStart));
+-            const int blitted=native_legacy_blit_scaled(
++            const int blitted=(native_legacy_turned?native_legacy_blit_turned:native_legacy_blit_scaled)(
+                 reinterpret_cast<volatile void *>(bootMapping->getVirtualAddress()),
+                 bootMapping->getLength(),video.v_rowBytes,width,height,
+                 reinterpret_cast<const void *>(source->getVirtualAddress()),source->getLength(),sourceStride,
+@@ -2416,12 +2436,15 @@ public:
+         bool valid=mapping->getVirtualAddress() && mapping->getPhysicalAddress()==video.v_baseAddr &&
+                    mapping->getLength()==video.v_rowBytes*video.v_height;
+         if(valid) {
+-            installBootDimensions((uint32_t)video.v_width,(uint32_t)video.v_height);
++            const uint32_t scanWidth=(uint32_t)video.v_width,scanHeight=(uint32_t)video.v_height;
++            native_legacy_turned=landscapeWanted(scanWidth,scanHeight)?1:0;
++            installBootDimensions(panelWidth(scanWidth,scanHeight),panelHeight(scanWidth,scanHeight));
+             uint32_t width=0,height=0;getDisplayDimensions(&width,&height);
+-            valid=width==video.v_width && height==video.v_height;
++            valid=panelWidth(width,height)==scanWidth && panelHeight(width,height)==scanHeight;
++            IOLog("NativeLegacyDisplay: scanout %ux%u shown as %ux%u\n",scanWidth,scanHeight,width,height);
+             if(valid) {
+                 OSSafeReleaseNULL(bootMapping);bootMapping=mapping;mapping=nullptr;primary=video.v_display==1;
+-                valid=native_legacy_gop_mapping_observed(this,bootMapping,width,height);
++                valid=native_legacy_gop_mapping_observed(this,bootMapping,scanWidth,scanHeight);
+ #if defined(NATIVE_LEGACY_DEFAULT_SURFACE) && NATIVE_LEGACY_DEFAULT_SURFACE
+                 // The family calls its void slot 316 after startHardware. Our backend supplies the client's default surface.
+                 if(valid)valid=installDefaultSurface(width,height);
+diff --git a/NativeLegacyRequest.h b/NativeLegacyRequest.h
+index 0013145..87dbe4b 100644
+--- a/NativeLegacyRequest.h
++++ b/NativeLegacyRequest.h
+@@ -306,3 +306,59 @@ static inline int native_legacy_blit_scaled_half(volatile void *destination,
+     return native_legacy_blit_scaled(destination,destinationBytes,destinationStride,
+         displayW,displayH,source,sourceBytes,sourceStride,srcRect,dstRect,1,halfLut,background);
+ }
++
++// A panel that scans out portrait in a tablet held landscape: macOS draws a displayW x displayH picture and the scanout is
++// displayH wide and displayW high. The picture is turned a quarter turn, its top edge along the scanout's right edge: picture pixel
++// (x, y) is scanout row x, column displayH-1-y. The GPU's kernels (AdrenoMetal scanout_convert.ll, *_turned) use the same rule.
++static inline void native_legacy_turned_rect(const uint32_t rect[4], uint32_t displayH, uint32_t out[4]) {
++    out[0]=displayH-rect[1]-rect[3];out[1]=rect[0];out[2]=rect[3];out[3]=rect[2];
++}
++// native_legacy_blit_scaled for that panel; full-size pictures (srcRect and dstRect the whole display) take it too, where the center
++// sampling is the identity. Alpha is stored opaque, as the GPU's copy and the half-float conversion store it: one premultiplied layer
++// over black. Aligned 64-bit device stores where the scanout allows them, 32-bit stores otherwise.
++static inline int native_legacy_blit_turned(volatile void *destination,
++    uint64_t destinationBytes, uint64_t destinationStride,
++    uint32_t displayW, uint32_t displayH,
++    const void *source, uint64_t sourceBytes, uint64_t sourceStride,
++    const uint32_t srcRect[4], const uint32_t dstRect[4],
++    int isHalf, const uint8_t *halfLut, uint32_t background) {
++    uint32_t panel[4];
++    if ((isHalf && !halfLut) || !native_legacy_rect_in_bounds(dstRect,displayW,displayH)) return 0;
++    native_legacy_turned_rect(dstRect,displayH,panel);
++    if (!native_legacy_scaled_layout(destination,destinationBytes,destinationStride,displayH,displayW,
++            source,sourceBytes,sourceStride,isHalf?8U:4U,srcRect,panel)) return 0;
++    const uintptr_t dst=(uintptr_t)destination, src=(uintptr_t)source;
++    native_legacy_clear_margins(dst,destinationStride,displayH,displayW,panel,background);
++    const uint64_t stepX=((uint64_t)srcRect[2]<<32)/dstRect[2];
++    const uint64_t stepY=((uint64_t)srcRect[3]<<32)/dstRect[3];
++    const uint64_t lastY=((uint64_t)srcRect[1]<<32)+(stepY>>1)+stepY*(dstRect[3]-1);
++    uint64_t accX=((uint64_t)srcRect[0]<<32)+(stepX>>1);
++    const int wide=!((dst+(uint64_t)panel[0]*4)&7) && !(destinationStride&7);
++    for (uint32_t row=0;row<panel[3];++row,accX+=stepX) {
++        const uint64_t at=(accX>>32)*(isHalf?8U:4U);
++        volatile uint32_t *out=(volatile uint32_t *)(dst+(uint64_t)(panel[1]+row)*destinationStride)+panel[0];
++        uint64_t accY=lastY;
++        uint32_t held=0;
++        for (uint32_t column=0;column<panel[2];++column,accY-=stepY) {
++            const unsigned char *in=(const unsigned char *)(src+(accY>>32)*sourceStride+at);
++            uint32_t value;
++            if (!isHalf) {
++                __builtin_memcpy(&value,in,4);
++                value|=0xff000000U;
++            } else {
++                uint64_t p;
++                __builtin_memcpy(&p,in,8);
++                const uint32_t r=(uint32_t)(p&0xffffU), g=(uint32_t)((p>>16)&0xffffU), b=(uint32_t)((p>>32)&0xffffU);
++                const uint32_t rv=(r&0x8000U)?0U:(uint32_t)halfLut[r];
++                const uint32_t gv=(g&0x8000U)?0U:(uint32_t)halfLut[g];
++                const uint32_t bv=(b&0x8000U)?0U:(uint32_t)halfLut[b];
++                value=0xff000000U|(rv<<16)|(gv<<8)|bv;
++            }
++            if (!wide) out[column]=value;
++            else if (column&1) *(volatile uint64_t *)(out+column-1)=(uint64_t)held|((uint64_t)value<<32);
++            else if (column+1==panel[2]) out[column]=value;
++            else held=value;
++        }
++    }
++    return 1;
++}

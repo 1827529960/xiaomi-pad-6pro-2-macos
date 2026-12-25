@@ -28,8 +28,8 @@
 | --- | --- |
 | 内核 / package / UEFI 固件 | 已在本地 macOS 27.3（arm64e）完成构建测试 |
 | userdata / payload / boot.img | 已按本地流程构建测试（产物未提交） |
-| 实机启动 | 临时启动 5 次（2026-12-25，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：第 5 次显卡启动成功，账户自动登录，桌面程序（程序坞、访达、菜单栏）运行，`WindowServer` 不再中止 |
-| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，功能未测；声音、Wi-Fi、按键动作、亮度调节**未验证** |
+| 实机启动 | 临时启动 5 次（2026-12-25，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：第 5 次显卡启动成功，账户自动登录，桌面程序（程序坞、访达、菜单栏）运行，`WindowServer` 不再中止；桌面在屏幕上可见，但是竖屏，触摸无效（两处已改，待实机验证） |
+| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，触摸在 macOS 里还不能用；按键能唤醒变暗的屏幕，其余按键动作、声音、Wi-Fi、亮度调节**未验证** |
 | 刷机 / 安装 | **禁止；本仓库源码未经实机验证，请勿刷入** |
 
 `porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。
@@ -68,7 +68,7 @@
 | `package/` | 内核侧板级源码：上游 main 同步的 `BootLog.c`、`BootDiagExport.c`、`BootWatchdogPolicy.c`、`BootReset.c`、`BootLatencyTrace.c`、`SourceStorage.cpp`、`SourceRootBinding.cpp`、`SourceRootPolicies.cpp`、`KeyStoreProbe.cpp` 等，以及保留的 liuqin 硬件探测/后端实现；`UsbLog.c` 是 `usb=4` 的 USB 日志串口 |
 | `firmware/` | `uefi-sheng` overlay（`Platforms/Xiaomi/liuqinPkg`、`Resources/Configs/liuqin.toml`）、Novatek 触控固件、蓝牙固件清单与 `README.md` |
 | `hal/` | macOS 音频服务插件 `ShengAudioPlugIn.c` 与 `Info.plist` |
-| `patches/` | `unixnu/` 设备侧 UniXNU 补丁、`xnu-12377/` 与 `xnu/` 设备内核补丁、`ram-desktop.patch` |
+| `patches/` | `unixnu/` 设备侧 UniXNU 补丁、`gopframebuffer/` 与 `adrenometal/` 显示和 Metal 插件补丁（竖屏面板横屏显示等）、`xnu-12377/` 与 `xnu/` 设备内核补丁、`ram-desktop.patch` |
 | `scripts/` | 构建/准备脚本（DTB、显示/GOP、Adreno、以太网 ABI、音频、蓝牙、日志、Data seed、userdata、root policy 准备、静态检查等）、ABI JSON fixture、`policies/macos-27.3-26C5035r` 签名策略头与校验记录 |
 | `reports/` | 上游历史 iPadOS 27.0.1 / 12 GB + 512 GB 记录（非当前 macOS 验证） |
 | `porting.toml` | 当前源码实现状态、构建流程与未验证限制的 13 个区域记录 |
