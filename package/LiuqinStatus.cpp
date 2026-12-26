@@ -52,6 +52,7 @@ class LiuqinStatus : public IOService {
 
     void number(const char *key, int64_t value) {setProperty(key, static_cast<unsigned long long>(value), 32);}
     void update() {
+        if (!lock) return;   // read while it is being attached, before begin()
         IOLockLock(lock);
         const uint64_t now = mach_absolute_time();
         if (last && now - last < interval) {IOLockUnlock(lock); return;}

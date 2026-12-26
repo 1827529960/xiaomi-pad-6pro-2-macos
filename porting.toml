@@ -223,11 +223,11 @@ evidence = [
 id = "audio"
 status = "implemented"
 components = []
-paths = ["package/AudioProbe.cpp", "package/ShengAudioService.cpp", "package/ShengGpr.c", "package/ShengAudioReach.c", "package/LiuqinCs35l41.c", "package/AdspProbe.cpp", "package/AdspFirmware.c", "hal/**", "scripts/build-sheng-audio-hal.py", "scripts/check-audio-volume.py"]
+paths = ["package/AudioProbe.cpp", "package/ShengAudioService.cpp", "package/ShengGpr.c", "package/ShengAudioReach.c", "package/LiuqinCs35l41.c", "package/AdspProbe.cpp", "package/AdspFirmware.c", "hal/**", "scripts/build-sheng-audio-hal.py", "scripts/check-audio-volume.py", "scripts/check-audio-storage.py"]
 inputs = ["SM8475 ADSP PAS1 firmware and liuqin CS35L41 amplifier support; macOS audio HAL built from hal/ShengAudioPlugIn.c."]
 configuration = ["kernel_args enable adsp=2, audio=5 and the liuqin audio probe bits; ADSP lock serialization lives in package/LiuqinScmLock.c."]
 procedure = ["Build the macOS audio HAL as part of runtime packaging; inspect ADSP and audio rows after a future hardware boot."]
-findings = ["The liuqin audio path retains the CS35L41 amplifier source and board-specific ADSP addresses from the device port.", "The output volume follows UniXNU-sheng's macOS curve (hal/ShengAudioVolume.h): the first of macOS's 16 steps is -40 dB, where the curve before had -31.6 dB."]
+findings = ["The liuqin audio path retains the CS35L41 amplifier source and board-specific ADSP addresses from the device port.", "The output volume follows UniXNU-sheng's macOS curve (hal/ShengAudioVolume.h): the first of macOS's 16 steps is -40 dB, where the curve before had -31.6 dB.", "The audio server keeps no volume for this device, so each start began at the loudest; the plug-in now keeps it in the host's storage and begins at a half when there is none."]
 completion = ["Audio HAL and kernel audio objects build cleanly."]
 limits = ["The speakers play (ninth start, 2026-12-26, heard by the owner); the new volume curve runs since the tenth start, without the owner's verdict yet, and microphone capture is not tested.", "The amplifiers play the samples directly, without Cirrus's speaker protection firmware and the tablet's factory calibration, which the Linux port requires before it lets them play: loud playback for long can damage the speakers."]
 next_action = ["Ask the owner about the volume curve, then load the speaker protection firmware with the factory calibration."]

@@ -5,6 +5,7 @@
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <TargetConditionals.h>
 #include <CoreFoundation/CoreFoundation.h>
+#include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #if __has_feature(ptrauth_calls)
 #include <ptrauth.h>
@@ -42,7 +43,7 @@ static io_connect_t gConnect;
 static ShengAudioControl *gControl;
 static int16_t *gOut, *gIn;
 static UInt32 gIoUsers;
-static Float32 gVolume = 1.0f;   // the volume control's scalar (slider position)
+static Float32 gVolume = 0.5f;   // the volume control's scalar (slider position); this one until the owner first sets it
 static Float64 gHostTicksPerFrame;
 static void setHostClock(void);
 
@@ -155,10 +156,42 @@ static void keepImageResident(void) {
         (void)mlock((const void *)(uintptr_t)(segment->vmaddr + (uint64_t)slide), (size_t)segment->vmsize);
     }
 }
+
+// ---- The volume over a restart -----------------------------------------------------------------------------------------------------
+// The audio server keeps no control's value of this device (its DeviceSettings.plist has an empty list), so every start began at the
+// loudest. The plug-in keeps it itself, in the storage the host has for that: read at the load, written a second after a change, so that
+// a drag of the slider is one write.
+#define kVolumeKey CFSTR("volume")
+static atomic_bool gSaveDue;
+static void loadVolume(void) {
+    CFPropertyListRef stored = NULL;
+    Float32 v = 0;
+    const OSStatus r = gHost->CopyFromStorage(gHost, kVolumeKey, &stored);
+    const int found = !r && stored && CFGetTypeID(stored) == CFNumberGetTypeID() && CFNumberGetValue(stored, kCFNumberFloat32Type, &v) &&
+                      v >= 0 && v <= 1;
+    if (found) gVolume = v;
+    if (stored) CFRelease(stored);
+    os_log_error(OS_LOG_DEFAULT, "ShengAudio: volume %d/1000, %{public}s (%d)", (int)(gVolume * 1000.0f), found ? "as it was left" : "none kept", (int)r);
+}
+static void saveVolume(void *unused) {
+    (void)unused;
+    atomic_store(&gSaveDue, false);
+    const Float32 v = gVolume;
+    CFNumberRef number = CFNumberCreate(NULL, kCFNumberFloat32Type, &v);
+    const OSStatus r = number ? gHost->WriteToStorage(gHost, kVolumeKey, number) : kAudioHardwareUnspecifiedError;
+    if (number) CFRelease(number);
+    if (r) os_log_error(OS_LOG_DEFAULT, "ShengAudio: volume not kept (%d)", (int)r);
+}
+static void volumeChanged(void) {
+    if (!atomic_exchange(&gSaveDue, true))
+        dispatch_after_f(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), NULL, saveVolume);
+}
+
 static OSStatus Initialize(AudioServerPlugInDriverRef d, AudioServerPlugInHostRef host) {
     keepImageResident();
     (void)d;
     gHost = host;
+    loadVolume();
     pthread_mutex_lock(&gLock);
     const int connected = connectService();
     pthread_mutex_unlock(&gLock);
@@ -215,6 +248,7 @@ static OSStatus setProperty(AudioObjectID o, const AudioObjectPropertyAddress *a
         if (a->mSelector == kAudioLevelControlPropertyDecibelValue) v = toScalar(v);
         else if (a->mSelector != kAudioLevelControlPropertyScalarValue) return kAudioHardwareUnknownPropertyError;
         gVolume = v < 0 ? 0 : v > 1 ? 1 : v;
+        volumeChanged();
         if (gControl) {
             ShengAudioDiag *diag = (ShengAudioDiag *)((uint8_t *)gControl + SHENG_AUDIO_DIAG_OFFSET);
             diag->volume_milli = (UInt32)(gVolume * 1000.0f);
