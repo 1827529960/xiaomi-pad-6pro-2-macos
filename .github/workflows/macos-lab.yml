@@ -97,6 +97,13 @@ jobs:
             echo "Applying $(basename "$patch")"
             git apply "$patch"
           done
+          # As scripts/package.sh: drivers/LiuqinGpu calls what gopframebuffer/0002 adds.
+          for set in adrenometal:AdrenoMetal gopframebuffer:GopFramebuffer; do
+            for patch in ../device/patches/"${set%%:*}"/*.patch; do
+              echo "Applying ${set%%:*}/$(basename "$patch")"
+              git -C "drivers/${set#*:}" apply "$PWD/$patch"
+            done
+          done
 
       - name: Check out uefi-sheng
         uses: actions/checkout@v4

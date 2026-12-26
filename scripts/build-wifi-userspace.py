@@ -9,6 +9,9 @@ The jobs are plists of /Library/LaunchDaemons and /Library/LaunchAgents (daemons
 loads itself; the programs run from /private/var/ngpu/bin. The radio's firmware is the tablet's own, read from its modem partition, so nothing of it is staged here.
 From UniXNU-sheng's script of the same name.
 
+The Metal driver for gpu-turnip=1, when LIUQIN_TURNIP_METAL names the TurnipMetal.bundle of build-turnip-metal.py. It goes beside the m2v
+plug-in in /Library/GPUBundles, and the kernel names the one that is to be loaded.
+
 The on-screen keyboards, the job and the application in /Library/Input Methods: liuqin_osk.py. A job that turns off the one of the system's
 that cannot work here."""
 import argparse
@@ -66,9 +69,16 @@ quiet = {'Label': 'org.unixnu.disabled-jobs', 'ProgramArguments': ['/bin/launchc
          'RunAtLoad': True, 'UserName': 'root'}
 (out / 'daemons/LaunchDaemons/org.unixnu.disabled-jobs.plist').write_bytes(plistlib.dumps(quiet))
 liuqin_osk.stage(out, out / 'bin', out / 'daemons', args.page_size)
-files = [path for name in ('bin', 'etc/wifi', 'daemons') for path in sorted((out / name).rglob('*')) if path.is_file()]
+turnip = os.environ.get('LIUQIN_TURNIP_METAL')
+shutil.rmtree(out / 'firmware', ignore_errors=True)
+if turnip:
+    # The core's one directory of the report whose place in the addon the board chooses; this board has no firmware to put there.
+    shutil.copytree(turnip, out / 'firmware')
+    subprocess.run(['codesign', '--verify', '--strict', out / 'firmware'], check=True)
+files = [path for name in ('bin', 'etc/wifi', 'daemons', *(['firmware'] if turnip else [])) for path in sorted((out / name).rglob('*')) if path.is_file()]
 (out / 'report.json').write_text(json.dumps({
     'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library',
+    **({'firmware_prefix': 'GPUBundles/TurnipMetal.bundle'} if turnip else {}),
     'files': {str(path.relative_to(out)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
     'supplicant': json.loads((shared / 'out/wpa-macos/report.json').read_text()),
 }, indent=2) + '\n')

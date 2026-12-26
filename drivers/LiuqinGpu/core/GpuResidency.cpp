@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* GpuDevice's memory: what programs make and share, and when its pages are the GPU's. */
 #include "GpuDevice.h"
+#include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOLib.h>
 
 namespace {
@@ -69,6 +70,11 @@ IOReturn GpuDevice::createBo(GpuConnection *c,void *task,const GpuBoCreate &requ
     if(request.source==GpuBoSurface)
         return request.bytes || request.flags || request.object>UINT32_MAX?kIOReturnBadArgument:
             importSurface(c,task,uint32_t(request.object),out);
+    if(request.source==GpuBoFrame || request.source==GpuBoScreen) {
+        if(!c->render_server)return kIOReturnNotPrivileged;
+        if(request.bytes || request.flags || (request.source==GpuBoScreen && request.object))return kIOReturnBadArgument;
+        return request.source==GpuBoFrame?importFrame(c,request.object,out):importScreen(c,out);
+    }
     const bool made=request.source==GpuBoNew;
     const unsigned allowed=made?GpuBoCached|GpuBoNoCpu|GpuBoGpuReadOnly|GpuBoUnbacked:unsigned(GpuBoGpuReadOnly);
     if(request.source>GpuBoPages || request.flags&~allowed || !request.bytes || request.bytes>GpuMemoryMaxBytes ||
@@ -177,18 +183,66 @@ IOReturn GpuDevice::importSurface(GpuConnection *c,void *task,uint32_t id,GpuBoC
             status=s->memory.import(memory,offset-into,pageUp(into+bytes,GpuPageSize),config_.output_bits);
             if(!status)status=config_.space->reserve(&s->range,s->memory.bytes(),c->render_server?0:RenderAddresses);
             if(status) {s->memory.release();delete s;}
-            else {s->surface=surface;s->watch=watch;surface=nullptr;s->next=surfaces_;surfaces_=s;}
+            else {s->surface=surface;s->watch=watch;s->into=into;s->bytes=bytes;surface=nullptr;s->next=surfaces_;surfaces_=s;}
         }
-        if(!status) {
-            ++s->handles;
-            askLocked(s,c->render_server);             /* it is about to be used */
-            out->handle=c->closed?0:addHandleLocked(c,GpuHandleEntry::Surface,s);
-            out->iova=s->range.iova+into;out->bytes=bytes;
-            if(!out->handle) {--s->handles;status=kIOReturnNoResources;}
-        }
+        if(!status)status=handOutLocked(c,s,out);
     }
     if(surface)services.surface_done(surface,watch);
     if(status)a830CallEnter(sweeper_);
+    return status;
+}
+IOReturn GpuDevice::handOutLocked(GpuConnection *c,GpuSurface *s,GpuBoCreated *out)
+{
+    ++s->handles;
+    askLocked(s,c->render_server);                     /* it is about to be used */
+    out->handle=c->closed?0:addHandleLocked(c,GpuHandleEntry::Surface,s);
+    out->iova=s->range.iova+s->into;out->bytes=s->bytes;
+    if(out->handle)return kIOReturnSuccess;
+    --s->handles;
+    return kIOReturnNoResources;
+}
+/* A frame the GPU drew is a surface it has. One that begins inside its memory is not what the display driver reads, which starts at the
+ * front. */
+IOReturn GpuDevice::importFrame(GpuConnection *c,uint64_t sequence,GpuBoCreated *out)
+{
+    IOMemoryDescriptor *memory=config_.services.frame?config_.services.frame(sequence):nullptr;
+    if(!memory)return kIOReturnNotFound;
+    IOReturn status=kIOReturnNotFound;
+    {
+        GpuHeld held(lock_);
+        for(GpuSurface *s=surfaces_;s;s=s->next)
+            if(s->memory.descriptor()==memory && !s->memory.first() && !s->into) {status=handOutLocked(c,s,out);break;}
+    }
+    memory->release();
+    if(status)a830CallEnter(sweeper_);
+    return status;
+}
+/* Not RAM the kernel manages, so nothing is wired or charged; the CPU does not cache it. Its last page is mapped whole: the firmware gave the
+ * display more than the panel's rows. */
+IOReturn GpuDevice::importScreen(GpuConnection *c,GpuBoCreated *out)
+{
+    IOMemoryDescriptor *memory=config_.services.screen?config_.services.screen():nullptr;
+    if(!memory)return kIOReturnNotReady;
+    const uint64_t length=memory->getLength(),bytes=pageUp(length,GpuPageSize);
+    IOByteCount run=0;
+    const uint64_t physical=memory->getPhysicalSegment(0,&run,kIOMemoryMapperNone);
+    memory->release();
+    if(!length || !physical || physical%GpuPageSize || run<length || bytes>(UINT64_C(1)<<config_.output_bits)-physical)return kIOReturnUnsupported;
+    GpuBuffer *b=newBuffer(c);
+    if(!b)return kIOReturnNoMemory;
+    IOReturn status=config_.space->reserve(&b->range,bytes,0);
+    if(!status)status=config_.space->map(&b->range,physical,{ArmSmmu4KRead|ArmSmmu4KWrite,false});
+    if(!status) {
+        GpuHeld held(lock_);
+        out->iova=b->range.iova;out->bytes=length;
+        out->handle=c->closed?0:addHandleLocked(c,GpuHandleEntry::Buffer,b);
+        if(!out->handle)status=kIOReturnNoResources;
+    }
+    if(status) {
+        destroy(b);
+        bury();
+        *out={};
+    }
     return status;
 }
 /* worker_ is their thread: wiring a large surface takes milliseconds, most of them for zeroing its pages. */

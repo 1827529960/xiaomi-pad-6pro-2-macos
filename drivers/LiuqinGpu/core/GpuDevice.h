@@ -28,6 +28,9 @@ struct GpuServices {
     IOMemoryMap *(*map)(IOMemoryDescriptor *,void *task,bool cached,uint64_t *address);
     void (*unmap)(IOMemoryMap *);
     void (*page_done)(void *page_owner);               /* nothing writes a connection's shared page any more */
+    /* For the compositor, both retained and null when there is none: what the panel shows, and the memory of the frame it was handed. */
+    IOMemoryDescriptor *(*screen)();
+    IOMemoryDescriptor *(*frame)(uint64_t sequence);
 };
 struct GpuDeviceConfig {
     NativeAdrenoRing *ring;
@@ -57,6 +60,7 @@ struct GpuSurface {
     void *surface=nullptr;
     GpuMemory memory;
     GpuRange range;
+    uint64_t into=0,bytes=0;                           /* where in the range the surface begins, and its length */
     void *watch=nullptr;
     uint32_t handles=0,jobs=0;                         /* unfinished jobs that name it, and one while its pages are Asked or Leaving */
     GpuSurfacePages pages=GpuSurfacePages::Cold;
@@ -206,6 +210,9 @@ private:
     void unback(GpuBuffer *);
     void destroy(GpuBuffer *);
     IOReturn importSurface(GpuConnection *,void *task,uint32_t id,GpuBoCreated *);
+    IOReturn importFrame(GpuConnection *,uint64_t sequence,GpuBoCreated *);
+    IOReturn importScreen(GpuConnection *,GpuBoCreated *);
+    IOReturn handOutLocked(GpuConnection *,GpuSurface *,GpuBoCreated *);
     void askLocked(GpuSurface *,bool render_server);
     IOReturn pin(GpuSurface *);
     void unpin(GpuSurface *);

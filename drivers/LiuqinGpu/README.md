@@ -2,9 +2,9 @@
 
 The kernel side of a Metal driver that compiles Metal straight to Adreno instructions (the OnePlus Pad 2 Pro port's TurnipMetal), for `liuqin`'s Adreno 730.
 
-**Off by default, and never started on a tablet.** `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half (`TurnipMetal.bundle`) is not built yet, so with that argument nothing draws.
+**Off by default, and never started on a tablet.** `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half is `userland/metal`; with that argument and an image packed without it, nothing draws.
 
-- `core/`: buffers, surfaces, queues, events and recovery behind the ten calls of `gpu_abi.h`, from `drivers/soc/gpu/Sm8750Gpu/core` of [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), MIT. File names are kept, so a later version can be compared.
+- `core/`: buffers, surfaces, queues, events and recovery behind the calls of `gpu_abi.h`, from `drivers/soc/gpu/Sm8750Gpu/core` of [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), MIT. File names are kept, so a later version can be compared.
 - `kit/`: its page tables that take a table page when a map first needs one (`ArmSmmu4KPaged`), MIT.
 - `LiuqinGpuHandOver`, `LiuqinGpuStart`: how the GPU gets here (below).
 - `tests/`: its host tests, and those of the hand-over, run by `scripts/check-gpu-core.py --unixnu <UniXNU core>`.
@@ -21,6 +21,12 @@ The kernel side of a Metal driver that compiles Metal straight to Adreno instruc
 When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table back and the `m2v` driver has the GPU as without the argument. The IOSurface functions the core calls are not exported to the kernel; `scripts/iosurface-26C5035r.json` has their places in the one kernel collection this port boots.
 
 `gpu-turnip=2` is a rehearsal: 1 to 3, then the first table again and the `m2v` driver. The kernel log has each step's result (`LIUQIN ADRENO`: "CP privileged write", "GPU shared space filled", "GPU shared space, first job", and "GPU on the shared space", which is `kIOReturnAborted`, 0xe00002eb, with 1 after it when all went well).
+
+## Frames for the panel
+
+The panel shows one place in memory, so somebody has to turn and copy each frame of the compositor. With `fb-gpu=1` the display driver hands them out (`NativeGOPPresenter`); the `m2v` plug-in took them through the accelerator's old calls. Here WindowServer, and nobody else, has three calls more than the source: `GpuMethodScreen` (the panel's shape), `GpuMethodFrameWait` (the next frame) and `GpuMethodFrameDone` (shown or not), and two more kinds of buffer: the frame's surface, by the frame's number, and the panel's memory. `patches/gopframebuffer/0002` lets the display driver hand a frame to a driver that takes its surface itself. Frames that are refused, or whose taker goes away, are copied by the display driver.
+
+## Hangs
 
 A hang the GPU reports, or a job that gets nowhere for 10 s, ends every program's waits. Starting the GPU again after that is not written yet.
 

@@ -19,6 +19,10 @@ enum GpuMethod {               /* input -> output */
     GpuMethodWait,             /* GpuWait and its points -> none; Success, Timeout (also early, when a signal interrupts the thread), or
                                 * Aborted when the connection closes or the GPU is lost */
     GpuMethodClose,            /* GpuHandle -> none */
+    /* The compositor's alone, NotPrivileged for others. The panel shows one place in memory, and the GPU puts the frames there. */
+    GpuMethodScreen,           /* none -> GpuScreen; NotReady while the display driver hands no frames out */
+    GpuMethodFrameWait,        /* GpuFrameWait -> GpuFrame, the next the compositor wants shown; Timeout, also early */
+    GpuMethodFrameDone,        /* GpuFrameDone -> none; the frame comes back this way, whatever became of it */
     GpuMethodCount
 };
 enum { GpuMaxInput = 4096 };   /* what IOKit copies inline */
@@ -53,8 +57,11 @@ enum GpuBoSource {
     GpuBoSurface,                                    /* object is an IOSurfaceID the task may look up, bytes and flags are zero. The
                                                       * pages are wired once for every task, from the first job that names it until no
                                                       * job has for a second or two */
-    GpuBoPages                                       /* object is a page-aligned address in the task, bytes whole pages; these very
+    GpuBoPages,                                      /* object is a page-aligned address in the task, bytes whole pages; these very
                                                       * pages, whatever the task later maps there */
+    GpuBoFrame,                                      /* object is a GpuFrame's sequence, until its FrameDone; else as Surface. NotFound:
+                                                      * no program ever gave the frame's surface to the GPU */
+    GpuBoScreen                                      /* what the panel shows, write only; object, bytes and flags are zero */
 };
 enum {
     GpuBoCached = 1,                                 /* New: CPU write-back and the GPU snoops. Otherwise CPU write-combined */
@@ -89,6 +96,15 @@ enum { GpuSurfaceRead = 1, GpuSurfaceWrite = 2 };
 struct GpuSurfaceUse { uint64_t bo; uint32_t access, zero; };
 struct GpuSubmitted { uint64_t value; };             /* the queue's value once this job is done: 1, 2, 3, ... */
 
+struct GpuScreen { uint32_t width, height, bytes_per_row, zero; };       /* of 32 bits a pixel: blue, green, red, and 0xff on top */
+struct GpuFrameWait { uint64_t milliseconds; };      /* at most a second */
+/* GpuFrame.format: 32 bits a pixel as the screen's, or 16-bit floats, red first, of linear light or already encoded with sRGB's curve. */
+enum { GpuFrameBgra = 1, GpuFrameHalfLinear, GpuFrameHalfEncoded };
+struct GpuFrame { uint64_t sequence; uint32_t width, height, bytes_per_row, format; };
+/* status: zero once the GPU has it on the screen, else the display driver puts it there itself. All zero: the caller takes no more frames, and
+ * the display driver puts all of them there, until the next FrameWait. */
+struct GpuFrameDone { uint64_t sequence; uint32_t status, zero; };
+
 enum { GpuWaitAny = 1 };
 struct GpuWait { uint64_t deadline; uint32_t count, flags; };        /* mach_absolute_time, UINT64_MAX for none; then GpuPoint[count] */
 
@@ -96,6 +112,7 @@ struct GpuWait { uint64_t deadline; uint32_t count, flags; };        /* mach_abs
 static_assert(sizeof(GpuPage) == GpuPageBytes);
 static_assert(sizeof(GpuInfo) == 72 && sizeof(GpuBoCreate) == 24 && sizeof(GpuBoCreated) == 32 && sizeof(GpuBoState) == 16);
 static_assert(sizeof(GpuQueueCreated) == 16 && sizeof(GpuEventCreate) == 16 && sizeof(GpuEventCreated) == 16);
+static_assert(sizeof(GpuScreen) == 16 && sizeof(GpuFrame) == 24 && sizeof(GpuFrameDone) == 16);
 static_assert(sizeof(GpuSubmit) == 16 && sizeof(GpuIb) == 16 && sizeof(GpuSurfaceUse) == 16 && sizeof(GpuWait) == 16);
 #endif
 #endif

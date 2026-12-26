@@ -164,6 +164,7 @@ include_flags = [
     '-I', str(LIUQIN_ADRENO),
     *(flag for folder in ('.', 'core', 'kit') for flag in ('-I', str(LIUQIN_GPU / folder))),
     '-I', str(ROOT / 'drivers/Adreno740'),
+    '-I', str(ROOT / 'drivers/GopFramebuffer'),
     '-I', str(ROOT / 'kits/ArmSmmu4K'),
     '-I', str(ROOT / 'kits/AdrenoPM4'),
     '-I', str(ROOT / 'kits/AdrenoFirmware'),

@@ -198,6 +198,60 @@ static void surfaces()
 }
 
 /* No program waits while a surface's pages come and go: its jobs do. */
+/* The compositor puts a frame on the screen: the frame is a surface the GPU drew, the screen memory nobody gave it. */
+static void presenting()
+{
+    Rig rig;
+    Client server(rig,"WindowServer",true),app(rig,"app");
+    IOSurface *s=Rig::surface(7,3*Page,{&server.task});
+    GpuBoCreated out{};
+    CHECK(server.create(&out,{0,0,GpuBoScreen,0})==kIOReturnNotReady && server.create(&out,{1,0,GpuBoFrame,0})==kIOReturnNotFound);
+
+    /* The panel's rows end inside a page; the granule they end in is mapped, the next is not. */
+    const size_t shown=2*Page+0x800;
+    auto pixels=std::make_shared<Pages>(4*Page);
+    pixels->contiguous=true;
+    auto *panel=Rig::panel=new IOMemoryDescriptor(pixels,kIODirectionInOut,0,shown);
+    CHECK(!panel->prepare());
+    CHECK(app.create(&out,{0,0,GpuBoScreen,0})==kIOReturnNotPrivileged && app.create(&out,{1,0,GpuBoFrame,0})==kIOReturnNotPrivileged);
+    CHECK(server.create(&out,{1,0,GpuBoScreen,0})==kIOReturnBadArgument && server.create(&out,{0,Page,GpuBoScreen,0})==kIOReturnBadArgument);
+    CHECK(server.create(&out,{1,0,GpuBoFrame,GpuBoCached})==kIOReturnBadArgument);
+    const uint64_t wired=rig.device.wiredBytes();
+    GpuBoCreated screen{};
+    CHECK(!server.create(&screen,{0,0,GpuBoScreen,0}) && screen.bytes==shown && !screen.cpu && rig.device.wiredBytes()==wired);
+    CHECK(ram.at(rig.reach(screen.iova+shown-4,true))==pixels->bytes+shown-4 && !rig.reach(screen.iova+2*Page+Granule));
+
+    /* A frame no program ever imported is not the GPU's; one it draws is the same surface, and the copy waits for the drawing. */
+    Rig::shown=s->memory;
+    CHECK(server.create(&out,{1,0,GpuBoFrame,0})==kIOReturnNotFound);
+    const GpuBoCreated drawn=server.import(7);
+    GpuBoCreated frame{};
+    CHECK(!server.create(&frame,{1,0,GpuBoFrame,0}) && frame.iova==drawn.iova && frame.bytes==drawn.bytes && frame.handle!=drawn.handle);
+    CHECK(server.create(&out,{2,0,GpuBoFrame,0})==kIOReturnNotFound);
+    const auto drawing=server.queue(),copying=server.queue();
+    server.submit(drawing.handle,{{server.ib(1)},{{drawn.handle,GpuSurfaceWrite,0}}});
+    server.submit(copying.handle,{{server.ib(2)},{{frame.handle,GpuSurfaceRead,0}}});
+    /* Its handle goes at once, as the presenter's does; the job keeps the surface. */
+    CHECK(!rig.device.closeHandle(server.c,frame.handle));
+    rig.run();
+    CHECK(rig.ran==std::vector<uint32_t>({1,2}) && rig.faults.empty());
+
+    /* The display driver reads a frame from the front of its memory; a surface that begins elsewhere is not what it shows. */
+    IOSurface *within=Rig::surface(8,Page,{&server.task},Granule);
+    server.import(8);
+    Rig::shown=within->memory;
+    CHECK(server.create(&out,{1,0,GpuBoFrame,0})==kIOReturnNotFound);
+
+    CHECK(!rig.device.closeHandle(server.c,screen.handle));
+    rig.settle();
+    CHECK(!rig.reach(screen.iova,true));
+    /* Memory in pieces is no panel's. */
+    auto *pieces=Rig::panel=new IOMemoryDescriptor(std::make_shared<Pages>(2*Page),kIODirectionInOut);
+    CHECK(!pieces->prepare() && server.create(&out,{0,0,GpuBoScreen,0})==kIOReturnUnsupported && !out.handle);
+    Rig::panel=Rig::shown=nullptr;
+    for(auto *memory:{panel,pieces}) {memory->complete();memory->release();}
+}
+
 static void surfacePages()
 {
     Rig rig;
@@ -785,7 +839,7 @@ static void refusals()
 
     GpuBoCreated out{};
     const auto invalid=[&](GpuBoCreate request) {return a.create(&out,request)==kIOReturnBadArgument && !out.handle && !out.iova;};
-    CHECK(invalid({0,0,GpuBoNew,0}) && invalid({1,Page,GpuBoNew,0}) && invalid({0,Page,GpuBoNew,16}) && invalid({0,Page,3,0}));
+    CHECK(invalid({0,0,GpuBoNew,0}) && invalid({1,Page,GpuBoNew,0}) && invalid({0,Page,GpuBoNew,16}) && invalid({0,Page,GpuBoScreen+1,0}));
     CHECK(invalid({0,GpuMemoryMaxBytes+1,GpuBoNew,GpuBoUnbacked}) && invalid({1,Page,GpuBoSurface,0}) && invalid({1,0,GpuBoSurface,GpuBoGpuReadOnly}));
     CHECK(invalid({0x100001,Page,GpuBoPages,0}) && invalid({0x100000,100,GpuBoPages,0}) && invalid({0x100000,Page,GpuBoPages,GpuBoCached}));
     CHECK(a.create(&out,{0x900000,Page,GpuBoPages,0}) && !out.handle);
@@ -833,7 +887,7 @@ static void clocks()
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    memory();closing();imports();budget();purgeable();purgeRace();surfaces();surfacePages();
+    memory();closing();imports();budget();purgeable();purgeRace();surfaces();presenting();surfacePages();
     order();surfaceOrder();promises();governor();limits();fairness();fullRing();zeros();cpuLocks();surfacePurge();waiting();sharedEvents();dying();
     recovery();lostWriters();asleep();recovering();refusals();clocks();
     a830HostShutdown();
