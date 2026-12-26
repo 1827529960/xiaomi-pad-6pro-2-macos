@@ -1,0 +1,848 @@
+diff --git a/resources/en.lproj/Localizable.strings b/resources/en.lproj/Localizable.strings
+index 11ff811..ae89198 100644
+--- a/resources/en.lproj/Localizable.strings
++++ b/resources/en.lproj/Localizable.strings
+@@ -21,10 +21,10 @@
+ "panel.net.usb" = "USB";
+ "panel.net.cellular" = "Cellular";
+ "panel.net.offline" = "Offline";
+-"panel.net.session" = "Total ↓ %@ · ↑ %@";
+ "panel.net.kv.iface" = "Interface";
+-"panel.net.kv.packets" = "Packets";
+-"panel.net.packets.val" = "Rx %@ · Tx %@ · Err %@";
++"panel.net.kv.address" = "Address";
++"panel.net.kv.received" = "Downloaded";
++"panel.net.kv.sent" = "Uploaded";
+ 
+ "panel.power.charging" = "Charging · %d%%";
+ "panel.power.full" = "Full · %d%%";
+@@ -79,7 +79,7 @@
+ 
+ "cust.panel.section" = "Panel Modules";
+ "cust.panel.compute" = "CPU & Memory";
+-"cust.panel.network" = "Live Network";
++"cust.panel.network" = "GPU and Network";
+ "cust.panel.power" = "Power & Thermal";
+ "cust.panel.switch" = "Multi-OS Switch";
+ "cust.panel.expandDefault" = "Expand All Parameters";
+@@ -145,7 +145,10 @@
+ "panel.power.val.sys" = "Sys %@";
+ "panel.power.val.limit" = "Cap %@";
+ "panel.power.val.body" = "Body %@";
+-"panel.hw.kv.gpu" = "GPU";
++"panel.gpu.title" = "GPU";
++"panel.gpu.kv.model" = "Model";
++"panel.gpu.kv.freq" = "Clock";
++"panel.gpu.kv.temp" = "Temperature";
+ "panel.hw.kv.display" = "Display";
+ "panel.hw.kv.storage" = "Storage";
+ "panel.hw.kv.uptime" = "Uptime";
+diff --git a/resources/zh-Hans.lproj/Localizable.strings b/resources/zh-Hans.lproj/Localizable.strings
+index 45002fa..ac014d7 100644
+--- a/resources/zh-Hans.lproj/Localizable.strings
++++ b/resources/zh-Hans.lproj/Localizable.strings
+@@ -21,10 +21,10 @@
+ "panel.net.usb" = "USB";
+ "panel.net.cellular" = "蜂窝";
+ "panel.net.offline" = "离线";
+-"panel.net.session" = "累计 ↓ %@ · ↑ %@";
+ "panel.net.kv.iface" = "接口";
+-"panel.net.kv.packets" = "报文";
+-"panel.net.packets.val" = "收 %@ · 发 %@ · 错 %@";
++"panel.net.kv.address" = "地址";
++"panel.net.kv.received" = "累计下载";
++"panel.net.kv.sent" = "累计上传";
+ 
+ "panel.power.charging" = "充电中 · %d%%";
+ "panel.power.full" = "已充满 · %d%%";
+@@ -79,7 +79,7 @@
+ 
+ "cust.panel.section" = "详情面板模块";
+ "cust.panel.compute" = "CPU 与内存";
+-"cust.panel.network" = "实时网速";
++"cust.panel.network" = "GPU 与网速";
+ "cust.panel.power" = "电源与温控";
+ "cust.panel.switch" = "多系统切换";
+ "cust.panel.expandDefault" = "默认展开全部参数";
+@@ -145,7 +145,10 @@
+ "panel.power.val.sys" = "整机 %@";
+ "panel.power.val.limit" = "限幅 %@";
+ "panel.power.val.body" = "机身 %@";
+-"panel.hw.kv.gpu" = "GPU";
++"panel.gpu.title" = "GPU";
++"panel.gpu.kv.model" = "型号";
++"panel.gpu.kv.freq" = "频率";
++"panel.gpu.kv.temp" = "温度";
+ "panel.hw.kv.display" = "屏幕";
+ "panel.hw.kv.storage" = "存储";
+ "panel.hw.kv.uptime" = "运行";
+diff --git a/resources/zh-Hant.lproj/Localizable.strings b/resources/zh-Hant.lproj/Localizable.strings
+index 5888e20..7891a82 100644
+--- a/resources/zh-Hant.lproj/Localizable.strings
++++ b/resources/zh-Hant.lproj/Localizable.strings
+@@ -21,10 +21,10 @@
+ "panel.net.usb" = "USB";
+ "panel.net.cellular" = "行動網路";
+ "panel.net.offline" = "離線";
+-"panel.net.session" = "累計 ↓ %@ · ↑ %@";
+ "panel.net.kv.iface" = "介面";
+-"panel.net.kv.packets" = "封包";
+-"panel.net.packets.val" = "收 %@ · 發 %@ · 錯 %@";
++"panel.net.kv.address" = "位址";
++"panel.net.kv.received" = "累計下載";
++"panel.net.kv.sent" = "累計上傳";
+ 
+ "panel.power.charging" = "充電中 · %d%%";
+ "panel.power.full" = "已充飽 · %d%%";
+@@ -79,7 +79,7 @@
+ 
+ "cust.panel.section" = "詳細面板模組";
+ "cust.panel.compute" = "CPU 與記憶體";
+-"cust.panel.network" = "即時網速";
++"cust.panel.network" = "GPU 與網速";
+ "cust.panel.power" = "電源與溫控";
+ "cust.panel.switch" = "多系統切換";
+ "cust.panel.expandDefault" = "預設展開全部參數";
+@@ -145,7 +145,10 @@
+ "panel.power.val.sys" = "整機 %@";
+ "panel.power.val.limit" = "限幅 %@";
+ "panel.power.val.body" = "機身 %@";
+-"panel.hw.kv.gpu" = "GPU";
++"panel.gpu.title" = "GPU";
++"panel.gpu.kv.model" = "型號";
++"panel.gpu.kv.freq" = "頻率";
++"panel.gpu.kv.temp" = "溫度";
+ "panel.hw.kv.display" = "螢幕";
+ "panel.hw.kv.storage" = "儲存空間";
+ "panel.hw.kv.uptime" = "運作時間";
+diff --git a/src/Profile.h b/src/Profile.h
+index 5e327f5..7fa2397 100644
+--- a/src/Profile.h
++++ b/src/Profile.h
+@@ -67,6 +67,7 @@ extern NSString *const kErhaiSlotGpuMaxFreq;
+ extern NSString *const kErhaiSlotGpuLimitFreq;
+ extern NSString *const kErhaiSlotGpuIrq;
+ extern NSString *const kErhaiSlotGpuTemp;
++extern NSString *const kErhaiSlotGpuLoad;
+ extern NSString *const kErhaiSlotSkinTemp;
+ extern NSString *const kErhaiSlotRefreshRate;
+ extern NSString *const kErhaiSlotBrightness;
+diff --git a/src/Profile.m b/src/Profile.m
+index 9637b65..5f6f4ed 100644
+--- a/src/Profile.m
++++ b/src/Profile.m
+@@ -13,6 +13,7 @@ NSString *const kErhaiSlotGpuMaxFreq = @"gpu_max_freq";
+ NSString *const kErhaiSlotGpuLimitFreq = @"gpu_limit_freq";
+ NSString *const kErhaiSlotGpuIrq = @"gpu_irq";
+ NSString *const kErhaiSlotGpuTemp = @"gpu_temp";
++NSString *const kErhaiSlotGpuLoad = @"gpu_load";
+ NSString *const kErhaiSlotSkinTemp = @"skin_temp";
+ NSString *const kErhaiSlotRefreshRate = @"refresh_rate";
+ NSString *const kErhaiSlotBrightness = @"brightness";
+@@ -71,6 +72,7 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
+     NSString *_sysctlName;
+     int _mib[CTL_MAXNAME];
+     size_t _mibLength;
++    NSRegularExpression *_match;
+     ErhaiService *_service;
+     NSArray<NSString *> *_template;
+     NSArray<NSArray<NSString *> *> *_paths;
+@@ -86,7 +88,7 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
+         return s;
+     }
+     if (![spec isKindOfClass:[NSDictionary class]]) return nil;
+-    warnUnknown(spec, @[@"sysctl", @"iokit", @"key", @"scale"], where);
++    warnUnknown(spec, @[@"sysctl", @"match", @"iokit", @"key", @"scale"], where);
+     if ([spec[@"scale"] isKindOfClass:[NSNumber class]]) s->_scale = [spec[@"scale"] doubleValue];
+     NSString *sysctlName = stringValue(spec[@"sysctl"]);
+     NSString *className = stringValue(spec[@"iokit"]);
+@@ -94,6 +96,14 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
+     if (sysctlName) {
+         s->_kind = ErhaiSourceSysctl;
+         s->_sysctlName = sysctlName;
++        NSString *match = stringValue(spec[@"match"]);
++        if (match) {
++            s->_match = [NSRegularExpression regularExpressionWithPattern:match options:0 error:NULL];
++            if (s->_match.numberOfCaptureGroups != 1) {
++                os_log(profileLog(), "ignoring %{public}@: match is not a regular expression with one group", where);
++                return nil;
++            }
++        }
+         return s;
+     }
+     if (className && key) {
+@@ -162,6 +172,21 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
+     return leaf;
+ }
+ 
++// The number the group of the match names in a sysctl's text.
++- (BOOL)readMatch:(double *)value {
++    size_t size = 0;
++    if (sysctl(_mib, (u_int)_mibLength, NULL, &size, NULL, 0) != 0 || size == 0) return NO;
++    size += 256;   // it may have grown by the second call
++    NSMutableData *data = [NSMutableData dataWithLength:size];
++    if (sysctl(_mib, (u_int)_mibLength, data.mutableBytes, &size, NULL, 0) != 0) return NO;
++    data.length = size + 1;
++    NSString *text = @((const char *)data.bytes);
++    NSTextCheckingResult *found = text ? [_match firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
++    if (!found || [found rangeAtIndex:1].location == NSNotFound) return NO;
++    *value = [text substringWithRange:[found rangeAtIndex:1]].doubleValue;
++    return YES;
++}
++
+ - (BOOL)read:(double *)value at:(NSUInteger)index {
+     if (![self resolve]) return NO;
+     double v = 0;
+@@ -172,6 +197,10 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
+             break;
+         case ErhaiSourceSysctl: {
+             if (index > 0) return NO;
++            if (_match) {
++                if (![self readMatch:&v]) return NO;
++                break;
++            }
+             int64_t buf = 0;
+             size_t size = sizeof(buf);
+             if (sysctl(_mib, (u_int)_mibLength, &buf, &size, NULL, 0) != 0) return NO;
+@@ -317,7 +346,7 @@ static NSArray<NSString *> *profileCandidates(void) {
+     NSDictionary *hardware = [root[@"hardware"] isKindOfClass:[NSDictionary class]] ? root[@"hardware"] : @{};
+     NSArray *slots = @[kErhaiSlotClusterFreq, kErhaiSlotClusterMaxFreq, kErhaiSlotClusterLimitFreq, kErhaiSlotCpuTemp,
+                        kErhaiSlotCpuSpeedLimit, kErhaiSlotGpuName, kErhaiSlotGpuMaxFreq, kErhaiSlotGpuLimitFreq, kErhaiSlotGpuIrq,
+-                       kErhaiSlotGpuTemp, kErhaiSlotSkinTemp,
++                       kErhaiSlotGpuTemp, kErhaiSlotGpuLoad, kErhaiSlotSkinTemp,
+                        kErhaiSlotRefreshRate, kErhaiSlotBrightness];
+     warnUnknown(hardware, [slots arrayByAddingObjectsFromArray:@[@"cluster_names", @"network_classes",
+                                                                   @"fast_charge"]], @"hardware");
+diff --git a/src/StatusPopoverView.h b/src/StatusPopoverView.h
+index 0cbe784..e0294a3 100644
+--- a/src/StatusPopoverView.h
++++ b/src/StatusPopoverView.h
+@@ -20,8 +20,6 @@ NS_ASSUME_NONNULL_BEGIN
+ @property (nonatomic, copy) NSString *macOSLabel;
+ @property (nonatomic, copy, nullable) NSString *platformVersion;
+ @property (nonatomic, copy, nullable) NSString *platformCommit;
+-// The platform's author, else the app's.
+-@property (nonatomic, copy, nullable) NSString *author;
+ @property (nonatomic, copy) NSArray<NSString *> *clusterNames;
+ @property (nonatomic, copy, nullable) NSString *gpuName;
+ @property (nonatomic, copy, nullable) NSString *kernelRelease;
+@@ -36,7 +34,6 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)popoverDidPlaceControl:(ErhaiControl *)control inBar:(BOOL)bar shown:(BOOL)shown;
+ - (void)popoverDidResetPrefs;
+ - (void)popoverRequestLaunchAtLogin:(BOOL)enabled;
+-- (void)popoverRequestOpenProjectURL;
+ - (void)popoverRequestShowChangelog;
+ - (void)popoverRequestShowMoreMenuFromView:(NSView *)anchorView;
+ - (void)popoverRequestBoot:(ErhaiBootTarget *)target;
+@@ -63,6 +60,8 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)updateWithCpu:(ErhaiCpuSample)cpu
+          cpuSparkline:(const double *)cpuHistory
+              cpuCount:(unsigned)cpuCount
++         gpuSparkline:(const double *)gpuHistory
++             gpuCount:(unsigned)gpuCount
+                memory:(ErhaiMemSample)mem
+               details:(ErhaiPanelDetails)details
+               network:(ErhaiNetSample)net
+diff --git a/src/StatusPopoverView.m b/src/StatusPopoverView.m
+index 17e43e1..204c7b6 100644
+--- a/src/StatusPopoverView.m
++++ b/src/StatusPopoverView.m
+@@ -21,7 +21,6 @@ enum {
+     kRowPitch = 17,
+     kListBottom = 4,
+     kTileHeight = 88,
+-    kNetHeight = 78,
+     kHardwareHeader = 33,
+     kToggleHeight = 28,
+     kControlDiameter = 38,
+@@ -953,7 +952,6 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
+         : [NSString stringWithFormat:@"macOS %ld.%ld", (long)v.majorVersion, (long)v.minorVersion];
+     m.platformVersion = profile.platformVersion;
+     m.platformCommit = profile.platformCommit;
+-    m.author = profile.platformAuthor ?: [NSBundle.mainBundle objectForInfoDictionaryKey:@"ErhaiStatusAuthor"];
+     m.clusterNames = metrics.clusterNames;
+     m.gpuName = metrics.gpuName;
+     m.kernelRelease = metrics.kernelRelease;
+@@ -1009,7 +1007,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+     NSTextField *_titleLabel;
+     ErhaiPillView *_versionPill;
+     NSTextField *_macOSField;
+-    ErhaiPillView *_authorPill;
+     ErhaiCircleIconButton *_moreBtn;
+ 
+     ErhaiFlippedView *_dashboardGroup;
+@@ -1021,6 +1018,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+     NSTextField *_cpuPctLabel;
+     ErhaiSparklineView *_cpuSparkView;
+     NSTextField *_cpuFreqLabel;
++    NSTextField *_cpuTempLabel;
+     ErhaiDetailList *_cpuDetail;
+     NSTextField *_cpuLoadRow;
+     NSTextField *_cpuSplitRow;
+@@ -1039,10 +1037,20 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+     NSTextField *_memCompRow;
+     NSTextField *_memSwapRow;
+ 
++    NSView *_gpuNetRow;
++    ErhaiBentoCardView *_gpuCard;
++    NSTextField *_gpuPctLabel;
++    ErhaiSparklineView *_gpuSparkView;
++    NSTextField *_gpuFreqLabel;
++    NSTextField *_gpuTempLabel;
++    ErhaiDetailList *_gpuDetail;
++    NSTextField *_gpuModelRow;
++    NSTextField *_gpuFreqRow;
++    NSTextField *_gpuTempRow;
++
+     ErhaiBentoCardView *_netCard;
+     NSImageView *_netSymbolView;
+     NSTextField *_netTitleLabel;
+-    NSTextField *_netSessionLabel;
+     NSTextField *_netDownArrow;
+     NSTextField *_netDownValueLabel;
+     NSTextField *_netUpArrow;
+@@ -1050,7 +1058,9 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+     ErhaiSparklineView *_netSparkView;
+     ErhaiDetailList *_netDetail;
+     NSTextField *_netIfaceRow;
+-    NSTextField *_netPacketsRow;
++    NSTextField *_netAddressRow;
++    NSTextField *_netReceivedRow;
++    NSTextField *_netSentRow;
+ 
+     ErhaiBentoCardView *_powerCard;
+     NSImageView *_powerSymbolView;
+@@ -1068,7 +1078,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+ 
+     ErhaiBentoCardView *_hwCard;
+     ErhaiDetailList *_hwDetail;
+-    NSTextField *_hwGpuRow;
+     NSTextField *_hwDisplayRow;
+     NSTextField *_hwStorageRow;
+     NSTextField *_hwUptimeRow;
+@@ -1174,14 +1183,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     [_headerRow addSubview:_versionPill];
+ 
+     _macOSField = addLabel(_headerRow, bodyFont(), [NSColor secondaryLabelColor], NSTextAlignmentLeft, NSZeroRect);
+-    _macOSField.stringValue = _model.author ? [_model.macOSLabel stringByAppendingString:@" ·"] : _model.macOSLabel;
+-
+-    _authorPill = [[ErhaiPillView alloc] initWithSize:ErhaiPillSmall style:ErhaiPillStylePlain];
+-    _authorPill.text = [@"@" stringByAppendingString:_model.author ?: @""];
+-    _authorPill.accentText = YES;
+-    _authorPill.hidden = _model.author == nil;
+-    _authorPill.onAction = ^{ [weakSelf.delegate popoverRequestOpenProjectURL]; };
+-    [_headerRow addSubview:_authorPill];
++    _macOSField.stringValue = _model.macOSLabel;
+ 
+     _moreBtn = [[ErhaiCircleIconButton alloc] initWithFrame:NSMakeRect(kInnerWidth - 26.0, 6.0, 26.0, 26.0)
+                                                  symbolName:@"ellipsis.circle"
+@@ -1196,7 +1198,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     CGFloat pillX = NSMaxX(_titleLabel.frame) + 6.0;
+     _versionPill.frame = NSMakeRect(pillX, 2.0, MIN(_versionPill.fittedWidth, kInnerWidth - 34.0 - pillX), 16.0);
+     _macOSField.frame = NSMakeRect(44.0, 20.0, labelWidth(_macOSField, _macOSField.stringValue), 16.0);
+-    _authorPill.frame = NSMakeRect(NSMaxX(_macOSField.frame) + 4.0, 20.0, _authorPill.fittedWidth, 16.0);
+ }
+ 
+ - (void)buildDashboard {
+@@ -1212,7 +1213,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     [_dashboardGroup addSubview:_emptyHintCard];
+ 
+     [self buildComputeRow];
+-    [self buildNetCard];
++    [self buildGpuNetRow];
+     [self buildPowerCard];
+     [self buildHardwareCard];
+ 
+@@ -1252,6 +1253,15 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     [_dashboardGroup addSubview:_switchCard];
+ }
+ 
++// A tile's last line: a clock on the left, a temperature on the right.
++static NSTextField *addTileFooter(NSView *card, CGFloat width, NSTextField *__strong *temp) {
++    const CGFloat tempW = 38.0;
++    *temp = addLabel(card, footerFont(), [NSColor secondaryLabelColor], NSTextAlignmentRight,
++                     NSMakeRect(kTileWidth - kInset - tempW, 64.0, tempW, 15.0));
++    return addLabel(card, footerFont(), [NSColor secondaryLabelColor], NSTextAlignmentLeft,
++                    NSMakeRect(kInset, 64.0, width - tempW, 15.0));
++}
++
+ - (void)buildComputeRow {
+     _computeRow = [[ErhaiFlippedView alloc] initWithFrame:NSZeroRect];
+     [_dashboardGroup addSubview:_computeRow];
+@@ -1265,8 +1275,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     _cpuSparkView = [[ErhaiSparklineView alloc] initWithFrame:NSMakeRect(kInset, 33.0, contentW, 26.0)];
+     _cpuSparkView.primaryColor = [NSColor controlAccentColor];
+     [_cpuCard addSubview:_cpuSparkView];
+-    _cpuFreqLabel = addLabel(_cpuCard, footerFont(), [NSColor secondaryLabelColor], NSTextAlignmentLeft,
+-                             NSMakeRect(kInset, 64.0, contentW, 15.0));
++    _cpuFreqLabel = addTileFooter(_cpuCard, contentW, &_cpuTempLabel);
+     _cpuDetail = [[ErhaiDetailList alloc] initWithFontSize:10.0];
+     _cpuLoadRow = [_cpuDetail addRow:L(@"panel.cpu.kv.load")];
+     _cpuSplitRow = [_cpuDetail addRow:L(@"panel.cpu.kv.split")];
+@@ -1293,32 +1302,52 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     [_memCard addSubview:_memDetail];
+ }
+ 
+-- (void)buildNetCard {
++// The GPU and the network, as tall as the tiles above.
++- (void)buildGpuNetRow {
++    _gpuNetRow = [[ErhaiFlippedView alloc] initWithFrame:NSZeroRect];
++    [_dashboardGroup addSubview:_gpuNetRow];
++    CGFloat contentW = kTileWidth - 2 * kInset;
++
++    _gpuCard = [[ErhaiBentoCardView alloc] initWithFrame:NSZeroRect];
++    [_gpuNetRow addSubview:_gpuCard];
++    addCardHeader(_gpuCard, @"cube.transparent", L(@"panel.gpu.title"), 66.0, NULL);
++    _gpuPctLabel = addLabel(_gpuCard, digitFont(16.5, NSFontWeightBold), [NSColor labelColor], NSTextAlignmentRight,
++                            NSMakeRect(kTileWidth - kInset - 57.0, 7.0, 57.0, 21.0));
++    _gpuSparkView = [[ErhaiSparklineView alloc] initWithFrame:NSMakeRect(kInset, 33.0, contentW, 26.0)];
++    _gpuSparkView.primaryColor = [NSColor systemPurpleColor];
++    [_gpuCard addSubview:_gpuSparkView];
++    _gpuFreqLabel = addTileFooter(_gpuCard, contentW, &_gpuTempLabel);
++    _gpuDetail = [[ErhaiDetailList alloc] initWithFontSize:10.0];
++    _gpuModelRow = [_gpuDetail addRow:L(@"panel.gpu.kv.model")];
++    _gpuFreqRow = [_gpuDetail addRow:L(@"panel.gpu.kv.freq")];
++    _gpuTempRow = [_gpuDetail addRow:L(@"panel.gpu.kv.temp")];
++    [_gpuCard addSubview:_gpuDetail];
++
+     _netCard = [[ErhaiBentoCardView alloc] initWithFrame:NSZeroRect];
+-    [_dashboardGroup addSubview:_netCard];
++    [_gpuNetRow addSubview:_netCard];
+     NSTextField *title = nil;
+-    _netSymbolView = addCardHeader(_netCard, @"network", L(@"panel.net.title"), 110.0, &title);
++    _netSymbolView = addCardHeader(_netCard, @"network", L(@"panel.net.title"), contentW - (kTitleX - kInset), &title);
+     _netTitleLabel = title;
+-    _netSessionLabel = addLabel(_netCard, digitFont(10.0, NSFontWeightRegular), [NSColor tertiaryLabelColor],
+-                                NSTextAlignmentRight, NSMakeRect(146.0, 11.0, kInnerWidth - kInset - 146.0, 14.0));
+-    NSFont *arrowFont = textFont(13.0, NSFontWeightBold), *rateFont = digitFont(14.5, NSFontWeightBold);
++    _netSparkView = [[ErhaiSparklineView alloc] initWithFrame:NSMakeRect(kInset, 33.0, contentW, 26.0)];
++    _netSparkView.primaryColor = [NSColor systemCyanColor];
++    _netSparkView.secondaryColor = [NSColor systemGreenColor];
++    [_netCard addSubview:_netSparkView];
++    NSFont *arrowFont = textFont(10.5, NSFontWeightBold), *rateFont = digitFont(10.5, NSFontWeightSemibold);
+     _netDownArrow = addLabel(_netCard, arrowFont, [NSColor systemCyanColor], NSTextAlignmentLeft,
+-                             NSMakeRect(kInset, 41.0, 15.0, 18.0));
++                             NSMakeRect(kInset, 63.0, 13.0, 16.0));
+     _netDownArrow.stringValue = @"↓";
+     _netDownValueLabel = addLabel(_netCard, rateFont, [NSColor labelColor], NSTextAlignmentLeft,
+-                                  NSMakeRect(26.0, 40.0, 96.0, 20.0));
++                                  NSMakeRect(kInset + 11.0, 63.0, contentW / 2.0 - 11.0, 16.0));
+     _netUpArrow = addLabel(_netCard, arrowFont, [NSColor systemGreenColor], NSTextAlignmentLeft,
+-                           NSMakeRect(124.0, 41.0, 15.0, 18.0));
++                           NSMakeRect(kInset + contentW / 2.0, 63.0, 13.0, 16.0));
+     _netUpArrow.stringValue = @"↑";
+     _netUpValueLabel = addLabel(_netCard, rateFont, [NSColor labelColor], NSTextAlignmentLeft,
+-                                NSMakeRect(138.0, 40.0, 92.0, 20.0));
+-    _netSparkView = [[ErhaiSparklineView alloc] initWithFrame:NSMakeRect(kInnerWidth - kInset - 90.0, 36.0, 90.0, 28.0)];
+-    _netSparkView.primaryColor = [NSColor systemCyanColor];
+-    _netSparkView.secondaryColor = [NSColor systemGreenColor];
+-    [_netCard addSubview:_netSparkView];
+-    _netDetail = [[ErhaiDetailList alloc] initWithFontSize:10.5];
++                                NSMakeRect(kInset + contentW / 2.0 + 11.0, 63.0, contentW / 2.0 - 11.0, 16.0));
++    _netDetail = [[ErhaiDetailList alloc] initWithFontSize:10.0];
+     _netIfaceRow = [_netDetail addRow:L(@"panel.net.kv.iface")];
+-    _netPacketsRow = [_netDetail addRow:L(@"panel.net.kv.packets")];
++    _netAddressRow = [_netDetail addRow:L(@"panel.net.kv.address")];
++    _netReceivedRow = [_netDetail addRow:L(@"panel.net.kv.received")];
++    _netSentRow = [_netDetail addRow:L(@"panel.net.kv.sent")];
+     [_netCard addSubview:_netDetail];
+ }
+ 
+@@ -1353,7 +1382,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     [_dashboardGroup addSubview:_hwCard];
+     addCardHeader(_hwCard, @"desktopcomputer", L(@"panel.hw.title"), kInnerWidth - kTitleX - kInset, NULL);
+     _hwDetail = [[ErhaiDetailList alloc] initWithFontSize:10.5];
+-    _hwGpuRow = [_hwDetail addRow:L(@"panel.hw.kv.gpu")];
+     _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
+     _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
+     _hwUptimeRow = [_hwDetail addRow:L(@"panel.hw.kv.uptime")];
+@@ -1573,11 +1601,11 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+ 
+ - (CGFloat)layoutDashboard {
+     ErhaiPrefs prefs = _store.prefs;
+-    NSArray<NSView *> *cards = @[_computeRow, _netCard, _powerCard, _hwCard, _expandToggleBtn, _controlsCard,
++    NSArray<NSView *> *cards = @[_computeRow, _gpuNetRow, _powerCard, _hwCard, _expandToggleBtn, _controlsCard,
+                                  _switchCard, _emptyHintCard];
+     CGFloat heights[8] = {
+         prefs.flags[ErhaiFlagPanelCompute] ? [self layoutComputeRow] : 0.0,
+-        prefs.flags[ErhaiFlagPanelNetwork] ? [self layoutNetCard] : 0.0,
++        prefs.flags[ErhaiFlagPanelNetwork] ? [self layoutGpuNetRow] : 0.0,
+         prefs.flags[ErhaiFlagPanelPower] ? [self layoutPowerCard] : 0.0,
+         _expanded ? [self layoutHardwareCard] : 0.0,
+         [self layoutExpandToggle],
+@@ -1622,8 +1650,12 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+     return h;
+ }
+ 
+-- (CGFloat)layoutNetCard {
+-    return [self heightWithDetail:_netDetail base:kNetHeight width:kInnerWidth];
++- (CGFloat)layoutGpuNetRow {
++    CGFloat h = MAX([self heightWithDetail:_gpuDetail base:kTileHeight width:kTileWidth],
++                    [self heightWithDetail:_netDetail base:kTileHeight width:kTileWidth]);
++    _gpuCard.frame = NSMakeRect(0, 0, kTileWidth, h);
++    _netCard.frame = NSMakeRect(kTileWidth + kGap, 0, kTileWidth, h);
++    return h;
+ }
+ 
+ // Expanded, the battery's temperature is in its own row.
+@@ -1730,6 +1762,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+         if (available & ErhaiAvailableCpuTemp) d |= ErhaiDetailCpuTemp;
+         if (_expanded) d |= ErhaiDetailLoad;
+     }
++    if (prefs.flags[ErhaiFlagPanelNetwork]) d |= ErhaiDetailGpu;
+     if (_expanded) {
+         d |= ErhaiDetailHardware;
+         if (prefs.flags[ErhaiFlagPanelNetwork]) d |= ErhaiDetailAddresses;
+@@ -1863,6 +1896,8 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+ - (void)updateWithCpu:(ErhaiCpuSample)cpu
+          cpuSparkline:(const double *)cpuHistory
+              cpuCount:(unsigned)cpuCount
++         gpuSparkline:(const double *)gpuHistory
++             gpuCount:(unsigned)gpuCount
+                memory:(ErhaiMemSample)mem
+               details:(ErhaiPanelDetails)details
+               network:(ErhaiNetSample)net
+@@ -1876,6 +1911,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+     _available = details.available;
+     reshape |= [self refreshCpu:cpu history:cpuHistory count:cpuCount details:details];
+     reshape |= [self refreshMemory:mem details:details];
++    reshape |= [self refreshGpu:details history:gpuHistory count:gpuCount];
+     reshape |= [self refreshNetwork:net details:details rx:rxHistory tx:txHistory count:netCount];
+     reshape |= [self refreshPower:power details:details thermalState:thermalState];
+     reshape |= [self refreshHardware:details];
+@@ -1890,15 +1926,16 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+ 
+     NSString *split = cpu.valid ? [NSString stringWithFormat:L(@"panel.cpu.userSys"), (int)llround(cpu.userPercent),
+                                    (int)llround(cpu.systemPercent)] : @"--";
++    // Three clusters and more have room for one decimal.
+     NSMutableArray<NSString *> *ghz = [NSMutableArray array];
+     for (unsigned i = 0; i < details.clusterCount; ++i) {
+-        if (details.clusters[i].freqValid) [ghz addObject:ErhaiGHz(details.clusters[i].mhz)];
++        double mhz = details.clusters[i].mhz;
++        if (details.clusters[i].freqValid) {
++            [ghz addObject:details.clusterCount > 2 ? [NSString stringWithFormat:@"%.1f", mhz / 1000.0] : ErhaiGHz(mhz)];
++        }
+     }
+-    NSMutableArray<NSString *> *footer = [NSMutableArray array];
+-    if (ghz.count) [footer addObject:[ErhaiJoin(ghz) stringByAppendingString:@" GHz"]];
+-    else if (cpu.valid) [footer addObject:split];
+-    if (details.cpuTempValid) [footer addObject:ErhaiTemp(details.cpuTempC)];
+-    setText(_cpuFreqLabel, footer.count ? ErhaiJoin(footer) : @"--");
++    setText(_cpuFreqLabel, ghz.count ? [ErhaiJoin(ghz) stringByAppendingString:@" GHz"] : split);
++    setText(_cpuTempLabel, details.cpuTempValid ? ErhaiTemp(details.cpuTempC) : @"");
+ 
+     BOOL reshape = [_cpuDetail setValue:details.loadValid ? ErhaiLoad(details.load) : @"--" ofRow:_cpuLoadRow];
+     reshape |= [_cpuDetail setValue:split ofRow:_cpuSplitRow];
+@@ -1939,6 +1976,27 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+     return reshape;
+ }
+ 
++- (BOOL)refreshGpu:(ErhaiPanelDetails)details history:(const double *)history count:(unsigned)count {
++    setText(_gpuPctLabel, count ? ErhaiPercent(history[count - 1]) : @"--");
++    [_gpuSparkView setPrimary:history secondary:NULL count:count maxScale:100.0];
++
++    BOOL limited = details.gpuLimitMhz > 0 && details.gpuLimitMhz < details.gpuMaxMhz;
++    NSString *now = details.gpuFreqValid
++        ? [ErhaiMHz(limited ? details.gpuLimitMhz : details.gpuMaxMhz) stringByAppendingString:@" MHz"] : nil;
++    NSString *temp = details.gpuTempValid ? ErhaiTemp(details.gpuTempC) : nil;
++    setText(_gpuFreqLabel, now ?: @"--");
++    setText(_gpuTempLabel, temp ?: @"");
++
++    NSMutableArray<NSString *> *model = [NSMutableArray array];
++    if (_model.gpuName) [model addObject:_model.gpuName];
++    if (details.gpuIrqActive) [model addObject:@"IRQ"];
++    BOOL reshape = [_gpuDetail setValue:model.count ? ErhaiJoin(model) : nil ofRow:_gpuModelRow];
++    reshape |= [_gpuDetail setValue:limited ? ErhaiRatio(ErhaiMHz(details.gpuLimitMhz), ErhaiMHz(details.gpuMaxMhz), @"MHz") : now
++                              ofRow:_gpuFreqRow];
++    reshape |= [_gpuDetail setValue:temp ofRow:_gpuTempRow];
++    return reshape;
++}
++
+ - (BOOL)refreshNetwork:(ErhaiNetSample)net details:(ErhaiPanelDetails)details rx:(const double *)rx
+                     tx:(const double *)tx count:(unsigned)count {
+     setText(_netDownValueLabel, ErhaiRate(net.valid ? net.rxBytesPerSec : 0));
+@@ -1967,16 +2025,14 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+     setSymbol(_netSymbolView, symbol, 12.0);
+     _netSymbolView.contentTintColor = net.activeLink ? [NSColor controlAccentColor] : [NSColor tertiaryLabelColor];
+     setText(_netTitleLabel, kind);
+-    setText(_netSessionLabel, [NSString stringWithFormat:L(@"panel.net.session"), ErhaiBytes(net.sessionRxBytes),
+-                               ErhaiBytes(net.sessionTxBytes)]);
+     double peak = MAX(erhai_sparkline_peak(rx, count, 65536.0), erhai_sparkline_peak(tx, count, 65536.0));
+     [_netSparkView setPrimary:rx secondary:tx count:count maxScale:peak];
+ 
+-    NSString *iface = details.address[0] ? ErhaiJoin(@[@(details.addressInterface), @(details.address)]) : @"--";
+-    BOOL reshape = [_netDetail setValue:iface ofRow:_netIfaceRow];
+-    reshape |= [_netDetail setValue:[NSString stringWithFormat:L(@"panel.net.packets.val"), ErhaiCount(net.totalRxPackets),
+-                                     ErhaiCount(net.totalTxPackets), ErhaiCount(net.totalErrors)]
+-                              ofRow:_netPacketsRow];
++    BOOL address = details.address[0] != 0;
++    BOOL reshape = [_netDetail setValue:address ? @(details.addressInterface) : @"--" ofRow:_netIfaceRow];
++    reshape |= [_netDetail setValue:address ? @(details.address) : @"--" ofRow:_netAddressRow];
++    reshape |= [_netDetail setValue:ErhaiBytes(net.sessionRxBytes) ofRow:_netReceivedRow];
++    reshape |= [_netDetail setValue:ErhaiBytes(net.sessionTxBytes) ofRow:_netSentRow];
+     return reshape;
+ }
+ 
+@@ -2092,21 +2148,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+ }
+ 
+ - (BOOL)refreshHardware:(ErhaiPanelDetails)details {
+-    NSString *gpu = nil;
+-    if (_model.gpuName || (_available & ErhaiAvailableGpuFreq)) {
+-        NSMutableArray<NSString *> *parts = [NSMutableArray array];
+-        if (_model.gpuName) [parts addObject:_model.gpuName];
+-        // The limit over the maximum only while a limit holds the GPU below it.
+-        if (details.gpuFreqValid) {
+-            BOOL limited = details.gpuLimitMhz > 0 && details.gpuLimitMhz < details.gpuMaxMhz;
+-            [parts addObject:limited ? ErhaiRatio(ErhaiMHz(details.gpuLimitMhz), ErhaiMHz(details.gpuMaxMhz), @"MHz")
+-                                     : [ErhaiMHz(details.gpuMaxMhz) stringByAppendingString:@" MHz"]];
+-        }
+-        if (details.gpuTempValid) [parts addObject:ErhaiTemp(details.gpuTempC)];
+-        if (details.gpuIrqActive) [parts addObject:@"IRQ"];
+-        gpu = ErhaiJoin(parts);
+-    }
+-    BOOL reshape = [_hwDetail setValue:gpu ofRow:_hwGpuRow];
++    BOOL reshape = NO;
+ 
+     NSMutableArray<NSString *> *display = [NSMutableArray array];
+     if (details.displayValid) {
+diff --git a/src/SystemMetrics.h b/src/SystemMetrics.h
+index 862d7a0..aa53cd4 100644
+--- a/src/SystemMetrics.h
++++ b/src/SystemMetrics.h
+@@ -55,6 +55,7 @@ typedef NS_OPTIONS(uint32_t, ErhaiDetail) {
+     ErhaiDetailAddresses = 1u << 4,
+     ErhaiDetailSpeedLimit = 1u << 5,
+     ErhaiDetailHardware = 1u << 6,
++    ErhaiDetailGpu = 1u << 7,
+ };
+ 
+ // Profile sources found on this machine; a configured source that is not found hides what it feeds.
+@@ -152,6 +153,8 @@ NS_ASSUME_NONNULL_BEGIN
+ 
+ - (ErhaiCpuSample)sampleCpu;
+ - (ErhaiMemSample)sampleMemory;
++// The share of the time the GPU had work, in percent; NO without a profile that names its source.
++- (BOOL)readGpuLoad:(double *)percent;
+ - (ErhaiNetSample)sampleNetwork;
+ - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(nullable const char *)primaryIf;
+ - (ErhaiPowerSample)readPowerFull:(BOOL)full;
+diff --git a/src/SystemMetrics.m b/src/SystemMetrics.m
+index 402988e..265055e 100644
+--- a/src/SystemMetrics.m
++++ b/src/SystemMetrics.m
+@@ -132,6 +132,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
+     ErhaiSource *_gpuLimitFreq;
+     ErhaiSource *_gpuIrq;
+     ErhaiSource *_gpuTemp;
++    ErhaiSource *_gpuLoad;
+     ErhaiSource *_skinTemp;
+     ErhaiSource *_refreshRate;
+     ErhaiSource *_brightness;
+@@ -175,6 +176,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
+     _gpuLimitFreq = [profile source:kErhaiSlotGpuLimitFreq];
+     _gpuIrq = [profile source:kErhaiSlotGpuIrq];
+     _gpuTemp = [profile source:kErhaiSlotGpuTemp];
++    _gpuLoad = [profile source:kErhaiSlotGpuLoad];
+     _skinTemp = [profile source:kErhaiSlotSkinTemp];
+     _refreshRate = [profile source:kErhaiSlotRefreshRate];
+     _brightness = [profile source:kErhaiSlotBrightness];
+@@ -510,6 +512,10 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
+     CGDisplayModeRelease(mode);
+ }
+ 
++- (BOOL)readGpuLoad:(double *)percent {
++    return [_gpuLoad read:percent];
++}
++
+ - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(const char *)primaryIf {
+     ErhaiPanelDetails out = {0};
+     if ([_clusterFreq count]) out.available |= ErhaiAvailableClusterFreq;
+@@ -541,12 +547,15 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
+ 
+     if (what & ErhaiDetailAddresses) [self sampleAddressInto:&out primaryInterface:primaryIf];
+ 
+-    if (what & ErhaiDetailHardware) {
++    if (what & ErhaiDetailGpu) {
+         out.gpuFreqValid = readLimit(_gpuMaxFreq, &out.gpuMaxMhz, 0);
+         if (!readLimit(_gpuLimitFreq, &out.gpuLimitMhz, 0)) out.gpuLimitMhz = 0.0;
+         double irq = 0;
+         out.gpuIrqActive = [_gpuIrq read:&irq] && irq != 0;
+         out.gpuTempValid = [_gpuTemp read:&out.gpuTempC];
++    }
++
++    if (what & ErhaiDetailHardware) {
+         out.skinTempValid = [_skinTemp read:&out.skinTempC];
+ 
+         if (!_displayRead) [self readDisplay];
+diff --git a/src/main.m b/src/main.m
+index 5bc854d..92676f5 100644
+--- a/src/main.m
++++ b/src/main.m
+@@ -55,6 +55,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+ 
+     double _cpuHistory[kErhaiSparklineCap];
+     unsigned _cpuHistoryCount;
++    double _gpuHistory[kErhaiSparklineCap];
++    unsigned _gpuHistoryCount;
+     double _rxHistory[kErhaiSparklineCap];
+     double _txHistory[kErhaiSparklineCap];
+     unsigned _netHistoryCount;
+@@ -233,6 +235,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     _power = [_metrics readPowerFull:YES];
+     _thermalState = [NSProcessInfo processInfo].thermalState;
+     [self pushCpuSparklineSample];
++    [self pushGpuSparklineSample];
+     [self pushNetSparklineSample];
+     [self refreshPopoverTelemetry];
+ }
+@@ -335,6 +338,13 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     erhai_sparkline_push(_cpuHistory, kErhaiSparklineCap, &_cpuHistoryCount, erhai_clamp_percent(_cpu.totalPercent));
+ }
+ 
++- (void)pushGpuSparklineSample {
++    double load = 0;
++    if ([_metrics readGpuLoad:&load]) {
++        erhai_sparkline_push(_gpuHistory, kErhaiSparklineCap, &_gpuHistoryCount, erhai_clamp_percent(load));
++    } else _gpuHistoryCount = 0;
++}
++
+ - (void)pushNetSparklineSample {
+     if (!_net.valid) return;
+     unsigned rxCount = _netHistoryCount;
+@@ -421,6 +431,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     [_popoverController updateWithCpu:_cpu
+                          cpuSparkline:_cpuHistory
+                              cpuCount:_cpuHistoryCount
++                         gpuSparkline:_gpuHistory
++                             gpuCount:_gpuHistoryCount
+                                memory:_mem
+                               details:_details
+                               network:_net
+@@ -581,6 +593,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     _mem = [_metrics sampleMemory];
+     _net = [_metrics sampleNetwork];
+     [self pushCpuSparklineSample];
++    [self pushGpuSparklineSample];
+     [self pushNetSparklineSample];
+     [self updateStatusBarImage];
+     [self updateActiveSubscriptions];
+@@ -631,6 +644,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     if (prefs.flags[ErhaiFlagBarCpu]) {
+         _cpu = [_metrics sampleCpu];
+         [self pushCpuSparklineSample];
++        [self pushGpuSparklineSample];
+     }
+     if (prefs.flags[ErhaiFlagBarMemory]) _mem = [_metrics sampleMemory];
+     if (prefs.flags[ErhaiFlagBarNetwork]) {
+@@ -749,12 +763,6 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+     _popoverController.launchAtLogin = SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+ }
+ 
+-// The author pill opens the project of the author it names.
+-- (void)popoverRequestOpenProjectURL {
+-    NSURL *url = _profile.platformURL ?: _toolURL;
+-    if (url) [[NSWorkspace sharedWorkspace] openURL:url];
+-}
+-
+ - (void)popoverRequestShowChangelog {
+     if (!_platformUpdater) return;
+     if (self.popover.shown) [self.popover performClose:nil];
+diff --git a/tests/popover_test.m b/tests/popover_test.m
+index c0d9a1d..c59c47f 100644
+--- a/tests/popover_test.m
++++ b/tests/popover_test.m
+@@ -23,7 +23,6 @@ static ErhaiPanelModel *model(ErhaiProfile *profile, ErhaiPrefStore *prefs) {
+     m.macOSLabel = @"macOS 27.2.1";
+     m.platformVersion = @"0.14.0";
+     m.platformCommit = @"abc1234def";
+-    m.author = @"author";
+     m.kernelRelease = @"25.0.0";
+     return m;
+ }
+@@ -39,6 +38,8 @@ static ErhaiStatusPopoverController *panel(ErhaiProfile *profile, BOOL expanded)
+     return c;
+ }
+ 
++static unsigned clusters = 2;
++
+ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGiB, int pressure) {
+     const uint64_t gib = 1ULL << 30;
+     double history[kErhaiSparklineCap] = { 10, 20, 15, 30, 25, 23 };
+@@ -49,7 +50,7 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
+                            .usedPercent = 99.9 };
+     ErhaiPanelDetails d = { .available = ErhaiAvailableClusterFreq | ErhaiAvailableCpuTemp | ErhaiAvailableSpeedLimit |
+                                          ErhaiAvailableGpuFreq,
+-                            .clusterCount = 2, .cpuTempValid = YES, .cpuTempC = 45, .speedLimitValid = YES,
++                            .clusterCount = clusters, .cpuTempValid = YES, .cpuTempC = 45, .speedLimitValid = YES,
+                             .speedLimitPct = 100, .loadValid = YES, .load = { 11.5, 1.2, 0.9 }, .swapValid = YES,
+                             .swapUsedBytes = (uint64_t)(swapGiB * gib), .pressureValid = YES,
+                             .pressureLevel = pressure, .addressInterface = "en10", .address = "192.168.177.200",
+@@ -61,15 +62,16 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
+                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
+     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
+     d.clusters[1] = (ErhaiClusterInfo){ .cores = 6, .freqValid = YES, .mhz = 3532.8, .limitMhz = 3532.8 };
++    d.clusters[2] = (ErhaiClusterInfo){ .cores = 4, .freqValid = YES, .mhz = 2016, .limitMhz = 2016 };
+     ErhaiNetSample net = { .valid = YES, .activeLink = YES, .primaryKind = ErhaiNetLinkWiFi, .primaryInterface = "en0",
+-                           .rxBytesPerSec = 1258291, .txBytesPerSec = 30720, .totalRxPackets = 123456789,
++                           .rxBytesPerSec = 104752742, .txBytesPerSec = 1022976, .totalRxPackets = 123456789,
+                            .totalTxPackets = 98765432, .totalErrors = 12345 };
+     ErhaiPowerSample p = { .valid = YES, .batteryInstalled = YES, .online = YES, .charging = YES, .percent = 76,
+                            .temperatureC = 32, .temperatureValid = YES, .timeToFullMin = 125,
+                            .adapterDescription = "PD 3.0 USB-C Power Adapter", .healthValid = YES, .healthPct = 100,
+                            .cyclesValid = YES, .cycleCount = 1500, .inputMv = 11000, .inputMa = 5900,
+                            .inputW = 65, .loadW = 15, .batteryW = 50, .fastCharging = YES };
+-    [c updateWithCpu:cpu cpuSparkline:history cpuCount:6 memory:mem details:d network:net rxSparkline:history
++    [c updateWithCpu:cpu cpuSparkline:history cpuCount:6 gpuSparkline:history gpuCount:6 memory:mem details:d network:net rxSparkline:history
+          txSparkline:history netCount:6 power:p thermalState:NSProcessInfoThermalStateCritical];
+ }
+ 
+@@ -135,7 +137,7 @@ static void testLayout(ErhaiProfile *profile) {
+     for (int expanded = 0; expanded < 2; ++expanded) {
+         ErhaiStatusPopoverController *c = panel(profile, expanded);
+         feed(c, 16, 0, 1);
+-        NSMutableArray<NSString *> *order = [@[@"computeRow", @"netCard", @"powerCard", @"hwCard", @"expandToggleBtn",
++        NSMutableArray<NSString *> *order = [@[@"computeRow", @"gpuNetRow", @"powerCard", @"hwCard", @"expandToggleBtn",
+                                                @"controlsCard", @"switchCard"] mutableCopy];
+         if (!expanded) [order removeObject:@"hwCard"];
+         CGFloat y = 0.0;
+@@ -152,10 +154,15 @@ static void testLayout(ErhaiProfile *profile) {
+         NSView *cpu = [c valueForKey:@"cpuCard"], *mem = [c valueForKey:@"memCard"];
+         assert(NSEqualSizes(cpu.frame.size, mem.frame.size) && NSMinX(mem.frame) == NSMaxX(cpu.frame) + 8.0);
+         assert(NSHeight(cpu.frame) == NSHeight(((NSView *)[c valueForKey:@"computeRow"]).frame));
++        NSView *gpu = [c valueForKey:@"gpuCard"], *net = [c valueForKey:@"netCard"];
++        assert(NSEqualSizes(gpu.frame.size, net.frame.size) && NSMinX(net.frame) == NSMaxX(gpu.frame) + 8.0);
++        assert(NSHeight(gpu.frame) == NSHeight(((NSView *)[c valueForKey:@"gpuNetRow"]).frame));
++        if (!expanded) assert(NSEqualSizes(gpu.frame.size, cpu.frame.size));
+         NSView *power = [c valueForKey:@"powerCard"];
+         if (!expanded) collapsedPower = NSHeight(power.frame);
+         else assert(NSHeight(power.frame) > collapsedPower);
+-        for (NSArray *pair in @[@[@"cpuDetail", @"cpuCard"], @[@"memDetail", @"memCard"], @[@"netDetail", @"netCard"],
++        for (NSArray *pair in @[@[@"cpuDetail", @"cpuCard"], @[@"memDetail", @"memCard"], @[@"gpuDetail", @"gpuCard"],
++                                @[@"netDetail", @"netCard"],
+                                 @[@"powerDetail", @"powerCard"], @[@"hwDetail", @"hwCard"]]) {
+             NSView *list = [c valueForKey:pair[0]], *card = [c valueForKey:pair[1]];
+             if (card.hidden) continue;
+@@ -170,10 +177,10 @@ static void testLayout(ErhaiProfile *profile) {
+         }
+ 
+         NSView *title = [c valueForKey:@"titleLabel"], *version = [c valueForKey:@"versionPill"];
+-        NSView *os = [c valueForKey:@"macOSField"], *author = [c valueForKey:@"authorPill"];
++        NSView *os = [c valueForKey:@"macOSField"];
+         NSView *more = [c valueForKey:@"moreBtn"];
+         assert(NSMinX(version.frame) > NSMaxX(title.frame) && NSMaxX(version.frame) < NSMinX(more.frame));
+-        assert(NSMinX(author.frame) > NSMaxX(os.frame) && NSMaxX(author.frame) < NSMinX(more.frame));
++        assert(NSMaxX(os.frame) < NSMinX(more.frame));
+     }
+ }
+ 
+@@ -284,6 +291,9 @@ int main(void) {
+         assert(NSEqualSizes(hostedRoot.frame.size, beforeExpand.size));
+ 
+         testNothingTruncated(profile);
++        clusters = 3;
++        testNothingTruncated(profile);
++        clusters = 2;
+         testLayout(profile);
+         testLevels(profile);
+     }

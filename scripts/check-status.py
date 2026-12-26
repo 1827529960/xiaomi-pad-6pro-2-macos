@@ -61,6 +61,14 @@ for name, key in named:
         if f'"{part}"' not in text:
             raise SystemExit(f'FAIL: {SOURCES[name]} does not publish {key}')
         checks += 1
+# The GPU's load is a number in a line of a text: the expression must find it in the line the driver's format makes.
+name, match = re.search(r'gpu_load: \{ sysctl: "([\w.]+)", match: "(.+?)" \}', profile).groups()
+diag = (ROOT / 'package/BootDiagExport.c').read_text()
+line = re.search(r'"(\[gpu dcvs\][^"]*)\\n"', diag)[1]
+found = re.search(match.replace('\\\\', '\\'), re.sub('%u', lambda _, n=iter(range(11, 99)): str(next(n)), line).replace('%%', '%'))
+if name.split('.')[1] not in diag or not found or found[1] != '14':   # the fourth number of the line
+    raise SystemExit(f'FAIL: gpu_load does not read the busy figure of {line}')
+checks += 1
 if not any('ShengWifiInterface' in p.read_text() for p in (ROOT / 'package').glob('*.cpp')):
     raise SystemExit('FAIL: no class ShengWifiInterface')
 print(f'status readings: PASS ({checks} checks)')
