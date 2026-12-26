@@ -519,6 +519,18 @@ void GpuDevice::faulted(uint64_t iova)
     snprintf(line,sizeof line,"page fault %u at %#llx: %s[%d]",faults_,static_cast<unsigned long long>(iova),c?c->name:"nobody's",c?c->pid:0);
     config_.services.log(line);
 }
+IOReturn GpuDevice::note(GpuConnection *c,const GpuNote &note)
+{
+    char line[sizeof note.text+48];
+    int used=snprintf(line,sizeof line,"%s[%d] says: ",c->name,c->pid);
+    for(size_t i=0;i<sizeof note.text && note.text[i];++i)line[used++]=note.text[i]<' ' || note.text[i]>'~'?'?':note.text[i];
+    line[used]=0;
+    GpuHeld held(lock_);
+    if(c->notes==MaxNotes)return kIOReturnNoSpace;
+    ++c->notes;
+    config_.services.log(line);
+    return kIOReturnSuccess;
+}
 void GpuDevice::setClock(uint64_t gpu,uint64_t cpu)
 {
     if(!started_)return;

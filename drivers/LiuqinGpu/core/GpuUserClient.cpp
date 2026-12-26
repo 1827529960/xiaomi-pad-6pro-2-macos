@@ -86,6 +86,21 @@ public:
 };
 OSDefineMetaClassAndFinalStructors(GpuEventPort,OSObject)
 
+/* The compositor's frames, for the log: the first one the GPU showed, and the 1st, 10th, 100th, ... it did not. */
+static void countFrame(uint32_t status)
+{
+    static uint64_t shown,failed;
+    if(!status) {
+        if(!__atomic_fetch_add(&shown,1,__ATOMIC_RELAXED))IOLog("LIUQIN GPU: first frame on the panel by the GPU\n");
+        return;
+    }
+    const uint64_t count=__atomic_add_fetch(&failed,1,__ATOMIC_RELAXED);
+    uint64_t mark=1;
+    while(mark<count)mark*=10;
+    if(mark==count)IOLog("LIUQIN GPU: the GPU left %llu frames to the display driver, the last with 0x%x, after %llu it showed\n",count,status,
+                         __atomic_load_n(&shown,__ATOMIC_RELAXED));
+}
+
 /* The accelerator's property NativeSandboxGrantProcess opens it to sandboxed programs; the other driver has the name their profiles know. */
 class LiuqinGpuUserClient final : public IOUserClient {
     OSDeclareFinalStructors(LiuqinGpuUserClient)
@@ -130,6 +145,10 @@ IOReturn LiuqinGpuUserClient::screen(GpuScreen *out)
 {
     NGPMode mode{};
     const IOReturn status=native_gop_handoff_call(NGP_METHOD_MODE,TASK_NULL,nullptr,0,&mode,sizeof mode);
+    static uint32_t asked;
+    if(!__atomic_fetch_add(&asked,1,__ATOMIC_RELAXED))
+        IOLog("LIUQIN GPU: %s asks for the panel: 0x%x, %llux%llu, %llu bytes a row, format %u\n",connection_->name,status,mode.width,mode.height,mode.stride,
+              mode.format);
     if(status)return status;
     if(mode.format!=NGP_BGRX8888 || mode.width>UINT32_MAX || mode.height>UINT32_MAX || mode.stride>UINT32_MAX)return kIOReturnUnsupported;
     *out={uint32_t(mode.width),uint32_t(mode.height),uint32_t(mode.stride),0};
@@ -175,7 +194,7 @@ IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_by
     static const struct {uint16_t in,out;} sizes[GpuMethodCount]={
         {0,sizeof(GpuInfo)},{sizeof(GpuBoCreate),sizeof(GpuBoCreated)},{sizeof(GpuBoState),sizeof(GpuBoState)},{0,sizeof(GpuQueueCreated)},
         {sizeof(GpuEventCreate),sizeof(GpuEventCreated)},{sizeof(GpuHandle),sizeof(GpuPort)},{sizeof(GpuPoint),0},
-        {Arrays,sizeof(GpuSubmitted)},{Arrays,0},{sizeof(GpuHandle),0},
+        {Arrays,sizeof(GpuSubmitted)},{Arrays,0},{sizeof(GpuHandle),0},{sizeof(GpuNote),0},
         {0,sizeof(GpuScreen)},{sizeof(GpuFrameWait),sizeof(GpuFrame)},{sizeof(GpuFrameDone),0}};
     if(method>=GpuMethodCount)return kIOReturnUnsupported;
     if(method>=GpuMethodScreen && !render_server_)return kIOReturnNotPrivileged;
@@ -243,6 +262,11 @@ IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_by
         return status?status:reply(submitted);
     }
     case GpuMethodWait: return gDevice->wait(connection_,in,in_bytes);
+    case GpuMethodNote: {
+        GpuNote note;
+        request(&note);
+        return gDevice->note(connection_,note);
+    }
     case GpuMethodScreen: {
         GpuScreen what;
         status=screen(&what);
@@ -264,6 +288,7 @@ IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_by
             if(__atomic_exchange_n(&presents_,0,__ATOMIC_ACQ_REL))native_gop_handoff_abandon();
             return kIOReturnSuccess;
         }
+        countFrame(done.status);
         const NGPComplete complete={done.sequence,done.status,0};
         return native_gop_handoff_call(NGP_METHOD_COMPLETE_SWAP,TASK_NULL,&complete,sizeof complete,nullptr,0);
     }
@@ -286,6 +311,7 @@ IOReturn GpuNewUserClient(IOService *provider,task_t task,void *security,uint32_
     if(!status && !client->attach(provider))status=kIOReturnNoResources;
     if(!status && !client->start(provider)) {client->detach(provider);status=kIOReturnNoResources;}
     if(status) {
+        IOLog("LIUQIN GPU: no connection for pid %d: 0x%x\n",proc_selfpid(),status);
         client->close();
         client->release();
         return status;

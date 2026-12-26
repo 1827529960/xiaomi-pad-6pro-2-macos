@@ -199,6 +199,20 @@ static void surfaces()
 
 /* No program waits while a surface's pages come and go: its jobs do. */
 /* The compositor puts a frame on the screen: the frame is a surface the GPU drew, the screen memory nobody gave it. */
+/* What programs say goes to the log as it is, without a way to write lines of its own, and not without end. */
+static void notes()
+{
+    Rig rig;
+    Client app(rig,"app");
+    GpuNote note{};
+    std::memcpy(note.text,"two\nlines\x1b\xff",12);
+    CHECK(!rig.device.note(app.c,note) && rig.lines.back()=="app[100] says: two?lines??");
+    std::memset(note.text,'x',sizeof note.text);
+    CHECK(!rig.device.note(app.c,note) && rig.lines.back()=="app[100] says: "+std::string(sizeof note.text,'x'));
+    for(unsigned i=2;i<GpuDevice::MaxNotes;++i)CHECK(!rig.device.note(app.c,note));
+    const size_t lines=rig.lines.size();
+    CHECK(rig.device.note(app.c,note)==kIOReturnNoSpace && rig.lines.size()==lines);
+}
 static void presenting()
 {
     Rig rig;
@@ -887,7 +901,7 @@ static void clocks()
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    memory();closing();imports();budget();purgeable();purgeRace();surfaces();presenting();surfacePages();
+    memory();closing();imports();budget();purgeable();purgeRace();surfaces();presenting();notes();surfacePages();
     order();surfaceOrder();promises();governor();limits();fairness();fullRing();zeros();cpuLocks();surfacePurge();waiting();sharedEvents();dying();
     recovery();lostWriters();asleep();recovering();refusals();clocks();
     a830HostShutdown();

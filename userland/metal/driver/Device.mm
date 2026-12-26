@@ -34,6 +34,7 @@ void logRefusal(NSString *what) {
     }
     os_log_error(OS_LOG_DEFAULT, "Adreno Metal: refused: %{public}@", what);
     fprintf(stderr, "Adreno Metal: refused: %s\n", what.UTF8String);
+    adreno::note([@"refused: " stringByAppendingString:what].UTF8String);
 }
 
 NSError *driverError(NSString *text) {
@@ -82,7 +83,10 @@ void startThread(const char *name, std::function<void()> run) {
 
 - (instancetype)initWithAccelerator:(io_service_t)accelerator {
     if (!(self = [super init]) || !(_gpu = adreno::open(accelerator)) || !(_queue = adreno::makeQueue(_gpu))) return nil;
-    if (!(_compiler = [self newCompiler])) return nil;
+    if (!(_compiler = [self newCompiler])) {
+        adreno::note("no compiler");
+        return nil;
+    }
     _surfaces = [NSMapTable strongToWeakObjectsMapTable];
     _queues = [NSHashTable weakObjectsHashTable];
     _noMemory = [AdrenoMemory noneYetOn:self];

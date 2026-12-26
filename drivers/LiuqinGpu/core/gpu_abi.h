@@ -19,6 +19,8 @@ enum GpuMethod {               /* input -> output */
     GpuMethodWait,             /* GpuWait and its points -> none; Success, Timeout (also early, when a signal interrupts the thread), or
                                 * Aborted when the connection closes or the GPU is lost */
     GpuMethodClose,            /* GpuHandle -> none */
+    GpuMethodNote,             /* GpuNote -> none: a line for the kernel's log, for a start whose picture does not come up; NoSpace after
+                                * a connection's 16th */
     /* The compositor's alone, NotPrivileged for others. The panel shows one place in memory, and the GPU puts the frames there. */
     GpuMethodScreen,           /* none -> GpuScreen; NotReady while the display driver hands no frames out */
     GpuMethodFrameWait,        /* GpuFrameWait -> GpuFrame, the next the compositor wants shown; Timeout, also early */
@@ -95,6 +97,8 @@ struct GpuIb { uint64_t iova; uint32_t dwords, zero; };
 enum { GpuSurfaceRead = 1, GpuSurfaceWrite = 2 };
 struct GpuSurfaceUse { uint64_t bo; uint32_t access, zero; };
 struct GpuSubmitted { uint64_t value; };             /* the queue's value once this job is done: 1, 2, 3, ... */
+
+struct GpuNote { char text[112]; };                  /* up to its first zero */
 
 struct GpuScreen { uint32_t width, height, bytes_per_row, zero; };       /* of 32 bits a pixel: blue, green, red, and 0xff on top */
 struct GpuFrameWait { uint64_t milliseconds; };      /* at most a second */

@@ -54,12 +54,16 @@ static State *make(io_service_t accelerator) {
     if (!kernel::connect(accelerator))
         return nullptr;
     auto *d = new State;
-    if (!makeDevice(d) || !makeLayout(d))
+    if (!makeDevice(d) || !makeLayout(d)) {
+        note("no Vulkan device");
         return nullptr;
+    }
     d->tu = tu_device_from_handle(d->handle);
     const VkCommandPoolCreateInfo pool = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-    if (vkCreateCommandPool(d->handle, &pool, nullptr, &d->commands) != VK_SUCCESS || !makeHeap(d))
+    if (vkCreateCommandPool(d->handle, &pool, nullptr, &d->commands) != VK_SUCCESS || !makeHeap(d)) {
+        note("no command pool or heap");
         return nullptr;
+    }
     const GpuInfo &info = kernel::info();
     d->limits = {
         .workingSetBytes = info.budget_bytes,
@@ -73,6 +77,12 @@ static State *make(io_service_t accelerator) {
 Device *open(io_service_t accelerator) {
     static State *const device = make(accelerator);
     return device;
+}
+
+void note(const char *text) {
+    GpuNote line = {};
+    strlcpy(line.text, text, sizeof(line.text));
+    kernel::call(GpuMethodNote, line);
 }
 
 uint64_t hostTime(const Device *, uint64_t timestamp) {

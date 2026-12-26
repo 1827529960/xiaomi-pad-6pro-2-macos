@@ -25,6 +25,8 @@ struct Device {
 
 // The process's device, opened on the first call; null when the kernel has none.
 Device *open(io_service_t accelerator);
+// A line for the kernel's log, of which each process has a few.
+void note(const char *text);
 
 // ---- memory
 

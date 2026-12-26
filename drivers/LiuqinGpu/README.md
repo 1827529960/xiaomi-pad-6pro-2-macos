@@ -26,6 +26,10 @@ When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table ba
 
 The panel shows one place in memory, so somebody has to turn and copy each frame of the compositor. With `fb-gpu=1` the display driver hands them out (`NativeGOPPresenter`); the `m2v` plug-in took them through the accelerator's old calls. Here WindowServer, and nobody else, has three calls more than the source: `GpuMethodScreen` (the panel's shape), `GpuMethodFrameWait` (the next frame) and `GpuMethodFrameDone` (shown or not), and two more kinds of buffer: the frame's surface, by the frame's number, and the panel's memory. `patches/gopframebuffer/0002` lets the display driver hand a frame to a driver that takes its surface itself. Frames that are refused, or whose taker goes away, are copied by the display driver.
 
+## What the log says
+
+With the kernel log on the cable (`usb=4`), lines that begin with `LIUQIN GPU`: who opened the GPU and what is unfinished, every minute; `NAME[PID] says:` what the Metal driver refused, once for each reason and 16 lines at most for each connection (`GpuMethodNote`); the panel's shape when WindowServer asks for it; the first frame the GPU put there, and the 1st, 10th, 100th it did not.
+
 ## Hangs
 
 A hang the GPU reports, or a job that gets nowhere for 10 s, ends every program's waits. Starting the GPU again after that is not written yet.

@@ -255,6 +255,8 @@ static kern_return_t call(uint32_t method, const char *in, size_t inBytes, void 
         shown.push_back(done);
         return KERN_SUCCESS;
     }
+    case GpuMethodNote:
+        return KERN_SUCCESS;
     case GpuMethodClose:
         if (timelines.erase(handle))
             return KERN_SUCCESS;

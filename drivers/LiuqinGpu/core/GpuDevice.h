@@ -98,7 +98,7 @@ struct GpuConnection {
     size_t capacity=0,free_from=0;                     /* no free entry below free_from */
     GpuJob *first=nullptr,*last=nullptr;               /* unfinished, in the order of submission */
     uint64_t submitted=0;
-    uint32_t unfinished=0,hangs=0;
+    uint32_t unfinished=0,hangs=0,notes=0;
     uint64_t hung_at=0;
     GpuBuffer *idle=nullptr,**idle_last=&idle;         /* closed, or to be made purgeable, once the GPU is done with them */
     uint64_t bytes=0;                                  /* of wired buffers */
@@ -164,6 +164,9 @@ public:
     void setClock(uint64_t gpu,uint64_t cpu);
 
     size_t describe(char *out,size_t size);
+    /* What a program says about itself, for the log. */
+    enum : uint32_t {MaxNotes=16};
+    IOReturn note(GpuConnection *c,const GpuNote &note);
     uint64_t wiredBytes() const {return __atomic_load_n(&wired_,__ATOMIC_RELAXED);}
     GpuSpace &space() {return *config_.space;}
 
