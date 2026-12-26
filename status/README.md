@@ -4,7 +4,7 @@
 
 - `profile.json5`：设备配置，说明各项读数从哪个驱动读。
 - `battery-class.patch`：改一行，按所有电池服务共有的类 `IOPMPowerSource` 找电池；平板的电池服务不叫 `AppleSmartBattery`。
-- `power-draw.patch`：插着电源时，菜单栏和电源卡也显示整机功耗；原来显示的是充电输入，现在只在“展开全部参数”里。
+- `power-draw.patch`：菜单栏和电源卡不用展开就写明“功耗”（整机用电）；插着电源时另外写明“输入”（充电器送进来的）。原来插电时只显示输入。用电池时菜单栏也默认显示功耗。
 
 平板侧的读数由 `package/LiuqinStatus.cpp`（各簇和显卡频率、温度、过热时的限频、重启到 Fastboot）和 `package/ShengBattery.cpp`（`PowerTelemetryData`：输入、电芯、整机功率）发布。没有人看面板时它们不产生任何工作。
 

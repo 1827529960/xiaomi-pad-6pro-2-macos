@@ -1,31 +1,231 @@
-Show what the tablet draws while it is plugged in too.
+Show what the tablet draws while it is plugged in too, and call it that.
 
 The menu bar and the power card's badge show the charger's input then, which says nothing of the use: with the battery helping, the
-tablet drew 10.4 W while 7.7 W came in. The input keeps its row in the details.
+tablet drew 10.4 W while 7.7 W came in. Both now show the draw and the input, each by its name; a bolt before the draw alone, as this
+patch had it first, read as charging. On the battery the menu bar shows the draw without having to be asked to.
 
+diff --git a/resources/en.lproj/Localizable.strings b/resources/en.lproj/Localizable.strings
+index e908282..11ff811 100644
+--- a/resources/en.lproj/Localizable.strings
++++ b/resources/en.lproj/Localizable.strings
+@@ -34,6 +34,7 @@
+ "panel.power.fastTag" = "Fast";
+ "panel.power.usbTag" = "USB";
+ "panel.power.drawBadge" = "Draw %@";
++"panel.power.inputBadge" = "Input %@";
+ "panel.power.externalSub" = "External Power";
+ "panel.power.chargingSub" = "Charging";
+ "panel.power.batterySub" = "Battery Power";
+@@ -70,8 +71,8 @@
+ "cust.bar.cpu" = "CPU Usage";
+ "cust.bar.memory" = "Memory Usage";
+ "cust.bar.network" = "Live Network";
+-"cust.bar.power" = "Charging Power";
+-"cust.bar.powerBattery" = "Battery Draw";
++"cust.bar.power" = "Power";
++"cust.bar.powerBattery" = "Power on Battery";
+ "cust.bar.netStyle" = "Net Layout";
+ "cust.bar.netSingle" = "Single Icon";
+ "cust.bar.netDual" = "Dual ↑↓";
+diff --git a/resources/zh-Hans.lproj/Localizable.strings b/resources/zh-Hans.lproj/Localizable.strings
+index 958d8a0..45002fa 100644
+--- a/resources/zh-Hans.lproj/Localizable.strings
++++ b/resources/zh-Hans.lproj/Localizable.strings
+@@ -34,6 +34,7 @@
+ "panel.power.fastTag" = "快充";
+ "panel.power.usbTag" = "USB";
+ "panel.power.drawBadge" = "功耗 %@";
++"panel.power.inputBadge" = "输入 %@";
+ "panel.power.externalSub" = "外部电源供电";
+ "panel.power.chargingSub" = "正在充电";
+ "panel.power.batterySub" = "电池放电中";
+@@ -70,8 +71,8 @@
+ "cust.bar.cpu" = "CPU 占用";
+ "cust.bar.memory" = "内存占用";
+ "cust.bar.network" = "实时网速";
+-"cust.bar.power" = "充电功率";
+-"cust.bar.powerBattery" = "电池时显示功耗";
++"cust.bar.power" = "功耗和输入功率";
++"cust.bar.powerBattery" = "用电池时也显示";
+ "cust.bar.netStyle" = "网速样式";
+ "cust.bar.netSingle" = "单行图标";
+ "cust.bar.netDual" = "上下行双排";
+diff --git a/resources/zh-Hant.lproj/Localizable.strings b/resources/zh-Hant.lproj/Localizable.strings
+index 4c13a64..5888e20 100644
+--- a/resources/zh-Hant.lproj/Localizable.strings
++++ b/resources/zh-Hant.lproj/Localizable.strings
+@@ -34,6 +34,7 @@
+ "panel.power.fastTag" = "快充";
+ "panel.power.usbTag" = "USB";
+ "panel.power.drawBadge" = "功耗 %@";
++"panel.power.inputBadge" = "輸入 %@";
+ "panel.power.externalSub" = "外部電源供電";
+ "panel.power.chargingSub" = "正在充電";
+ "panel.power.batterySub" = "電池放電中";
+@@ -70,8 +71,8 @@
+ "cust.bar.cpu" = "CPU 使用率";
+ "cust.bar.memory" = "記憶體使用率";
+ "cust.bar.network" = "即時網速";
+-"cust.bar.power" = "充電功率";
+-"cust.bar.powerBattery" = "電池時顯示功耗";
++"cust.bar.power" = "功耗和輸入功率";
++"cust.bar.powerBattery" = "用電池時也顯示";
+ "cust.bar.netStyle" = "網速樣式";
+ "cust.bar.netSingle" = "單行圖示";
+ "cust.bar.netDual" = "上下行雙排";
+diff --git a/src/MenuBarRenderer.m b/src/MenuBarRenderer.m
+index cfd0c09..bdb8f28 100644
 --- a/src/MenuBarRenderer.m
 +++ b/src/MenuBarRenderer.m
-@@ -12,9 +12,9 @@
+@@ -12,9 +12,20 @@ static const CGFloat kItemGapX        = 11.0;
  static const CGFloat kIconTextGapX    = 4.0;
  static const CGFloat kNetDualColWidth = 64.0;
  
 -// What the power item shows: the charger's input while plugged in, else the system's draw.
-+// What the power item shows: the system's draw, and the charger's input where nothing measures that.
++// What the power item shows: the system's draw by name, over the charger's input while plugged in; the input alone, beside the bolt,
++// where nothing measures the draw.
++static BOOL barDraws(ErhaiPowerSample power) {
++    return power.valid && power.loadW > 0.0;
++}
++
  static NSString *barPower(ErhaiPowerSample power) {
 -    return power.valid ? ErhaiWatts(power.online ? power.inputW : power.loadW) : @"--";
-+    return power.valid ? ErhaiWatts(power.loadW > 0.0 ? power.loadW : power.inputW) : @"--";
++    if (!power.valid) return @"--";
++    return barDraws(power) ? [NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)] : ErhaiWatts(power.inputW);
++}
++
++static NSString *_Nullable barInput(ErhaiPowerSample power) {
++    return barDraws(power) && power.online && power.inputW > 0.0
++        ? [NSString stringWithFormat:L(@"panel.power.inputBadge"), ErhaiWatts(power.inputW)] : nil;
  }
  
  static NSImage *makeBarSymbol(NSString *name, CGFloat ptSize, NSFontWeight weight, NSImageSymbolScale scale) {
+@@ -29,6 +40,7 @@ static NSImage *makeBarSymbol(NSString *name, CGFloat ptSize, NSFontWeight weigh
+ @implementation ErhaiMenuBarRenderer {
+     NSFont *_barFont;
+     NSFont *_netDualFont;
++    NSFont *_powerDualFont;
+     NSImage *_cpuIcon;
+     NSImage *_memIcon;
+     NSImage *_netDownIcon;
+@@ -49,6 +61,7 @@ static NSImage *makeBarSymbol(NSString *name, CGFloat ptSize, NSFontWeight weigh
+     CGFloat barSize = [NSFont menuBarFontOfSize:0].pointSize;
+     _barFont = [NSFont monospacedDigitSystemFontOfSize:barSize weight:NSFontWeightRegular];
+     _netDualFont = [NSFont monospacedDigitSystemFontOfSize:8.5 weight:NSFontWeightSemibold];
++    _powerDualFont = [NSFont monospacedDigitSystemFontOfSize:9.0 weight:NSFontWeightSemibold];
+ 
+     _cpuIcon = makeBarSymbol(@"cpu", barSize, NSFontWeightRegular, NSImageSymbolScaleMedium);
+     _memIcon = makeBarSymbol(@"square.stack.3d.up", barSize, NSFontWeightRegular, NSImageSymbolScaleMedium);
+@@ -86,12 +99,13 @@ static BOOL showsPower(ErhaiPrefs prefs, ErhaiPowerSample power) {
+     }
+     BOOL showCpu = prefs.flags[ErhaiFlagBarCpu], showMem = prefs.flags[ErhaiFlagBarMemory];
+     BOOL showPwr = showsPower(prefs, power);
+-    return [NSString stringWithFormat:@"ND%d|C%d:%@|M%d:%@|N%d:%d:%s:%s|P%d:%d:%@",
++    return [NSString stringWithFormat:@"ND%d|C%d:%@|M%d:%@|N%d:%d:%s:%s|P%d:%d:%@:%@",
+             prefs.flags[ErhaiFlagBarNetDualStacked],
+             showCpu, showCpu && cpu.valid ? ErhaiPercent(cpu.totalPercent) : @"",
+             showMem, showMem && mem.valid ? ErhaiPercent(mem.usedPercent) : @"",
+             showNet, txDominant, rxBuf, txBuf,
+-            showPwr, showPwr && power.fastCharging, showPwr ? barPower(power) : @""];
++            showPwr, showPwr && power.fastCharging, showPwr ? barPower(power) : @"",
++            showPwr ? barInput(power) ?: @"" : @""];
+ }
+ 
+ static void drawTintedIcon(CGContextRef cgCtx, NSImage *icon, CGRect rect, CGColorRef fgColor) {
+@@ -183,7 +197,7 @@ static CGImageRef _Nullable createOffscreenBarImage(
+ 
+     NSString *cpuStr = cpu.valid ? ErhaiPercent(cpu.totalPercent) : @"--";
+     NSString *memStr = mem.valid ? ErhaiPercent(mem.usedPercent) : @"--";
+-    NSString *pwrStr = barPower(power);
++    NSString *pwrStr = barPower(power), *inStr = barInput(power);
+     NSImage *pwrIcon = power.fastCharging ? _boltFastIcon : _boltIcon;
+ 
+     NSDictionary<NSAttributedStringKey, id> *valAttrs = @{
+@@ -201,6 +215,17 @@ static CGImageRef _Nullable createOffscreenBarImage(
+                             : netIconW + 3.0 + MAX(ceil([singleNetText sizeWithAttributes:valAttrs].width), _netW);
+     CGFloat pwrIconW = ceil(pwrIcon.size.width);
+     CGFloat pwrSlotW = pwrIconW + kIconTextGapX + MAX(ceil([pwrStr sizeWithAttributes:valAttrs].width), _powerW);
++    if (barDraws(power)) {
++        // At least the widest that ErhaiWatts writes below 100 W, so that the item does not jitter.
++        NSDictionary<NSAttributedStringKey, id> *rowAttrs = inStr ? @{ NSFontAttributeName: _powerDualFont } : valAttrs;
++        pwrSlotW = 0.0;
++        for (NSString *format in inStr ? @[@"panel.power.drawBadge", @"panel.power.inputBadge"] : @[@"panel.power.drawBadge"]) {
++            NSString *wide = [NSString stringWithFormat:L(format), @"9.9 W"];
++            pwrSlotW = MAX(pwrSlotW, ceil([wide sizeWithAttributes:rowAttrs].width));
++        }
++        pwrSlotW = MAX(pwrSlotW, ceil([pwrStr sizeWithAttributes:rowAttrs].width));
++        if (inStr) pwrSlotW = MAX(pwrSlotW, ceil([inStr sizeWithAttributes:rowAttrs].width));
++    }
+ 
+     CGFloat totalX = kOuterMarginX;
+     unsigned cols = 0;
+@@ -217,6 +242,7 @@ static CGImageRef _Nullable createOffscreenBarImage(
+     NSImage *memImg = _memIcon;
+     NSFont *barFont = _barFont;
+     NSFont *netDualFont = _netDualFont;
++    NSFont *powerDualFont = _powerDualFont;
+ 
+     return createOffscreenBarImage(totalWidth, kBarHeight, scale, appearance,
+                                    ^(CGContextRef cgCtx, NSColor *fgColor) {
+@@ -272,7 +298,16 @@ static CGImageRef _Nullable createOffscreenBarImage(
+         }
+         if (showPowerNow) {
+             if (drawn++) x += kItemGapX;
+-            drawIconText(x, pwrIcon, pwrIconW, kIconTextGapX, pwrStr, x + pwrSlotW);
++            if (inStr) {
++                NSDictionary<NSAttributedStringKey, id> *rowAttrs =
++                    @{ NSFontAttributeName: powerDualFont, NSForegroundColorAttributeName: fgColor };
++                [pwrStr drawAtPoint:NSMakePoint(x + pwrSlotW - [pwrStr sizeWithAttributes:rowAttrs].width, 0.0) withAttributes:rowAttrs];
++                [inStr drawAtPoint:NSMakePoint(x + pwrSlotW - [inStr sizeWithAttributes:rowAttrs].width, 10.5) withAttributes:rowAttrs];
++            } else if (barDraws(power)) {
++                [pwrStr drawAtPoint:NSMakePoint(x + pwrSlotW - [pwrStr sizeWithAttributes:drawAttrs].width, textY) withAttributes:drawAttrs];
++            } else {
++                drawIconText(x, pwrIcon, pwrIconW, kIconTextGapX, pwrStr, x + pwrSlotW);
++            }
+         }
+     });
+ }
+diff --git a/src/Prefs.m b/src/Prefs.m
+index 3f48fe7..5dd08bb 100644
+--- a/src/Prefs.m
++++ b/src/Prefs.m
+@@ -11,7 +11,7 @@ static const struct {
+     [ErhaiFlagBarMemory] = { @"ShowMemory", YES },
+     [ErhaiFlagBarNetwork] = { @"ShowBarNetwork", YES },
+     [ErhaiFlagBarPower] = { @"ShowPower", YES },
+-    [ErhaiFlagBarPowerOnBattery] = { @"ShowPowerOnBattery", NO },
++    [ErhaiFlagBarPowerOnBattery] = { @"ShowPowerOnBattery", YES },
+     [ErhaiFlagBarNetDualStacked] = { @"BarNetDualStacked", NO },
+     [ErhaiFlagPanelCompute] = { @"ShowPanelCompute", YES },
+     [ErhaiFlagPanelNetwork] = { @"ShowPanelNetwork", YES },
+diff --git a/src/StatusPopoverView.m b/src/StatusPopoverView.m
+index 471554a..17e43e1 100644
 --- a/src/StatusPopoverView.m
 +++ b/src/StatusPopoverView.m
-@@ -2048,7 +2048,8 @@
+@@ -1636,7 +1636,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+ - (CGFloat)layoutPowerCard {
+     CGFloat right = kInnerWidth - kInset;
+     _powerBarView.hidden = _powerTimeLabel.hidden = !_batteryInstalled;
+-    CGFloat badgeW = MIN(_powerBadgePill.fittedWidth, kInnerWidth / 2.0 - kInset);
++    CGFloat badgeW = MIN(_powerBadgePill.fittedWidth, kInnerWidth * 0.6 - kInset);
+     _powerBadgePill.frame = NSMakeRect(right - badgeW, 11.0, badgeW, 16.0);
+     _powerStateLabel.frame = NSMakeRect(34.0, 10.0, NSMinX(_powerBadgePill.frame) - 4.0 - 34.0, 18.0);
+     CGFloat rowY = _batteryInstalled ? 53.0 : 36.0;
+@@ -2048,12 +2048,15 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
      } else if (power.online) {
          NSString *tag = power.adapterDescription[0] ? @(power.adapterDescription)
                        : L(power.fastCharging ? @"panel.power.fastTag" : @"panel.power.usbTag");
 -        badge = ErhaiJoin(@[tag, ErhaiWatts(power.inputW)]);
-+        badge = ErhaiJoin(@[tag, power.loadW > 0.0 ? [NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)]
-+                                                   : ErhaiWatts(power.inputW)]);
++        badge = power.loadW > 0.0
++            ? ErhaiJoin(@[[NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)],
++                          [NSString stringWithFormat:L(@"panel.power.inputBadge"), ErhaiWatts(power.inputW)]])
++            : ErhaiJoin(@[tag, ErhaiWatts(power.inputW)]);
      } else {
          badge = [NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)];
      }
+     _powerBadgePill.hidden = NO;
+-    _powerBadgePill.symbolName = power.batteryInstalled && power.online ? @"bolt.fill" : nil;
++    _powerBadgePill.symbolName = power.batteryInstalled && power.online && power.loadW <= 0.0 ? @"bolt.fill" : nil;
+     _powerBadgePill.style = power.fastCharging ? ErhaiPillStyleFastCharge : ErhaiPillStylePlain;
+     relayoutCard |= ![_powerBadgePill.text isEqualToString:badge];
+     _powerBadgePill.text = badge;
