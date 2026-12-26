@@ -770,6 +770,9 @@ for stem, recipe in (('BootLog', 'osfmk/DEVELOPMENT/startup.o.json'),
     board_objects.append(OUT / f'Liqin{stem}DiagnosticDefaults.o')
 compile_c(KITS / 'AdspFirmware.c', board_dir / 'AdspFirmware.o', 'bsd/DEVELOPMENT/kern_exec.o.json')
 board_objects.append(board_dir / 'AdspFirmware.o')
+# The system's own crash reports into the log on the cable (usb=4 only).
+compile_c(KITS / 'CrashReportLog.c', board_dir / 'CrashReportLog.o', 'bsd/DEVELOPMENT/kern_exec.o.json')
+board_objects.append(board_dir / 'CrashReportLog.o')
 tm_bytes = tm_fw.read_bytes()
 (board_dir / 'NvtFirmwareTm.c').write_text(
     '/* Generated vendor TM touch firmware; build output only. */\n#include <stdint.h>\n'
@@ -989,17 +992,107 @@ if aes_abi_path.is_file() and aes_src.is_file():
     input_objects += [aes_late, AES_OUT / 'aes-bindings.o', AES_OUT / 'aes-addresses.o', AES_OUT / 'SoftwareAesProbe.o']
     print(f'SoftwareAES (24A446): {len(aes_used)} original bindings, {aes_vt} matches all {len(aes_slots)} diversities')
 
-# QCA6490 Wi-Fi (SM8475 PCIe0 + MHI + ath11k + iPadOS 27 WifiNet) when a local Wi-Fi archive is built.
+# macOS: the board's Ethernet controller en0 (ShengEthernet.cpp), an IOEthernetController of the original IONetworkingFamily compiled with
+# the macOS SDK's public family headers (after the kernel's own, so only IOKit/network comes from there). Its vtable must be the
+# collection's slot for slot (net-ether-<build>.json): every entry signed with the original diversity, every inherited entry bound to
+# the original target, every family import bound to the collection's symbol.
+if MACOS:
+    ETH_OUT = board_dir / 'ethernet'
+    ETH_OUT.mkdir(parents=True, exist_ok=True)
+    eth_abi = json.loads(Path(__file__).resolve().with_name(f'net-ether-{BUILD}.json').read_text())
+    require(eth_abi['kernelcache_sha256'] == abi['kernelcache_sha256'], 'Ethernet fixture of the same collection')
+    macsdk = run(['xcrun', '--sdk', 'macosx', '--show-sdk-path'], text=True).strip()
+    # The SDK declares IONetworkController's reserved slots 2-5 unused; the shipped family uses them (outputStart,
+    # setInputPacketPollingEnable, pollInputPackets, networkInterfaceNotification). Apple's published IONetworkingFamily headers
+    # (tag IONetworkingFamily-188, drivers/IONetworkingFamily/network) declare them under __PRIVATE_SPI__, so those come first.
+    ionet_include = ETH_OUT / 'include/IOKit'
+    ionet_include.mkdir(parents=True, exist_ok=True)
+    if not (ionet_include / 'network').exists():
+        (ionet_include / 'network').symlink_to(DEVICE / 'drivers/IONetworkingFamily/network')
+    # The family's instance sizes as the collection has them: the source asserts the SDK headers give the same.
+    compile_cpp(KITS / 'ShengEthernet.cpp', ETH_OUT / 'ShengEthernet.o',
+                ('-I', str(ETH_OUT / 'include'), '-idirafter', f'{macsdk}/System/Library/Frameworks/Kernel.framework/Headers',
+                 f'-DSHENG_ETHERNET_CONTROLLER_SIZE={eth_abi["instance_size"]}',
+                 f'-DSHENG_ETHERNET_INTERFACE_SIZE={eth_abi["interface_instance_size"]}'))
+    eth_raw = (ETH_OUT / 'ShengEthernet.o').read_bytes()
+    eth_found = object_symbols(eth_raw)
+    eth_pure = int(eth_abi['pure_target'], 16)
+    eth_bindings = {n: int(v, 16) + slide for n, v in eth_abi['bindings'].items()}
+    family = tuple(f'{len(c)}{c}' for c in ('IONetworkController', 'IOEthernetController', 'IONetworkMedium', 'IONetworkInterface',
+                                           'IOEthernetInterface', 'IOOutputQueue'))
+    eth_used = {n for n, _, k in eth_found if k == 1 and any(c in n for c in family)}
+
+    def family_vtable(cls, base, slots):
+        """Check the vtable of cls, a subclass of the family's class base, against base's slots in the collection; the slots cls overrides."""
+        vt = f'__ZTV{len(cls)}{cls}'
+        own = (f'__ZN{len(cls)}{cls}', f'__ZNK{len(cls)}{cls}')
+        entries = object_vtable(eth_raw, eth_found, vt, len(slots) + 1)
+        require(all(entries[:len(slots)]) and not entries[len(slots)], f'{vt}: exactly the {len(slots)} {base} entries')
+        override_slot = {}
+        for i, (name, word) in enumerate(entries[:len(slots)]):
+            require(word >> 63 and word >> 48 & 1 and word >> 49 & 3 == 0 and (word >> 32) & 0xffff == slots[i][1],
+                    f'{vt} slot {i} ({name}) signed with the original diversity {slots[i][1]:#x}')
+            if name.startswith(own):
+                override_slot[name[len(own[0]) if name.startswith(own[0]) else len(own[1]):]] = i
+            elif any(c in name for c in family):
+                require(slots[i][0] != eth_pure, f'{vt} slot {i}: the abstract original slot is implemented')
+                require(eth_bindings.setdefault(name, slots[i][0] + slide) == slots[i][0] + slide,
+                        f'{vt} slot {i} ({name}) is the original entry')
+            else:
+                # The kernel's own classes (OSObject, IOService): the kernel defines these, the link resolves them.
+                require(i < BASE, f'{vt} slot {i} ({name}) is a kernel method within the IOService slots')
+        for name in sorted(eth_used - set(eth_bindings)):
+            # A qualified call of a base method the family class does not override itself (IOEthernetController::start is
+            # IONetworkController's): the original entry of the slot this class overrides with the same method.
+            tail = next((name[len(q):] for q in (f'__ZN{len(base)}{base}', f'__ZNK{len(base)}{base}') if name.startswith(q)), None)
+            if tail in override_slot:
+                eth_bindings[name] = slots[override_slot[tail]][0] + slide
+        eth_used.update(e[0] for e in entries[:len(slots)] if not e[0].startswith(own) and any(c in e[0] for c in family))
+        return vt
+
+    eth_slots = [(int(t, 16), int(d, 16)) for t, d in eth_abi['slots']]
+    interface_slots = [(int(t, 16), int(d, 16)) for t, d in eth_abi['interface_slots']]
+    eth_vt = family_vtable('ShengEthernet', 'IOEthernetController', eth_slots)
+    interface_vt = family_vtable('ShengWifiInterface', 'IOEthernetInterface', interface_slots)
+    for name in sorted(eth_used - set(eth_bindings)):
+        require(False, f'{name}: bound to the collection')
+    eth_text, eth_addresses = '.text\n.p2align 2\n', ''
+    for name in sorted(eth_used):
+        va = eth_bindings[name]
+        if name.endswith('10gMetaClassE') or name.startswith('__ZTV'):
+            eth_addresses += f'.globl {name}\n.set {name}, {va:#x}\n'
+        else:
+            eth_addresses += f'.globl {name}.original\n.set {name}.original, {va:#x}\n'
+            eth_text += f'.globl {name}\n{name}:\n bti c\n b {name}.original\n'
+    (ETH_OUT / 'eth-bindings.S').write_text(eth_text)
+    (ETH_OUT / 'eth-addresses.S').write_text(eth_addresses)
+    for stem in ('eth-bindings', 'eth-addresses'):
+        run(['xcrun', 'clang', '-target', TRIPLE, '-isysroot', sdk, '-c', ETH_OUT / (stem + '.S'), '-o', ETH_OUT / (stem + '.o')])
+    eth_late = ETH_OUT / 'ShengEthernet.late.o'
+    run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_ShengEthernet.cpp',
+         ETH_OUT / 'ShengEthernet.o', eth_late])
+    # Its start, at the kernel's call after the network start-up.
+    compile_cpp(KITS / 'LiuqinEthernet.cpp', ETH_OUT / 'LiuqinEthernet.o')
+    input_objects += [eth_late, ETH_OUT / 'eth-bindings.o', ETH_OUT / 'eth-addresses.o', ETH_OUT / 'LiuqinEthernet.o']
+    print(f'Ethernet: {len(eth_used)} original bindings, {eth_vt} matches the original {len(eth_slots)} diversities, '
+          f'{interface_vt} the {len(interface_slots)} of IOEthernetInterface')
+# QCA6490 Wi-Fi: SM8475 PCIe0 bring-up, Linux's ath11k over MHI (build-liuqin-ath11k.py, the step before this one) and the network
+# side, which on macOS is carried by en0 above.
 wifi_build = ROOT / 'build/liuqin-wifi'
-wifi_shared = Path(os.environ.get('LIUQIN_ATH12K_SHARED') or '')
+wifi_shared = ROOT / '.cache/liuqin-wifi/Ath12kWifi'
 wifi_linked = wifi_build / 'LiuqinAth11k-linked.o'
-if not MACOS and wifi_linked.is_file() and (wifi_shared / 'include/nw_abi.h').is_file():
+wifi_sources = []
+if MACOS:
+    require(wifi_linked.is_file() and (wifi_shared / 'include/nw_abi.h').is_file(), 'Wi-Fi driver: run build-liuqin-ath11k.py first')
     wifi_flags = ('-Os', '-I', str(wifi_build), '-I', str(wifi_shared / 'include'), '-I', str(ROOT / 'kits/ArmSmmu4K'), '-I', str(KITS))
     compile_cpp(DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', board_dir / 'LiuqinWifiPlatform.o', wifi_flags)
     compile_cpp(KITS / 'WifiNet.cpp', board_dir / 'WifiNet.o', wifi_flags)
-    run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_WifiNet.cpp',
-         board_dir / 'WifiNet.o', board_dir / 'WifiNet.late.o'])
-    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiNet.late.o', wifi_linked]
+    require(all(name != '__GLOBAL__sub_I_WifiNet.cpp' for name, _, _ in object_symbols((board_dir / 'WifiNet.o').read_bytes())),
+            'WifiNet.cpp has static constructors that nothing runs')
+    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiNet.o', wifi_linked]
+    wifi_sources = [KITS / 'ShengEthernet.cpp', KITS / 'LiuqinEthernet.cpp', KITS / 'WifiNet.cpp', KITS / 'WifiScan.h',
+                    DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', DEVICE / 'drivers/LiuqinWifi/ath11k/PongAth11k.c',
+                    wifi_build / 'PongWifiInputs.h', wifi_linked]
     print('Wi-Fi (liuqin QCA6490): LiuqinWifiPlatform + WifiNet + LiuqinAth11k-linked.o')
 print(f'Board drivers (liuqin): {len(board_objects)} objects + USB OTG ({len(usb_bindings)} XDCI/XHCI bindings)')
 
@@ -1029,6 +1122,8 @@ sources = [
     KITS / 'BoardClock.h',
     KITS / 'AdspProbe.cpp',
     KITS / 'AdspFirmware.c',
+    KITS / 'CrashReportLog.c',
+    KITS / 'CrashReportText.h',
     KITS / 'BatteryProbe.cpp',
     KITS / 'ShengBattery.cpp',
     KITS / 'AudioProbe.cpp',
@@ -1065,6 +1160,7 @@ sources = [
     xhci_abi_path,
     csot_fw,
     tm_fw,
+    *wifi_sources,
 ]
 
 

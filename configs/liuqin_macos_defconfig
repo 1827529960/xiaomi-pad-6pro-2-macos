@@ -5,9 +5,9 @@ CONFIG_XNU_ARM64_16K_PAGES=y
 CONFIG_XNU_NATIVE_CS_HASH_CACHE=n
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
-# SM8475 ShengUfs + SourceStorage + LiuqinIdentityEthernet ABI archives.
+# SM8475 ShengUfs + SourceStorage archive; en0 and Wi-Fi are in the display archive (build-liuqin-gop-display-27.py).
 # Do NOT also set CONFIG_XNU_NATIVE_UFS=y: libShengSourceStorage.a already bundles ShengUfs objects.
-CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/sheng-source-storage/libShengSourceStorage.a -Wl,-force_load,{tree}/build/liuqin-identity-ethernet/libLiuqinIdentityEthernet.a"
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/sheng-source-storage/libShengSourceStorage.a"
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # The boot image carries the signed policy headers; their hash tables are userdata objects.
 CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"

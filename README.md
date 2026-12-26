@@ -28,8 +28,8 @@
 | --- | --- |
 | 内核 / package / UEFI 固件 | 已在本地 macOS 27.3（arm64e）完成构建测试 |
 | userdata / payload / boot.img | 已按本地流程构建测试（产物未提交） |
-| 实机启动 | 临时启动 6 次（2026-12-25，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：第 5 次显卡启动成功，账户自动登录，桌面程序（程序坞、访达、菜单栏）运行，`WindowServer` 不再中止；第 6 次桌面改为横屏，触摸坐标进入系统（方向和位置待机主确认） |
-| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，触摸上报被系统接受；键盘保护套的驱动已写好，**还没有在平板上运行**；按键能唤醒变暗的屏幕，其余按键动作、声音、Wi-Fi、亮度调节**未验证** |
+| 实机启动 | 临时启动 7 次（2026-12-25 至 26，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：第 5 次显卡启动成功，账户自动登录，桌面程序（程序坞、访达、菜单栏）运行，`WindowServer` 不再中止；第 6 次桌面改为横屏，触摸坐标进入系统（方向和位置待机主确认）；第 7 次键盘保护套的按键和触控板可用 |
+| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，触摸、键盘保护套的按键和触控板上报被系统接受；侧面按键能唤醒变暗的屏幕。Wi-Fi 和亮度调节的代码已写好，**还没有在平板上运行**；声音**未验证**；Safari 和“照片”启动后中止，原因未知 |
 | 刷机 / 安装 | **禁止；本仓库源码未经实机验证，请勿刷入** |
 
 `porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。
@@ -53,7 +53,7 @@
 - payload：256 MiB `LIUQINESP` 卷；`root_policies` 指向 `build/sheng-source-storage/root-policies.bin`；Data seed 默认 `data_gib = 80`，使用打包 Data ramdisk 与持久化 Data（`data-persist=2`）
 - Data 卷 UUID：`F7F986C9-5BA6-4248-B29F-D978C43D4D25`
 - ADT：`Mac17,11` / `K114cAP`，`chip_id = "6050"`，`owned_memory_size = "0x100000000"`（为 8 GB 高内存区留出余量），`unique_chip_id = "required"`（构建时提供合成 8 位十六进制 ID）
-- 内核参数共 950 字节（低于 1000 字节上限），默认包含 `native-source-storage=1`、`native-ufs-root=1`、`touch=4 touch-fw=1`、`dpu-scanout=0`、`fb-gpu=1`、`gpu-metal=1`、`gpu-dcvs=1`、`audio=5`、`wifi=0`、`bluetooth=1`、`data-persist=2`、`log=1`、`build-tag=lq-mac27`
+- 内核参数共 971 字节（低于 1000 字节上限），默认包含 `native-source-storage=1`、`native-ufs-root=1`、`touch=4 touch-fw=1`、`dpu-scanout=0`、`fb-gpu=1`、`gpu-metal=1`、`gpu-dcvs=1`、`audio=5`、`wifi=1`、`bluetooth=1`、`data-persist=2`、`log=1`、`build-tag=lq-mac27`
 - 显示路径：默认走 GPU 呈现（`dpu-scanout=0`）；上游 SM8550 DPU 9.0 直扫路径不适用于 liuqin，SM8475 DPU 8.1 自动探测补丁在源码变化后暂未重新移植。共享 `GopFramebuffer` 的未选可选显示/DPU/standby 钩子由构建脚本提供 hidden weak 默认空实现。
 
 ## 仓库结构
@@ -64,12 +64,12 @@
 | `feeds.toml`、`unixnu.lock`、`local.toml.example` | SoC 源声明、依赖锁文件与本地覆盖示例 |
 | `configs/` | `liuqin_macos_defconfig`（默认 16KiB）、`liuqin_macos_4k_defconfig`（4KiB 回退） |
 | `dts/`、`soc/sm8475/` | `liuqin.dts`；vendored SM8475 SoC 配置、`sm8475.dtsi` 及 XNU 补丁 |
-| `drivers/` | 设备侧驱动源码：`ShengUfs`、`ShengNovatekTouch`、`ShengHidInput`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES`（均同步自官方 main 并保留许可）、`QcomXnuUsbDebug`（USB 日志串口的控制器部分，MIT）、`LiuqinAdreno`、`LiuqinWifi`、`LiuqinIdentityEthernet`（含 staging 的 IONetworkingFamily 头文件） |
+| `drivers/` | 设备侧驱动源码：`ShengUfs`、`ShengNovatekTouch`、`ShengHidInput`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES`（均同步自官方 main 并保留许可）、`QcomXnuUsbDebug`（USB 日志串口的控制器部分，MIT）、`LiuqinAdreno`、`LiuqinWifi`（QCA6490 上电和 ath11k 的接口部分）；`IONetworkingFamily` 是 Apple 公开的头文件（APSL），编译 en0 用 |
 | `package/` | 内核侧板级源码：上游 main 同步的 `BootLog.c`、`BootDiagExport.c`、`BootWatchdogPolicy.c`、`BootReset.c`、`BootLatencyTrace.c`、`SourceStorage.cpp`、`SourceRootBinding.cpp`、`SourceRootPolicies.cpp`、`KeyStoreProbe.cpp` 等，以及保留的 liuqin 硬件探测/后端实现；`UsbLog.c` 是 `usb=4` 的 USB 日志串口 |
 | `firmware/` | `uefi-sheng` overlay（`Platforms/Xiaomi/liuqinPkg`、`Resources/Configs/liuqin.toml`）、Novatek 触控固件、蓝牙固件清单与 `README.md` |
 | `hal/` | macOS 音频服务插件 `ShengAudioPlugIn.c` 与 `Info.plist` |
 | `patches/` | `unixnu/` 设备侧 UniXNU 补丁、`gopframebuffer/` 与 `adrenometal/` 显示和 Metal 插件补丁（竖屏面板横屏显示等）、`xnu-12377/` 与 `xnu/` 设备内核补丁、`ram-desktop.patch` |
-| `scripts/` | 构建/准备脚本（DTB、显示/GOP、Adreno、以太网 ABI、音频、蓝牙、日志、Data seed、userdata、root policy 准备、静态检查等）、ABI JSON fixture、`policies/macos-27.3-26C5035r` 签名策略头与校验记录 |
+| `scripts/` | 构建/准备脚本（DTB、显示/GOP、Adreno、Wi-Fi、音频、蓝牙、日志、Data seed、userdata、root policy 准备、静态检查等）、ABI JSON fixture、`policies/macos-27.3-26C5035r` 签名策略头与校验记录 |
 | `reports/` | 上游历史 iPadOS 27.0.1 / 12 GB + 512 GB 记录（非当前 macOS 验证） |
 | `porting.toml` | 当前源码实现状态、构建流程与未验证限制的 13 个区域记录 |
 | `.github/workflows/` | `macos-lab.yml`（Format 2 构建流程，仅上传报告）、`porting-record.yml` |
@@ -122,7 +122,7 @@ python3 "$UNIXNU_DEVICE/scripts/build-userdata-macos.py" --page-size 16k
 
 - `CONFIG_XNU_SOURCE_STORAGE_TABLES="userdata"` 要求把 `OS.vroot`、`SystemOS.vroot`、`App.vroot` 块哈希对象放进 userdata 镜像；`prepare-macos-install.py` 从本地解密的 IPSW 卷生成 `build/verified-root-{OS,SystemOS,App}` 下的完整哈希表，并校验镜像 SHA-256 与 UUID 与 `scripts/policies/macos-27.3-26C5035r/*/verification.json` 记录一致；本地重新生成时使用 `tree/build/verified-root-host/keys` 中的 owner key（若不存在则由 `make-root-policies.py` 生成新 key），并通过 VerifiedRoot C 校验器对全部 4096 字节块逐块验证。
 - `SourceRootPolicies.cpp` / `SourceRootBinding.cpp` 使用官方 main 的 VerifiedRoot 校验路径，已移除旧版 Cupid 阶段“跳过校验”的临时逻辑；`SourceRootBinding.cpp` 仅补充官方 main 缺失的 `native_owner_boot_manifest_provided`、`native_owner_cache_diagnostic` 与 `native_owner_publish_boot_manifest_seeded` 包装函数。
-- `BootLog.c` / `BootDiagExport.c` 等上游 main 诊断源码引用了 liuqin 未选择的可选模块（Wi-Fi/Video/Keyboard/指纹/面板电源等）；`scripts/gen-liuqin-weak-defaults.py` 在构建时只为这些 weak_import 生成 hidden weak 默认符号，不改变已启用模块。
+- `BootLog.c` / `BootDiagExport.c` 等上游 main 诊断源码引用了 liuqin 未选择的可选模块（Video/指纹/面板电源等）；`scripts/gen-liuqin-weak-defaults.py` 在构建时只为这些 weak_import 生成 hidden weak 默认符号，不改变已启用模块。
 - Data seed 由 `scripts/make-macos-data-seed.py` 或传入的本地 `UNIXNU_DATA_RAMDISK` 保留生成，UUID 固定为 `F7F986C9-5BA6-4248-B29F-D978C43D4D25`；seed 与任何构建产物都不提交、不发布。
 - `.github/workflows/macos-lab.yml` 采用相同的 Format 2 流程（先 defconfig，再 kernel/package/firmware/userdata/payload/bootimg），仅上传 `build-reports` 文本报告，不上传任何镜像；`porting-record.yml` 复用官方 `UniXNU/UniXNU` 校验工作流。
 - **即使本地构建全部通过，当前源码也未经实机测试，禁止刷入设备。**

@@ -149,8 +149,7 @@ export UNIXNU_GPU_BACKEND="$GPU_BACKEND"
 export UNIXNU_UNIQUE_CHIP_ID="${UNIXNU_UNIQUE_CHIP_ID:-00000001}"
 export LIUQIN_RAM_GB=12
 export UNIXNU_ROOT="$ROOT"
-# build-identity-ethernet.py reads Apple's original kernel cache (and checks its pinned hash) before
-# the prelink step would look it up: name the copy that the release step extracts from the IPSW.
+# Apple's original kernel cache for the prelink step: the copy that the release step extracts from the IPSW.
 export UNIXNU_KERNELCACHE="${UNIXNU_KERNELCACHE:-$ROOT/out/ipsw/${OS_PROFILE##*-}/kernelcache.decompressed}"
 
 # Device-side core patches (initrd FAT scan, fileset-reference stubs, Adreno740

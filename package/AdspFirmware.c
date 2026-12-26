@@ -3,8 +3,8 @@
 // - "modem:NAME": the device's own split image NAME.b00, NAME.b01, ... in /image of its firmware partition (modem_a, else modem_b), a
 //   FAT volume read in place through the UFS driver (read only; nothing is installed and the boot image does not grow);
 // - any other path: a file on a mounted volume (such as adsp.mbn installed by the owner below /private/var/firmware), read through VFS.
-// Plain reads on the caller's thread: the ADSP thread is the only caller and it runs no interrupt work, so a slow read only delays that
-// bring-up.
+// Plain reads on the caller's thread, which runs no interrupt work, so a slow read only delays that bring-up. Two threads call: the
+// ADSP's and the Wi-Fi's, both early in a start. The volume and its one-block cache are shared, so one reads at a time (gLock).
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/proc.h>
@@ -32,6 +32,17 @@ struct partition {
 };
 static struct partition *gPart;
 static FatVolume *gVolume;
+static IOLock *volatile gLock;
+
+static void lockVolume(void)
+{
+    if (!gLock) {
+        IOLock *lock = IOLockAlloc();
+        if (!OSCompareAndSwapPtr(NULL, lock, &gLock)) IOLockFree(lock);
+    }
+    IOLockLock(gLock);
+}
+static void unlockVolume(void) {IOLockUnlock(gLock);}
 
 // Bytes of the partition: whole blocks straight into to, the ends of a range through the one-block cache.
 static int partitionRead(void *context, uint64_t offset, void *to, size_t length)
@@ -130,7 +141,9 @@ int sheng_fw_open(const char *path, void **handle, uint64_t *size)
     struct sheng_fw *fw = IOMallocType(struct sheng_fw);
     int error;
     if (!strncmp(path, "modem:", 6)) {
+        lockVolume();
         error = openModem(path + 6, &fw->modem, size);
+        unlockVolume();
     } else {
         vfs_context_t ctx = vfs_context_kernel();
         struct vnode_attr va;
@@ -155,7 +168,12 @@ int sheng_fw_open(const char *path, void **handle, uint64_t *size)
 int sheng_fw_read(void *handle, uint64_t offset, void *to, size_t length)
 {
     struct sheng_fw *fw = handle;
-    if (fw->modem) return qcom_mdt_split_read(&fw->modem->split, pieceRead, fw->modem, offset, to, length) ? EIO : 0;
+    if (fw->modem) {
+        lockVolume();
+        const int failed = qcom_mdt_split_read(&fw->modem->split, pieceRead, fw->modem, offset, to, length);
+        unlockVolume();
+        return failed ? EIO : 0;
+    }
     vfs_context_t ctx = vfs_context_kernel();
     uint8_t *out = (uint8_t *)to;
     while (length) {
@@ -182,11 +200,8 @@ void sheng_fw_close(void *handle)
 }
 
 /* Read an arbitrary flat file (e.g. "image/qca6490/amss.bin") from the device's modem FAT partition. */
-int sheng_modem_file_read(const char *relpath, uint8_t **out_data, size_t *out_size)
+static int readModemFile(const char *relpath, uint8_t **out_data, size_t *out_size)
 {
-    if (!relpath || !out_data || !out_size) return EINVAL;
-    *out_data = NULL;
-    *out_size = 0;
     int rc = mountPartition();
     if (rc) return rc;
     FatFile f;
@@ -203,4 +218,15 @@ int sheng_modem_file_read(const char *relpath, uint8_t **out_data, size_t *out_s
     *out_data = buf;
     *out_size = (size_t)f.size;
     return 0;
+}
+
+int sheng_modem_file_read(const char *relpath, uint8_t **out_data, size_t *out_size)
+{
+    if (!relpath || !out_data || !out_size) return EINVAL;
+    *out_data = NULL;
+    *out_size = 0;
+    lockVolume();
+    const int rc = readModemFile(relpath, out_data, out_size);
+    unlockVolume();
+    return rc;
 }

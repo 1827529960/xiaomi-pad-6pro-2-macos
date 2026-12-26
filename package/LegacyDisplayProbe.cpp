@@ -536,6 +536,7 @@ extern void sheng_audio_probe(void);
 extern "C" void sheng_software_aes_probe(void) __attribute__((weak_import));
 extern void liuqin_adreno_start_optional(void);
 extern void liuqin_wifi_start_optional(void) __attribute__((weak_import));
+extern "C" void liuqin_crash_report_log_start(void);
 extern void native_hid_input_probe(void);
 extern volatile uint32_t armcpu_smp_running, armcpu_gic_boot[8], armcpu_smp_step[8], armcpu_smp_fail[8];
 extern volatile uint32_t armcpu_core_timer[8], armcpu_core_sgi[8];
@@ -678,9 +679,8 @@ void native_legacy_display_late_probe(void) {
     sheng_battery_probe();
     sheng_audio_probe();
     liuqin_adreno_start_optional();
-#if !XNU_TARGET_OS_OSX
     if (liuqin_wifi_start_optional) liuqin_wifi_start_optional();
-#endif
+    liuqin_crash_report_log_start();
     if (sheng_bluetooth_probe) sheng_bluetooth_probe();
     sheng_buttons_probe();
     sheng_keyboard_probe();
