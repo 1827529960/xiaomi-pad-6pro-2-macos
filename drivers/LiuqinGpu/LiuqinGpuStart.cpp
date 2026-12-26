@@ -1,49 +1,62 @@
 /* SPDX-License-Identifier: MIT */
 #include "GpuUserClient.h"
 #include "LiuqinGpuHandOver.h"
+#include "LiuqinGpuHang.h"
 #include <IOKit/IOLib.h>
 #include <kern/thread.h>
 #include <mach/vm_param.h>
 
 namespace {
-enum : uint32_t {LookMs=250,LooksPerSecond=1000/LookMs,StuckLooks=10*LooksPerSecond,DescribeLooks=60*LooksPerSecond};
+enum : uint32_t {LooksPerSecond=1000/LiuqinGpuWatchdog::LookMs,DescribeLooks=60*LooksPerSecond};
+enum : uint32_t {HangReported=1,HangRing=2};           /* the GPU says it stands still; the ring takes nothing any more */
 struct LiuqinGpu {
     LiuqinGpuBoard board;
     LiuqinGpuHandOver over;
     GpuDevice device;
     A830Call *retire;
-    bool hang;
+    uint32_t hang;                                     /* those of the two that happened */
 };
 LiuqinGpu *gpu;                                        /* once it started */
 
 void log(const char *line) {IOLog("LIUQIN GPU: %s\n",line);}
 void retired(void *self,void *) {static_cast<LiuqinGpu *>(self)->device.retired();}
-void lose(LiuqinGpu *g,const char *why)
+/* Any context. */
+void hung(LiuqinGpu *g,uint32_t how)
+{
+    __atomic_fetch_or(&g->hang,how,__ATOMIC_RELEASE);
+    thread_wakeup(event_t(&g->hang));
+}
+void recover(LiuqinGpu *g,const char *why,bool blame)
 {
     if(g->device.lost())return;
+    const uint64_t began=a830Now();
     log(why);
     g->board.stuck();
-    g->device.lose();
+    uint32_t skipped=0,replayed=0;
+    const IOReturn status=liuqinGpuRecover(g->board,g->device,blame,&skipped,&replayed);
+    IOLog("LIUQIN GPU: recovery 0x%x after %llu us, programs that lost jobs %u, jobs run again %u\n",status,a830AbsToNs(a830Now()-began)/1000,skipped,
+          replayed);
+    if(status)g->device.lose();
 }
-/* Buffers and surfaces nothing uses give their pages back; page faults are put down to who made them; and a CP that gets nowhere ends every
- * program's waits. An endless shader stops everybody: the GPU's own hang detection does not see it. */
+/* Buffers and surfaces nothing uses give their pages back; page faults are put down to who made them; and a GPU that gets nowhere starts
+ * again without the job it stood in. */
 void watch(void *self,wait_result_t)
 {
     auto *g=static_cast<LiuqinGpu *>(self);
     thread_set_thread_name(current_thread(),"liuqin-gpu-watch");
-    uint64_t before=0;
-    unsigned still=0;
+    LiuqinGpuWatchdog dog;
     for(unsigned look=1;;++look) {
-        IOSleep(LookMs);
+        assert_wait_timeout(event_t(&g->hang),THREAD_UNINT,LiuqinGpuWatchdog::LookMs,NSEC_PER_MSEC);
+        if(__atomic_load_n(&g->hang,__ATOMIC_ACQUIRE))thread_wakeup(event_t(&g->hang));   /* it came before the wait */
+        thread_block(THREAD_CONTINUE_NULL);
         uint64_t address=0;
         if(g->board.fault(&address))g->device.faulted(address);
         if(look%LooksPerSecond==0)g->device.tick();
         const uint32_t fence=__atomic_load_n(g->board.fence,__ATOMIC_ACQUIRE);
-        const uint64_t now=g->board.progress()*31+fence;
-        still=fence==g->board.ring->lastSubmitted() || now!=before?0:still+1;
-        before=now;
-        if(__atomic_load_n(&g->hang,__ATOMIC_ACQUIRE))lose(g,"hang detected by the GPU");
-        else if(still>=StuckLooks)lose(g,"a job got nowhere for 10 s");
+        const char *stuck=dog.look(fence==g->board.ring->lastSubmitted(),g->board.progress()*31+fence,g->board.busy());
+        if(const uint32_t how=__atomic_exchange_n(&g->hang,0,__ATOMIC_ACQ_REL))
+            recover(g,how&HangReported?"hang detected by the GPU":"the ring takes nothing any more",how&HangReported);
+        else if(stuck)recover(g,stuck,true);
         if(look%DescribeLooks==0) {
             static char text[4096];
             g->device.describe(text,sizeof text);
@@ -90,7 +103,7 @@ IOReturn LiuqinGpuStart(const LiuqinGpuBoard &board,IOService *accelerator,bool 
     config.services.awake=[](void *) {return true;};
     config.services.placed=[](void *) {};
     config.services.polled=[](void *) {return false;};
-    config.services.ring_failed=[](void *self) {__atomic_store_n(&static_cast<LiuqinGpu *>(self)->hang,true,__ATOMIC_RELEASE);};
+    config.services.ring_failed=[](void *self) {hung(static_cast<LiuqinGpu *>(self),HangRing);};
     config.services.log=log;
 
     GpuClockPair clocks{};
@@ -115,7 +128,7 @@ extern "C" IOReturn liuqin_gpu_new_user_client(IOService *provider,task_t task,v
 void LiuqinGpuInterrupt(bool fence,bool hang)
 {
     LiuqinGpu *g=__atomic_load_n(&gpu,__ATOMIC_ACQUIRE);
-    if(hang)__atomic_store_n(&g->hang,true,__ATOMIC_RELEASE);
+    if(hang)hung(g,HangReported);
     if(!fence)return;
     g->device.completed();
     a830CallEnter(g->retire);

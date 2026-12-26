@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
-/* The bank's change from the bring-up's table to the core's space, and the way back. */
+/* The bank's change from the bring-up's table to the core's space, and the way back; and a hung GPU's start. */
 #include "GpuRig.h"
 #include "LiuqinGpuHandOver.h"
+#include "LiuqinGpuHang.h"
 
 static Rig *rig;
 static bool stuck;
@@ -126,6 +127,118 @@ static void lost()
     CHECK(m.over.take(&clocks,&back)==kIOReturnTimeout && !back);
 }
 
+/* A rehearsal resets the GPU and runs its job again; if the reset fails, neither driver may have the GPU. */
+static void rehearsed()
+{
+    static int stops,starts,ran;
+    for(const bool fails:{false,true}) {
+        Machine m;
+        stops=starts=ran=0;
+        m.board.rehearsal=true;
+        m.board.stop=[]() -> IOReturn {++stops;ran=int(rig->ran.size());return kIOReturnSuccess;};
+        m.board.start=[]() -> IOReturn {
+            ++starts;
+            const std::lock_guard held(turn);
+            return rig->ring.restart(rig->ring.lastSubmitted());
+        };
+        if(fails)m.board.start=[]() -> IOReturn {++starts;return kIOReturnTimeout;};
+        CHECK(!m.over.prepare(m.board));
+        GpuClockPair clocks{};
+        bool back=fails;
+        IOReturn status;
+        {
+            Processor cp(m);
+            status=m.over.take(&clocks,&back);
+        }
+        CHECK(stops==1 && starts==1 && ran==1);
+        if(fails)CHECK(status==kIOReturnTimeout && !back);
+        else CHECK(!status && back && m.r.ran.size()==2 && m.over.giveBack() && m.r.ttbr0==Machine::First);
+    }
+}
+
+/* What is no hang: nothing to do, a CP that moves, a shader of some seconds. */
+static void watched()
+{
+    LiuqinGpuWatchdog dog;
+    enum : unsigned {Quiet=LiuqinGpuWatchdog::QuietLooks,Endless=LiuqinGpuWatchdog::EndlessLooks};
+    for(unsigned i=0;i<4*Endless;++i)CHECK(!dog.look(true,7,i&1));
+    for(unsigned i=0;i<4*Endless;++i)CHECK(!dog.look(false,i,false));
+    CHECK(!dog.look(false,1,true));
+    for(unsigned i=1;i<Endless;++i)CHECK(!dog.look(false,1,true));
+    CHECK(dog.look(false,1,true) && !dog.look(false,1,true));      /* once, then it counts anew */
+    CHECK(!dog.look(false,2,false));
+    for(unsigned i=1;i<Quiet;++i)CHECK(!dog.look(false,2,false));
+    CHECK(dog.look(false,2,false));
+    /* A pause between two jobs, however often, is none. */
+    for(unsigned i=0;i<4*Endless;++i)CHECK(!dog.look(i%Quiet==0,3,false));
+}
+
+/* A program hangs the GPU: it loses what it submitted, the others' jobs run, and the counter that began anew is told to everybody. */
+static void recovered()
+{
+    Rig r;
+    rig=&r;
+    static bool stopped;
+    static std::vector<uint32_t> before;
+    stopped=false;
+    Client bad(r,"bad"),good(r,"good");
+    const uint64_t slot=good.bo().iova;
+    LiuqinGpuBoard board{};
+    board.ring=&r.ring;
+    board.clock_iova=slot;board.clock_slot=reinterpret_cast<volatile uint64_t *>(r.cpu(slot,true));
+    board.stop=[]() -> IOReturn {
+        CHECK(!stopped && rig->onRing());              /* nobody was told of a loss before the GPU stood still */
+        stopped=true;before=rig->ran;
+        return kIOReturnSuccess;
+    };
+    board.start=[]() -> IOReturn {
+        CHECK(stopped);stopped=false;
+        rig->cp_ahead=UINT64_C(19200000);              /* as if the reset had moved the counter */
+        const std::lock_guard held(turn);
+        return rig->ring.restart(rig->ring.lastSubmitted());
+    };
+    const auto bq=bad.queue(),gq=good.queue();
+    bad.submit(bq.handle,{{bad.ib(2)}});
+    good.submit(gq.handle,{{good.ib(1)}});
+    bad.submit(bq.handle,{{bad.ib(4)}});
+    good.submit(gq.handle,{{good.ib(3)}});
+    r.hang_at=2;
+    r.run();
+    CHECK(r.ran.empty() && r.onRing());
+    uint32_t skipped=0,replayed=0;
+    IOReturn status;
+    const uint64_t zero=good.page->clock_zero;
+    {
+        std::atomic<bool> stop{false};
+        *board.clock_slot=1;
+        std::thread cp([&] {
+            while(!stop) {
+                const std::lock_guard held(turn);
+                if(*board.clock_slot==0)r.step();
+            }
+        });
+        status=liuqinGpuRecover(board,r.device,true,&skipped,&replayed);
+        *board.clock_slot=1;
+        stop=true;cp.join();
+    }
+    CHECK(!status && skipped==1 && replayed && before.empty() && !stopped);
+    r.run();
+    CHECK((r.ran==std::vector<uint32_t>{1,3}));
+    CHECK(good.slot(gq.value_slot)==2 && !good.slot(gq.fault_slot) && bad.slot(bq.value_slot)==2 && bad.slot(bq.fault_slot)==2);
+    CHECK(good.page->clock_zero!=zero && !good.page->lost);
+
+    /* A GPU that does not stop gets nothing more, and its jobs stay where they are for lose(). */
+    good.submit(gq.handle,{{good.ib(2)}});
+    r.run();
+    board.stop=[]() -> IOReturn {return kIOReturnTimeout;};
+    CHECK(liuqinGpuRecover(board,r.device,true,&skipped,&replayed)==kIOReturnTimeout);
+    good.submit(gq.handle,{{good.ib(5)}});
+    r.run();
+    CHECK(r.ran.size()==2 && good.slot(gq.value_slot)==2);
+    r.device.lose();
+    CHECK(good.page->lost);
+}
+
 /* Memory that does not fit is refused before the bank changes. */
 static void refused()
 {
@@ -140,7 +253,8 @@ static void refused()
 
 int main()
 {
-    handedOver();takenBack();lost();refused();
+    handedOver();takenBack();lost();rehearsed();refused();watched();recovered();
+    a830HostShutdown();
     std::printf("gpu hand-over: %s\n",failures?"FAILED":"ok");
     return failures!=0;
 }

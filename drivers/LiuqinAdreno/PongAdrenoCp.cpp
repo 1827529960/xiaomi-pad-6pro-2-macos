@@ -185,8 +185,8 @@ static void interrupt(void *)
     __atomic_fetch_add(&gpu->irq_count, 1, __ATOMIC_RELAXED);
     thread_wakeup(event_t(&gpu->irq_count));
     if (LiuqinGpuStarted()) {
-        /* Only a CP that stands still ends the GPU (Linux a6xx_irq): what a program's command buffer does wrong otherwise is its own. The
-         * hang keeps firing, so from then on only fences do. */
+        /* Only a CP that stands still needs a reset (Linux a6xx_irq): what a program's command buffer does wrong otherwise is its own. The
+         * hang keeps firing, so until then only fences do. */
         const bool hang = status || (result.flags & NativeAdrenoIrqHang);
         __atomic_fetch_or(&gpu->irq_cp_status, result.cp_status, __ATOMIC_RELAXED);
         __atomic_fetch_or(&gpu->irq_protect_status, result.protect_status, __ATOMIC_RELAXED);
@@ -281,6 +281,7 @@ static uint64_t shared_progress()
 {
     return (uint64_t(rd(GEN7_CP_RB_RPTR)) << 40) ^ (uint64_t(rd(GEN7_CP_IB1_REM_SIZE)) << 32) ^ rd(GEN7_CP_IB1_BASE);
 }
+static bool shared_busy() { return rd(GEN7_RBBM_STATUS) & (1u << 23); }
 static void shared_stuck()
 {
     note("GPU stuck: ring, status", 1, (uint64_t(rd(GEN7_CP_RB_RPTR)) << 32) | rd(GEN7_CP_RB_WPTR),
@@ -424,7 +425,8 @@ static bool authorize()
     return status == PongZapSuccess;
 }
 
-static bool hardware_init()
+/* first: the bring-up's, which also writes the list of registers the CP loads. After a reset that list is as good as it was. */
+static bool hardware_init(bool first = true)
 {
     if (!wr(GEN7_GBIF_HALT, 0) || !wr(GEN7_RBBM_GBIF_HALT, 0)) return false;
     const uint32_t cx = rd(GEN7_GBIF_HALT), gx = rd(GEN7_RBBM_GBIF_HALT);
@@ -466,6 +468,7 @@ static bool hardware_init()
     for (const auto &p : PongCpHwcg)
         if (!wr(p[0], p[1])) return false;
     if (!wr(GEN7_RBBM_CLOCK_CNTL, 0x8aa8aa82) || rd(GEN7_RBBM_CLOCK_CNTL) != 0x8aa8aa82) return false;
+    if (!first) return !gpu->poisoned;
     constexpr unsigned count = sizeof(PongCpRestore) / sizeof(*PongCpRestore);
     uint32_t values[count] = {};
     for (unsigned i = 0; i < count; i++) values[i] = rd(PongCpRestore[i]);
@@ -480,6 +483,56 @@ static bool hardware_init()
     for (size_t i = 0; i < sizeof(pwrup_buf); ++i) gpu->gpu_cpu[3][i] = pwrup_buf[i];
     __asm__ volatile("dsb sy" ::: "memory");
     return !gpu->poisoned;
+}
+
+/* The CP runs its microcode and has CP_ME_INIT on the empty ring. */
+static IOReturn cp_boot(NativeAdrenoCpInit *init)
+{
+    if (!wr64(GEN7_CP_BV_RB_RPTR_ADDR_LO, gpu->gpu_buffers[2].iova + 8) ||
+        !wr64(GEN7_CP_SQE_INSTR_BASE_LO, gpu->gpu_buffers[0].iova) || !wr(GEN7_CP_SQE_CNTL, 1))
+        return kIOReturnIOError;
+    const NativeAdrenoCpInitConfig config = {gpu->gpu_buffers[0].iova, gpu->gpu_buffers[3].iova, 1};
+    uint32_t unused_fence = 0;
+    return init->run(&gpu->ops.registers, &gpu->ring, &config, &unused_fence, false);
+}
+/* CP_SET_SECURE_MODE 0, which the ZAP firmware lets the CP do. */
+static IOReturn cp_nonsecure()
+{
+    uint32_t words[2] = {};
+    return AdrenoPM4Type7(0x66, 1, words) == AdrenoPM4Success ? gpu->ring.submitUnfenced(words, 2) : kIOReturnIOError;
+}
+
+/* A hung GPU again, as Linux's a6xx_recover but with GX powered all the time: the GMU holds it on, and with IFPC and ACD off, as here, its
+ * blocks can be reset beneath the running GMU (UniXNU's sheng, an Adreno 740: gpuRestart in package/GpuPowerProbe.cpp). The SMMU is not in GX,
+ * and the ZAP firmware stays in place. */
+static IOReturn shared_stop()
+{
+    const uint32_t power = rd(GEN7_GMU_GFX_PWR_CLK_STATUS);
+    if (power & 3) return failed("GPU reset: GX is off", kIOReturnNotReady, power);
+    if (!wr(GEN7_RBBM_INT_0_MASK, 0) || !wr(GEN7_CP_SQE_CNTL, 3)) return kIOReturnIOError;
+    const IOReturn status = gpu->ring.busHalt(true, 1000000);
+    if (status) return failed("GPU reset: bus not quiet", status, (uint64_t(rd(GEN7_GBIF_HALT)) << 32) | rd(GEN7_GBIF_HALT_ACK), rd(GEN7_RBBM_STATUS));
+    for (uint32_t reset = 2; reset--;) {
+        if (!wr(GEN7_RBBM_SW_RESET_CMD, reset)) return kIOReturnIOError;
+        (void)rd(GEN7_RBBM_SW_RESET_CMD);
+        IODelay(100);
+    }
+    return gpu->poisoned ? kIOReturnIOError : kIOReturnSuccess;
+}
+static IOReturn shared_start()
+{
+    const NativeAdrenoRingClock clock{nullptr, now, nullptr};
+    NativeAdrenoCpInit init;
+    unsigned step = 1;
+    IOReturn status = hardware_init(false) ? kIOReturnSuccess : kIOReturnIOError;
+    if (!status) step = 2, status = gpu->ring.restart(gpu->ring.lastSubmitted());
+    if (!status) step = 3, status = cp_boot(&init);
+    if (!status) step = 4, status = gpu->ring.idle(&clock, 1000000);
+    if (!status) step = 5, status = cp_nonsecure();
+    if (!status) step = 6, status = gpu->ring.idle(&clock, 1000000);
+    if (!status) step = 7, status = wr(GEN7_RBBM_INT_CLEAR_CMD, ~0u) ? gpu->irq.programMask(nullptr) : kIOReturnIOError;
+    note("GPU reset", unsigned(status), step, (uint64_t(rd(GEN7_RBBM_STATUS)) << 32) | rd(GEN7_CP_HW_FAULT));
+    return status;
 }
 
 /* The shared address space of LiuqinGpu keeps the ring and the fences from the programs with pages only privileged accesses reach. The CP's
@@ -544,7 +597,10 @@ static IOReturn start_shared(NativeAdrenoVm *vm, bool rehearsal, bool *back)
     board.fault = shared_fault;
     board.cut = shared_cut;
     board.progress = shared_progress;
+    board.busy = shared_busy;
     board.stuck = shared_stuck;
+    board.stop = shared_stop;
+    board.start = shared_start;
     board.note = note;
     return PongAdrenoPublishShared(&board, back);
 }
@@ -671,20 +727,13 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
     auto status = gpu->ring.attach(&gpu->ops.registers, &cache,
                                    const_cast<uint8_t *>(gpu->gpu_cpu[1]), gpu->gpu_buffers[1].bytes, gpu->gpu_buffers[1].iova,
                                    const_cast<uint8_t *>(gpu->gpu_cpu[2]), gpu->gpu_buffers[2].bytes, gpu->gpu_buffers[2].iova);
-    if (!status && (!wr64(GEN7_CP_BV_RB_RPTR_ADDR_LO, gpu->gpu_buffers[2].iova + 8) ||
-                    !wr64(GEN7_CP_SQE_INSTR_BASE_LO, gpu->gpu_buffers[0].iova) ||
-                    !wr(GEN7_CP_SQE_CNTL, 1)))
-        status = kIOReturnIOError;
-    NativeAdrenoCpInitConfig config = {gpu->gpu_buffers[0].iova, gpu->gpu_buffers[3].iova, 1};
-    uint32_t unused_fence = 0, fence = 0;
-    if (!status) status = gpu->init.run(&gpu->ops.registers, &gpu->ring, &config, &unused_fence, false);
+    uint32_t fence = 0;
+    if (!status) status = cp_boot(&gpu->init);
     const uint32_t init_wptr = gpu->ring.writePointer();
     note("CP_ME_INIT submitted", unsigned(status), init_wptr, (uint64_t(rd(GEN7_CP_RB_RPTR)) << 32) | rd(GEN7_CP_RB_WPTR));
     if (status || !wait_bootstrap(init_wptr, "CP_ME_INIT drained")) return kIOReturnIOError;
     if (!authorize()) return kIOReturnNotPermitted;
-    uint32_t words[2] = {};
-    if (AdrenoPM4Type7(0x66, 1, words) != AdrenoPM4Success || gpu->ring.submitUnfenced(words, 2))
-        return kIOReturnIOError;
+    if (cp_nonsecure()) return kIOReturnIOError;
     const uint32_t ns_wptr = gpu->ring.writePointer();
     if (!wait_bootstrap(ns_wptr, "CP nonsecure drained")) return kIOReturnIOError;
     auto *scratch = reinterpret_cast<volatile uint32_t *>(gpu->gpu_cpu[4]);

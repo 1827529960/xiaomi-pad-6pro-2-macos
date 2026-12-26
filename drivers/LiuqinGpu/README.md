@@ -20,7 +20,7 @@ The kernel side of a Metal driver that compiles Metal straight to Adreno instruc
 
 When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table back and the `m2v` driver has the GPU as without the argument. The IOSurface functions the core calls are not exported to the kernel; `scripts/iosurface-26C5035r.json` has their places in the one kernel collection this port boots.
 
-`gpu-turnip=2` is a rehearsal: 1 to 3, then the first table again and the `m2v` driver. The kernel log has each step's result (`LIUQIN ADRENO`: "CP privileged write", "GPU shared space filled", "GPU shared space, first job", and "GPU on the shared space", which is `kIOReturnAborted`, 0xe00002eb, with 1 after it when all went well).
+`gpu-turnip=2` is a rehearsal: 1 to 3, a reset as after a hang and the job once more, then the first table again and the `m2v` driver. The kernel log has each step's result (`LIUQIN ADRENO`: "CP privileged write", "GPU shared space filled", "GPU shared space, first job", and "GPU on the shared space", which is `kIOReturnAborted`, 0xe00002eb, with 1 after it when all went well).
 
 ## Frames for the panel
 
@@ -32,7 +32,13 @@ With the kernel log on the cable (`usb=4`), lines that begin with `LIUQIN GPU`: 
 
 ## Hangs
 
-A hang the GPU reports, or a job that gets nowhere for 10 s, ends every program's waits. Starting the GPU again after that is not written yet.
+The GPU says so itself when it stands still; a job that stopped halfway with nothing at work behind the CP for half a second counts as hung too, and one whose shader runs for 10 s (`LiuqinGpuHang.h`). Then
+
+1. no job goes on the ring; the CP's microcode is halted, the bus emptied and the GX blocks reset (`RBBM_SW_RESET_CMD`);
+2. the program whose job the GPU stood in loses what it submitted, and is told; the third time within a minute each it gets no more of the GPU, WindowServer excepted;
+3. registers, ring and CP are set up as at the start, the clocks compared again, and everybody else's jobs go back on the ring.
+
+GX stays powered all the while: the source and Linux turn it off with the GMU. The reset beneath the running GMU is the one of UniXNU's sheng (Adreno 740), which allows it with IFPC and ACD off, as they are here. If the bus does not get empty or the CP does not come back, every program's waits end, and only a restart helps. **Not yet seen on this tablet**; `gpu-turnip=2` tries the reset, with no job lost, between two runs of its test job ("GPU reset" with result 0 and step 7).
 
 What differs from the source:
 

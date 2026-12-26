@@ -27,7 +27,12 @@ struct LiuqinGpuBoard {
     uint32_t (*fault)(uint64_t *address);
     IOReturn (*cut)(void *);                           /* from now on nothing the GPU asks for is translated */
     uint64_t (*progress)(void);                        /* differs when the CP got further in its ring or its command buffer */
+    bool (*busy)(void);                                /* something behind the CP works */
     void (*stuck)(void);                               /* writes down where the GPU stands */
+    /* For a hung GPU: stop() ends all it does and resets it, start() brings its CP up again, with an empty ring and the fence at the last
+     * number issued. The bank and its table stay as they are. */
+    IOReturn (*stop)(void);
+    IOReturn (*start)(void);
     void (*note)(const char *what,unsigned status,uint64_t a,uint64_t b);
 };
 

@@ -63,6 +63,10 @@ IOReturn LiuqinGpuHandOver::take(GpuClockPair *clocks,bool *back)
     IOReturn status=ArmSmmu4KWriteContextTtbr0(&io,board_.context_offset,root_|uint64_t(Asid)<<48,&result)?kIOReturnIOError:kIOReturnSuccess;
     space_.attach({&io,board_.context_offset,Asid,board_.smmu->cookie,board_.cut});
     if(!status)status=check(clocks);
+    if(!status && board_.rehearsal) {                  /* a recovery's reset too, while nothing is lost if it fails */
+        if((status=board_.stop()) || (status=board_.start())) {*back=false;return status;}
+        status=check(clocks);
+    }
     if(!status) {
         space_.release(&test_range_);
         if(!space_.dead()) {test_.release();return kIOReturnSuccess;}
