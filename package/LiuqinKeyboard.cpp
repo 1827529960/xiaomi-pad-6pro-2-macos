@@ -374,6 +374,32 @@ void noteTouchRange(const uint8_t *report) {
     }
 }
 
+// For the log: how many fingers the touchpad's reports carry, the highest contact ID and count they told of, and the reports as the
+// bridge sent them for a moment while three or more are down. Whether it tells of a fourth finger, and how, is not known.
+struct {uint32_t reports[WN8030_TOUCHPAD_FINGERS + 1], highestId, mostTold, bursts, left, endedMs;} gFingers;
+
+void noteFingers(const uint8_t *bytes, uint32_t now) {
+    uint32_t touching = 0;
+    for (uint32_t f = 0; f < WN8030_TOUCHPAD_FINGERS; ++f) {
+        const uint8_t *p = bytes + 2 + 6 * f;
+        if (!(p[0] & 1u)) continue;
+        ++touching;
+        if (p[1] > gFingers.highestId) gFingers.highestId = p[1];
+    }
+    const uint32_t told = bytes[WN8030_TOUCHPAD_REPORT - 1];
+    if (told > gFingers.mostTold) gFingers.mostTold = told;
+    ++gFingers.reports[touching];
+    if (!gFingers.left && (touching >= 3 || told > 3) && gFingers.bursts < 24 && (!gFingers.bursts || now - gFingers.endedMs > 3000)) {
+        ++gFingers.bursts;
+        gFingers.left = 20;
+    }
+    if (!gFingers.left) return;
+    if (!--gFingers.left) gFingers.endedMs = now;
+    char hex[2 * WN8030_TOUCHPAD_REPORT + 1];
+    for (unsigned i = 0; i < WN8030_TOUCHPAD_REPORT; ++i) snprintf(hex + 2 * i, 3, "%02x", bytes[i]);
+    IOLog("liuqin keyboard: fingers %u at %u ms %s\n", gFingers.bursts, now, hex);
+}
+
 void handleReport(const lq_kb_report &r) {
     Keyboard *kb = gKb;
     const uint64_t now = nowMs();
@@ -403,6 +429,7 @@ void handleReport(const lq_kb_report &r) {
     const uint8_t *bytes = r.bytes;
     if (r.kind == LqKbTouchpad) {
         noteTouchRange(r.bytes);
+        noteFingers(r.bytes, static_cast<uint32_t>(now));
         // While someone types, a lone contact the bridge calls a palm is one; otherwise it is taken as the finger (Wn8030.c).
         const int keepLone = wn8030_keep_lone_contact;
         if (kb->lastTypingMs && now - kb->lastTypingMs < WN8030_TYPING_PALM_MS) wn8030_keep_lone_contact = 0;
@@ -465,6 +492,8 @@ void askVersion() {
 
 void logCounts() {
     const Keyboard *kb = gKb;
+    IOLog("liuqin keyboard: fingers down 0:%u 1:%u 2:%u 3:%u, highest ID %u, most told of %u\n", gFingers.reports[0], gFingers.reports[1],
+          gFingers.reports[2], gFingers.reports[3], gFingers.highestId, gFingers.mostTold);
     IOLog("liuqin keyboard: irqs=%u frames=%d keys=%u consumer=%u touchpad=%u mouse=%u vendor=%u hid=%d/%d/%d range x%d-%d y%d-%d "
           "palms=%d i2c failures=%d resets=%u\n", kb->frameIrqs, native_keyboard_stats[6], kb->reports[LqKbKeys], kb->reports[LqKbConsumer],
           kb->reports[LqKbTouchpad], kb->reports[LqKbMouse], kb->reports[LqKbVendor], native_keyboard_hid_stats[0], native_keyboard_hid_stats[1],
