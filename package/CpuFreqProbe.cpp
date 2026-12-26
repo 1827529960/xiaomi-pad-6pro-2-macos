@@ -44,6 +44,7 @@
 #include <pexpert/pexpert.h>
 #include <kern/thread.h>
 #include <mach/mach_time.h>
+#include "HeatLimit.h"
 
 extern "C" volatile int32_t native_backlight_stats[8] __attribute__((weak_import));
 
@@ -73,6 +74,7 @@ volatile uint32_t native_cpufreq_count;
 extern volatile uint32_t native_adreno_method_stats[20][4] __attribute__((weak_import));
 extern volatile uint32_t native_hid_input_events[8] __attribute__((weak_import));
 extern volatile uint32_t native_keyboard_input_count __attribute__((weak_import));   // LiuqinKeyboard.cpp
+extern volatile uint32_t native_heat_limit_pm[4] __attribute__((weak_import));   // ThermalProbe.cpp
 uint64_t sheng_cpu_idle_mach(int cpu);
 }
 static_assert(sizeof(native_cpufreq_rec) == 32, "cpufreq record");
@@ -328,6 +330,11 @@ void governorThread(void *, wait_result_t) {
                 } else if (boost) want = l.count - 1;
                 else if (quiet[d] < 12)
                     while (want + 1 < l.count && l.khz[want] * 2 < l.khz[l.count - 1]) ++want;
+            }
+            if (&native_heat_limit_pm) {
+                const unsigned top = heat_limit_top(l.khz, 0, l.count - 1, native_heat_limit_pm[d]);
+                if (want > top) want = top;
+                if (cur[d] > top) down[d] = 4;   // at once
             }
             if (want > cur[d]) {
                 cur[d] = want; down[d] = 0; setLevel(d, want); ++changes[d];

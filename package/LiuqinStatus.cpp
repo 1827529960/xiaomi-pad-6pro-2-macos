@@ -7,6 +7,7 @@
 //   cpu<i>-mhz, cpu<i>-max-mhz       the clock of cluster i (0 the four small cores, 1 the three middle ones, 2 the big one): the mean
 //                                    since the read before, and the highest the governor uses (CpuFreqProbe.cpp)
 //   cpu-temp-mc, gpu-temp-mc         the hottest sensor of the processor and of the GPU, in thousandths of a degree (ThermalProbe.cpp)
+//   cpu-limit-pct                    how much of its highest clock the hottest cluster may use (HeatLimit.h), 100 while nothing is hot
 //   gpu-mhz, gpu-max-mhz             the GPU's clock, the mean of the last two seconds, and its highest (PongAdrenoPlatform.cpp)
 //   refresh-hz                       the panel's refresh rate (boot argument vsync)
 //   pending-next                     "fastboot" while the next restart goes there
@@ -36,6 +37,7 @@ extern volatile uint32_t native_cpufreq_max[3];
 // ThermalProbe.cpp: the hottest sensor of each group at the last sample; [0] is 2 once there was one
 extern volatile int32_t native_thermal_now[THERMAL_GROUPS];
 extern volatile uint32_t native_thermal_info[9];
+extern volatile uint32_t native_heat_limit_pm[4];
 void sheng_thermal_sample(void);
 // PongAdrenoPlatform.cpp: [4] the GPU's level in MHz; [5] its mean over two seconds, [6] the highest level
 extern volatile uint32_t native_liuqin_gpu_stats[8], native_gpu_dcvs[15];
@@ -77,6 +79,10 @@ class LiuqinStatus : public IOService {
             const int32_t gpu = native_thermal_now[THERMAL_GROUP_GPU];
             if (cpu != THERMAL_NONE) number("cpu-temp-mc", cpu);
             if (gpu != THERMAL_NONE) number("gpu-temp-mc", gpu);
+            uint32_t limit = native_heat_limit_pm[0];
+            for (unsigned d = 1; d < 3; ++d)
+                if (native_heat_limit_pm[d] < limit) limit = native_heat_limit_pm[d];
+            number("cpu-limit-pct", limit / 10);
         }
         const uint32_t gpu = native_gpu_dcvs[5] ? native_gpu_dcvs[5] : native_liuqin_gpu_stats[4];
         if (gpu) number("gpu-mhz", gpu);

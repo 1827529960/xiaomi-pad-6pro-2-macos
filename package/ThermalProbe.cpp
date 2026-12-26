@@ -32,6 +32,7 @@
 #include <kern/clock.h>
 #include <mach/mach_time.h>
 #include <pexpert/pexpert.h>
+#include "HeatLimit.h"
 #include "ThermalProbe.h"
 
 extern "C" {
@@ -44,6 +45,8 @@ volatile int32_t native_thermal_mc[THERMAL_CONTROLLERS][THERMAL_SENSORS];
 volatile uint32_t native_thermal_over[THERMAL_CONTROLLERS];
 // The hottest sensor of each group (ThermalProbe.h thermal_group_name) at the last sample, and since boot.
 volatile int32_t native_thermal_now[THERMAL_GROUPS], native_thermal_peak[THERMAL_GROUPS];
+// HeatLimit.h: what the three domains (CpuFreqProbe.cpp) and the GPU (PongAdrenoPlatform.cpp) may use of their highest frequency
+volatile uint32_t native_heat_limit_pm[4] = {HEAT_FULL, HEAT_FULL, HEAT_FULL, HEAT_FULL};
 // Per frequency domain: [0] running kHz, [1] voted kHz, [2] enable register bit 0, [3] dcvs control, [4..6] the words at 0x300, 0x304
 // and 0x30c, [7] limit interrupt pending (0 or 1; 2: the distributor is not mapped).
 volatile uint32_t native_thermal_lmh[3][8];
@@ -174,6 +177,34 @@ void sampleDomains() {
     }
 }
 
+void heatThread(void *, wait_result_t) {
+    static const uint8_t group[4] = {THERMAL_GROUP_CPU_D0, THERMAL_GROUP_CPU_D1, THERMAL_GROUP_CPU_D2, THERMAL_GROUP_GPU};
+    heat_limit limit[4] = {{HEAT_FULL, 0}, {HEAT_FULL, 0}, {HEAT_FULL, 0}, {HEAT_FULL, 0}};
+    bool limited = false;
+    unsigned looks = 0;
+    for (;;) {
+        IOSleep(HEAT_PERIOD_MS);
+        // Another sampler's values are as fresh.
+        if (!__atomic_test_and_set(&gBusy, __ATOMIC_ACQUIRE)) {
+            sampleTemperatures();
+            __atomic_clear(&gBusy, __ATOMIC_RELEASE);
+        }
+        bool now = false;
+        for (unsigned i = 0; i < 4; ++i) {
+            heat_limit_next(&limit[i], i < 3 ? HEAT_CPU_MC : HEAT_GPU_MC, native_thermal_now[group[i]]);
+            native_heat_limit_pm[i] = limit[i].pm;
+            now |= limit[i].pm != HEAT_FULL;
+        }
+        // The first and the last, and one a minute between them.
+        if (now == limited && (!now || ++looks < 60000 / HEAT_PERIOD_MS)) continue;
+        limited = now;
+        looks = 0;
+        IOLog("liuqin heat: %d %d %d mC, GPU %d mC: limits %u %u %u and %u per mille\n", native_thermal_now[group[0]],
+              native_thermal_now[group[1]], native_thermal_now[group[2]], native_thermal_now[group[3]], limit[0].pm, limit[1].pm,
+              limit[2].pm, limit[3].pm);
+    }
+}
+
 void samplerThread(void *, wait_result_t) {
     for (;;) {
         IOSleep(gPeriodMs);
@@ -216,6 +247,12 @@ extern "C" void sheng_thermal_probe(void) {
     native_thermal_info[0] = 1;
     gReady = true;
     sheng_thermal_sample();
+    unsigned limit = 1;
+    PE_parse_boot_argn("heat-limit", &limit, sizeof(limit));
+    if (limit) {
+        thread_t thread = nullptr;
+        if (kernel_thread_start(heatThread, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);
+    }
     if (periodMs) {
         gPeriodMs = periodMs < 10 ? 10 : periodMs;   // a sample is about seventy register reads; faster than this measures the probe
         thread_t thread = nullptr;

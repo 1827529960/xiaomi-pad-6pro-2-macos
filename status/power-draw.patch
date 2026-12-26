@@ -1,0 +1,31 @@
+Show what the tablet draws while it is plugged in too.
+
+The menu bar and the power card's badge show the charger's input then, which says nothing of the use: with the battery helping, the
+tablet drew 10.4 W while 7.7 W came in. The input keeps its row in the details.
+
+--- a/src/MenuBarRenderer.m
++++ b/src/MenuBarRenderer.m
+@@ -12,9 +12,9 @@
+ static const CGFloat kIconTextGapX    = 4.0;
+ static const CGFloat kNetDualColWidth = 64.0;
+ 
+-// What the power item shows: the charger's input while plugged in, else the system's draw.
++// What the power item shows: the system's draw, and the charger's input where nothing measures that.
+ static NSString *barPower(ErhaiPowerSample power) {
+-    return power.valid ? ErhaiWatts(power.online ? power.inputW : power.loadW) : @"--";
++    return power.valid ? ErhaiWatts(power.loadW > 0.0 ? power.loadW : power.inputW) : @"--";
+ }
+ 
+ static NSImage *makeBarSymbol(NSString *name, CGFloat ptSize, NSFontWeight weight, NSImageSymbolScale scale) {
+--- a/src/StatusPopoverView.m
++++ b/src/StatusPopoverView.m
+@@ -2048,7 +2048,8 @@
+     } else if (power.online) {
+         NSString *tag = power.adapterDescription[0] ? @(power.adapterDescription)
+                       : L(power.fastCharging ? @"panel.power.fastTag" : @"panel.power.usbTag");
+-        badge = ErhaiJoin(@[tag, ErhaiWatts(power.inputW)]);
++        badge = ErhaiJoin(@[tag, power.loadW > 0.0 ? [NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)]
++                                                   : ErhaiWatts(power.inputW)]);
+     } else {
+         badge = [NSString stringWithFormat:L(@"panel.power.drawBadge"), ErhaiWatts(power.loadW)];
+     }

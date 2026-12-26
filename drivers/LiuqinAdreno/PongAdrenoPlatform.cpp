@@ -18,6 +18,7 @@
 #include "PongAdrenoRegisters.h"
 #include "PongAdrenoCp.h"
 #include "GpuLevelPolicy.h"
+#include "../../package/HeatLimit.h"
 
 extern "C" const uint8_t PongAdrenoGmuFirmware[];
 extern "C" const size_t PongAdrenoGmuFirmwareBytes;
@@ -30,6 +31,7 @@ char native_liuqin_gpu_log[2048];
 extern volatile uint32_t native_gpu_dcvs[15];
 extern volatile uint32_t native_hid_input_events[8] __attribute__((weak_import));
 extern volatile uint32_t native_keyboard_input_count __attribute__((weak_import)); // LiuqinKeyboard.cpp
+extern volatile uint32_t native_heat_limit_pm[4] __attribute__((weak_import)); // ThermalProbe.cpp
 extern volatile int32_t native_backlight_stats[16] __attribute__((weak_import));
 }
 
@@ -750,6 +752,9 @@ static void gpu_dcvs_loop(void *, wait_result_t)
             const unsigned least_level = lq_gpu_level_for(mhz, PongAdrenoPowerLevelCount, least);
             if (want < least_level) want = least_level;
             if (want < floor) want = floor;
+            const unsigned top = &native_heat_limit_pm ? heat_limit_top(mhz, 1, PongAdrenoPowerLevelCount, native_heat_limit_pm[3])
+                                                       : PongAdrenoPowerLevelCount;
+            if (want > top) want = top;
         }
 
         if (want != cur) {

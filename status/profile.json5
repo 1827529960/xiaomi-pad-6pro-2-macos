@@ -13,6 +13,8 @@
     cluster_freq: { iokit: "LiuqinStatus", key: "cpu{i}-mhz" },
     cluster_max_freq: { iokit: "LiuqinStatus", key: "cpu{i}-max-mhz" },
     cpu_temp: { iokit: "LiuqinStatus", key: "cpu-temp-mc", scale: 0.001 },
+    // package/HeatLimit.h
+    cpu_speed_limit: { iokit: "LiuqinStatus", key: "cpu-limit-pct" },
     gpu_name: "Adreno 730",
     // The panel shows "limit / maximum": here the clock the governor has the GPU at, over its highest.
     gpu_max_freq: { iokit: "LiuqinStatus", key: "gpu-max-mhz" },
