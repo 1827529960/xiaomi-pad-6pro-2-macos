@@ -5,6 +5,30 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+# UniXNU's own check (UniXNU/.github/workflows/porting-record.yml) reads the component list of its main branch, where Adreno740 asks for the
+# SM8550 platform. Here patches/unixnu/0003 gives that component this tablet's platform, so the record is checked against the core and the
+# patch that this repository builds with.
 jobs:
   porting-record:
-    uses: UniXNU/UniXNU/.github/workflows/porting-record.yml@main
+    name: Porting record
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 733ec93c4b6e41e9b08eef71c7062a9f4758418f # core_ref of macos-lab.yml
+          path: tools
+      - name: Validate structure and changed areas
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git -C tools apply --include=components.toml ../device/patches/unixnu/0003-adreno740-liuqin-sm8475.patch
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git -C device cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            BASE="refs/remotes/origin/$DEFAULT_BRANCH"
+          fi
+          python3 tools/scripts/porting-record.py check --device device --base "$BASE"
