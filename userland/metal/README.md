@@ -6,6 +6,8 @@ A Metal driver that compiles Metal straight to Adreno instructions, for `liuqin`
 
 From [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), `userland/metal` and `tests/metal`. Its [docs/METAL.en.md](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/c5dee36/docs/METAL.en.md) explains the design. File names are kept, so a later version can be compared.
 
+Taken since, ahead of a full update to 0.17.0: `eb3a33f6` (texture reads no longer marked as non-uniform; a blur that reads ran at an eighth of the speed), `511603dd` (Mesa 0022: a blur with many samples stays out of memory, 26 to 0.39 ms there), `b1485f8b` (Mesa 0020: red and blue changed places where a pass does not draw), `836d820c` and `3536b8cd` (Mesa 0021: depth and stencil in two textures), `503fbf41` and `ed6fe82f` (structures and barriers without private memory), `6ea5f11d`, `20397bc6`, `cb23dd67`. The times are the source's, on its Adreno 830.
+
 - `driver/`: Metal's side, on the system's own base classes (`_MTLDevice` and others).
 - `backend/`: Adreno's side. Mesa's Turnip as a library, with the patches in `mesa/`.
 - `compiler/`: `libAdrenoCompiler.dylib`, which macOS's Metal compiler service loads: AIR, NIR, machine code.
