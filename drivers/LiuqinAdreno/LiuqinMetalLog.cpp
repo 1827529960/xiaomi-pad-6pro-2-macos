@@ -9,6 +9,7 @@
 extern "C" NativeAdrenoMetalDiag native_adreno_metal_diag;
 extern "C" NativeAdrenoClientText native_adreno_client_text[8];
 extern "C" volatile uint32_t native_liuqin_gpu_stats[8], native_gpu_dcvs[15];   // PongAdrenoPlatform.cpp
+extern "C" volatile uint32_t native_cpufreq_gov[9] __attribute__((weak_import));   // CpuFreqProbe.cpp
 
 namespace {
 struct Line {char last[64], shown[64];};
@@ -30,7 +31,7 @@ void watch(void *, wait_result_t)
     static Line lines[2 + 8];
     const NativeAdrenoMetalDiag &diag = native_adreno_metal_diag;
     constexpr uint32_t Kept = sizeof diag.marks / sizeof diag.marks[0];
-    uint32_t frameSteps = 0, atSpeed = 0;
+    uint32_t frameSteps = 0, atSpeed = 0, speeds = 0;
     for (uint32_t seen = 0, looks = 0;; IOSleep(100)) {
         const uint32_t total = diag.marks_total;
         if (total - seen > Kept) {
@@ -46,8 +47,13 @@ void watch(void *, wait_result_t)
         // Every two seconds in which frames came: at what clock and how busy the GPU ran, to read the frame times by.
         if (++looks >= 20) {
             looks = 0;
-            if (total != atSpeed) IOLog("LIUQIN METAL: gpu %u MHz, busy %u%%, %u level changes, %u refused\n", native_liuqin_gpu_stats[4],
-                                        native_gpu_dcvs[4], native_gpu_dcvs[2], native_gpu_dcvs[3]);
+            if (total != atSpeed) IOLog("LIUQIN METAL: gpu %u MHz, mean %u MHz, busy %u%%, %u level changes, %u refused\n",
+                                        native_liuqin_gpu_stats[4], native_gpu_dcvs[5], native_gpu_dcvs[4], native_gpu_dcvs[2],
+                                        native_gpu_dcvs[3]);
+            // The processor's three clusters, over the last ten seconds: what they draw follows the clock they are held at.
+            const volatile uint32_t *cpu = &native_cpufreq_gov ? native_cpufreq_gov : nullptr;
+            if (total != atSpeed && cpu && ++speeds % 5 == 0)
+                IOLog("LIUQIN METAL: cpu mean %u, %u, %u MHz, busiest core %u%%, %u%%, %u%%\n", cpu[1], cpu[4], cpu[7], cpu[2], cpu[5], cpu[8]);
             atSpeed = total;
         }
         show("plugin", diag.report, lines[0]);
