@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // From yzddmr6/onepluspad-2pro-macos userland/osk (0.16.0, 99d7077).
-// The desktop's on-screen keyboard. The system runs it as an input method of the palette kind, which works beside the user's own
+// The on-screen keyboard after the login. The system runs it as an input method of the palette kind, which works beside the user's own
 // input method and hears whenever the focus enters or leaves a client: it rises where text can go, and types as a HID keyboard.
-// Whether there is a real keyboard, and the login window and lock screen, are unixnu-osk's business.
+// On the lock screen no input method hears of a focus: there it stands while unixnu-osk says so.
+// Whether there is a real keyboard, and the login window, are that one's business too.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <InputMethodKit/InputMethodKit.h>
 #import <IOKit/hid/IOHIDKeys.h>
 #import <IOKit/hidsystem/IOHIDUserDevice.h>
 #import <QuartzCore/QuartzCore.h>
+#include <dlfcn.h>
 #include <mach/mach_time.h>
+#include <notify.h>
+#include "OskPolicy.h"
 #include "TouchKeys.h"
 
 // From one field to the next the focus leaves and enters, up to 0.26 s apart on this tablet: the keyboard waits that long to lower.
@@ -21,6 +25,43 @@ static const NSTimeInterval kCapsLockHold = 0.1;
 // Tells when a finger comes down in another process.
 + (id)addBackgroundTouchMonitorWithHandler:(void (^)(void))handler;
 @end
+
+// Of AccessibilityVisuals. The system's own keyboard is on the lock screen by the same means (Assistive Control 27.3).
+@interface NSObject (UnixNUWindowSpace)
++ (id)sharedSpaceAtVoiceOverLevel;
+- (NSUInteger)level;  // as the window server has it
+- (void)addWindow:(NSWindow *)window;
+- (void)show;
+@end
+
+static NSPanel *newPanel(NSWindowCollectionBehavior where) {
+    NSPanel *panel = [[NSPanel alloc] initWithContentRect:NSZeroRect
+                                                styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                  backing:NSBackingStoreBuffered defer:NO];
+    panel.level = kCGAssistiveTechHighWindowLevel;
+    panel.collectionBehavior = where | NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+    panel.hidesOnDeactivate = NO;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
+    panel.contentView.wantsLayer = YES;
+    return panel;
+}
+
+// The lock screen's space is above every space a window is in by itself, whatever the window's level. Nil without a space above it:
+// the system's keyboard is on the lock screen then.
+static NSPanel *newLockPanel(void) {
+    enum { kVoiceOver = 6 };
+    dlopen("/System/Library/PrivateFrameworks/AccessibilitySupport.framework/Frameworks/AccessibilityVisuals.framework/"
+           "AccessibilityVisuals", RTLD_LAZY);
+    Class spaces = NSClassFromString(@"AXVWindowSpace");
+    id above = [spaces respondsToSelector:@selector(sharedSpaceAtVoiceOverLevel)] ? [spaces sharedSpaceAtVoiceOverLevel] : nil;
+    if ([above level] != kVoiceOver) return nil;
+    NSPanel *panel = newPanel(0);
+    [above addWindow:panel];
+    [above show];
+    return panel;
+}
 
 // What each key says on the current keyboard layout, with these modifiers of HIToolbox down.
 static NSArray<NSString *> *legendsWith(UInt32 modifiers) {
@@ -198,30 +239,22 @@ static Keyboard *keyboard;
     NSArray<NSString *> *legends;
 
     NSStatusItem *item;
-    NSPanel *panel;
+    NSPanel *desktop, *lockScreen, *panel;  // the last is the one of the two that has the keys
     KeyView *keys;
     BOOL shown, atTop;
 
     __weak id focus;  // the controller of the client that has it
     BOOL takesText;   // that client does
     NSRect caret;     // where, empty when the client does not tell
-    BOOL locked;
+    BOOL locked, onLock;  // onLock: it is to stand on the lock screen
     enum { kNoChoice, kRaise, kLower } choice;  // the user's, until the focus changes
 }
 
 - (instancetype)init {
     self = [super init];
+    lockScreen = newLockPanel();
     [self publish];
-    panel = [[NSPanel alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
-                                         backing:NSBackingStoreBuffered defer:NO];
-    panel.level = kCGAssistiveTechHighWindowLevel;
-    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
-                               NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
-    panel.hidesOnDeactivate = NO;
-    panel.animationBehavior = NSWindowAnimationBehaviorNone;
-    panel.opaque = NO;
-    panel.backgroundColor = NSColor.clearColor;
-    panel.contentView.wantsLayer = YES;
+    panel = desktop = newPanel(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary);
     keys = [[KeyView alloc] initWithFrame:panel.contentView.bounds];
     [panel.contentView addSubview:keys];
 
@@ -243,6 +276,7 @@ static Keyboard *keyboard;
     [self relabel];
     elsewhere = [NSEvent addBackgroundTouchMonitorWithHandler:^{ [self touchedElsewhere]; }];
     server = [[IMKServer alloc] initWithName:@TOUCH_KEYBOARD_ID "_Connection" bundleIdentifier:@TOUCH_KEYBOARD_ID];
+    [self followLockScreen];
     return self;
 }
 
@@ -263,6 +297,7 @@ static Keyboard *keyboard;
         @kIOHIDBuiltInKey: @YES,
         // IOHIDEventDriver::parseKeyboardElement takes the Globe key only from a keyboard with this property.
         @"AppleVendorSupported": @YES,
+        @OSK_TOUCH_ON_LOCK_KEY: @(lockScreen != nil),
     };
     device = IOHIDUserDeviceCreateWithProperties(NULL, (__bridge CFDictionaryRef)properties, IOHIDUserDeviceOptionsCreateOnActivate);
     if (!device) {
@@ -299,7 +334,8 @@ static Keyboard *keyboard;
 - (void)lift:(unsigned)key at:(NSTimeInterval)time {
     const NSTimeInterval held = time - since[key];
     if (kTouchKeys[key].usage == kTouchHide) {
-        choice = kLower;
+        // On the lock screen nothing could raise it again.
+        if (!onLock) choice = kLower;
         [self settleAfter:0];
         return;
     }
@@ -406,22 +442,50 @@ static Keyboard *keyboard;
     [self settleAfter:0];
 }
 
+// unixnu-osk's word, also the one it gave before this application started.
+- (void)followLockScreen {
+    char name[80];
+    osk_lock_screen_name(name, sizeof(name), getuid());
+    int token = NOTIFY_TOKEN_INVALID;
+    void (^follow)(int) = ^(int from) {
+        uint64_t word = 0;
+        notify_get_state(from, &word);
+        const BOOL on = word && self->lockScreen;
+        if (on == self->onLock) return;
+        self->onLock = on;
+        [self letGo];
+        [self settleAfter:0];
+    };
+    if (!notify_register_dispatch(name, &token, dispatch_get_main_queue(), follow)) follow(token);
+}
+
 - (void)screenChanged {
     [self letGo];
     [self settleAfter:0];
 }
 
+- (void)moveTo:(NSPanel *)next {
+    if (panel == next) return;
+    [panel orderOut:nil];
+    [keys.layer removeAnimationForKey:@"slide"];
+    shown = NO;
+    panel = next;
+    keys.frame = panel.contentView.bounds;
+    [panel.contentView addSubview:keys];
+}
+
 - (void)settleAfter:(NSTimeInterval)delay {
+    [self moveTo:onLock ? lockScreen : desktop];
     NSScreen *screen = nil;
     for (NSScreen *s in NSScreen.screens)
         if (CGDisplayIsBuiltin([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue])) screen = s;
-    const BOOL raise = screen && !locked && (choice == kNoChoice ? takesText : choice == kRaise);
+    const BOOL raise = screen && (onLock || (!locked && (choice == kNoChoice ? takesText : choice == kRaise)));
     if (raise) {
         NSRect place = screen.frame;
         place.size.height = touch_height((float)place.size.width, (float)place.size.height);
-        // A caret may have no width, and then intersects nothing.
-        atTop = !NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place);
-        if (atTop) place.origin.y = NSMaxY(screen.visibleFrame) - place.size.height;
+        // A caret may have no width, and then intersects nothing. The lock screen has the password's field near the bottom and no menu bar.
+        atTop = onLock || (!NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place));
+        if (atTop) place.origin.y = NSMaxY(onLock ? screen.frame : screen.visibleFrame) - place.size.height;
         [panel setFrame:place display:YES];
     }
     if (raise == shown) return;

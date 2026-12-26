@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // From yzddmr6/onepluspad-2pro-macos userland/osk (0.16.0, 99d7077).
 // unixnu-osk decides which on-screen keyboard there is, by the rules of OskPolicy.h: none beside the magnetic cover or an external
-// keyboard, else the touch keyboard, and the system's Accessibility Keyboard at the login window, on the lock screen and when
-// the touch keyboard does not start or dies. The system starts an input method when a text first has the focus, so the daemon starts it.
+// keyboard, else the touch keyboard, and the system's Accessibility Keyboard at the login window and when the touch keyboard
+// does not start, dies or cannot be seen on the lock screen. The system starts an input method when a text first has the focus, so
+// the daemon starts it.
 //
 // Runs in both LoginWindow and Aqua sessions via org.unixnu.osk.plist. Event-driven, with zero polling:
 //   - ShengKeyboardCover's "keyboard-cover-attached" property (package/LiuqinKeyboard.cpp) (kIOMessageServicePropertyChange)
@@ -22,6 +23,7 @@
 #include <IOKit/hid/IOHIDUsageTables.h>
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
+#include <notify.h>
 #include <os/log.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -73,6 +75,7 @@ typedef struct {
     char transport[64];
     char product[128];
     char serial[16];
+    bool onLock;
 } ExternalKeyboard;
 
 static os_log_t gLog;
@@ -94,6 +97,7 @@ static ExternalKeyboard gExternals[kMaxExternalKeyboards];
 static unsigned gExternalCount = 0;
 static enum OskTouchKeyboard gTouchKeyboard = OSK_TOUCH_ABSENT;
 static uint64_t gTouchDevice = 0;  // registry ID of its HID device
+static bool gTouchOnLock = false;  // that device's OSK_TOUCH_ON_LOCK_KEY
 static bool gLocked = false;
 
 static void note(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -238,6 +242,7 @@ static void inspectHidDevice(io_service_t service, ExternalKeyboard *info, bool 
     readStringProperty(service, CFSTR(kIOHIDTransportKey), true, info->transport, sizeof(info->transport));
     readStringProperty(service, CFSTR(kIOHIDProductKey), false, info->product, sizeof(info->product));
     readStringProperty(service, CFSTR(kIOHIDSerialNumberKey), false, info->serial, sizeof(info->serial));
+    readBoolProperty(service, CFSTR(OSK_TOUCH_ON_LOCK_KEY), &info->onLock);
     hidInspectUsages(service, &info->primaryUsagePage, &info->primaryUsage, hasUsage);
     bool builtIn = false;
     readBoolProperty(service, CFSTR(kIOHIDBuiltInKey), &builtIn);
@@ -291,8 +296,10 @@ static OskFacts facts(void) {
     return (OskFacts){
         .switchControl = gUa.switchControlEnabled && gUa.switchControlEnabled(),
         .keyboard = gCoverAttached || gExternalCount > 0,
-        .loginOrLocked = gLocked || atLoginWindow(),
+        .loginWindow = atLoginWindow(),
+        .locked = gLocked,
         .touchKeyboard = gTouchKeyboard,
+        .touchOnLock = gTouchOnLock,
     };
 }
 
@@ -343,6 +350,19 @@ static void setTouchKeyboard(bool on) {
     if (on && error) gTouchKeyboard = OSK_TOUCH_FAILED;
 }
 
+static void setLockScreen(bool on) {
+    static int token = NOTIFY_TOKEN_INVALID;
+    static bool last = false;
+    if (token != NOTIFY_TOKEN_INVALID && on == last) return;
+    char name[80];
+    osk_lock_screen_name(name, sizeof(name), getuid());
+    uint32_t error = token == NOTIFY_TOKEN_INVALID ? notify_register_check(name, &token) : NOTIFY_STATUS_OK;
+    if (!error) error = notify_set_state(token, on);
+    if (!error) error = notify_post(name);
+    if (!error) last = on;
+    note("touch keyboard %s the lock screen: %u", on ? "on" : "off", error);
+}
+
 static void reconcile(const char *trigger) {
     if (!gUa.ready) return;
     const enum OskState touch = osk_target(facts()).touch;
@@ -351,11 +371,12 @@ static void reconcile(const char *trigger) {
 
     const OskFacts now = facts();
     const OskTarget target = osk_target(now);
+    setLockScreen(target.lockScreen);
     const bool enabled = gUa.isEnabled();
     if (!osk_switches(&gSystemWanted, target.system, enabled)) return;
     gUa.setEnabled(!enabled, false, true, true);
-    note("trigger=%s keyboard=%d login-or-locked=%d touch-keyboard=%d -> system keyboard %s, enabled=%d->%d", trigger, now.keyboard,
-         now.loginOrLocked, now.touchKeyboard == OSK_TOUCH_THERE, stateName(target.system), enabled, gUa.isEnabled());
+    note("trigger=%s keyboard=%d login=%d locked=%d touch-keyboard=%d -> system keyboard %s, enabled=%d->%d", trigger, now.keyboard,
+         now.loginWindow, now.locked, now.touchKeyboard == OSK_TOUCH_THERE, stateName(target.system), enabled, gUa.isEnabled());
 }
 
 static void coverInterestCallback(void *ctx, io_service_t service, natural_t messageType, void *argument) {
@@ -409,6 +430,7 @@ static void lockCallback(CFNotificationCenterRef center, void *observer, CFNotif
     (void)object;
     (void)userInfo;
     gLocked = CFEqual(name, SCREEN_LOCKED);
+    if (!gLocked) osk_unlocked(&gTouchKeyboard, gTouchDevice != 0);
     reconcile(gLocked ? "locked" : "unlocked");
 }
 
@@ -448,6 +470,7 @@ static void drainHidMatched(io_iterator_t iterator, bool notifyReconcile) {
         if (isTouchKeyboard(&info)) {
             gTouchDevice = info.regId;
             gTouchKeyboard = OSK_TOUCH_THERE;
+            gTouchOnLock = info.onLock;
             changed = true;
         }
         if (isExternal && addExternalKeyboard(&info)) {
@@ -527,7 +550,10 @@ static void scanSnapshot(bool verboseProbe) {
             inspectHidDevice(s, &info, verboseProbe ? &hasUsage : NULL, &isExternal);
             IOObjectRelease(s);
             if (isExternal) addExternalKeyboard(&info);
-            if (isTouchKeyboard(&info)) gTouchKeyboard = OSK_TOUCH_THERE;
+            if (isTouchKeyboard(&info)) {
+                gTouchKeyboard = OSK_TOUCH_THERE;
+                gTouchOnLock = info.onLock;
+            }
             if (verboseProbe && hasUsage) {
                 printf("    reg=%#llx class=%s vid=%#06x pid=%#06x primary=%u/%u transport=%s product=\"%s\" external=%s\n",
                        (unsigned long long)info.regId, info.ioClass, info.vendorId, info.productId,
@@ -543,8 +569,9 @@ static void scanSnapshot(bool verboseProbe) {
         const OskFacts now = facts();
         const OskTarget target = osk_target(now);
         printf("  external-keyboards: %u\n", gExternalCount);
-        printf("  login-or-locked=%d touch-keyboard=%d\n", now.loginOrLocked, now.touchKeyboard == OSK_TOUCH_THERE);
-        printf("  target: touch=%s system=%s\n", stateName(target.touch), stateName(target.system));
+        printf("  login=%d locked=%d touch-keyboard=%d on-lock=%d\n", now.loginWindow, now.locked, now.touchKeyboard == OSK_TOUCH_THERE,
+               now.touchOnLock);
+        printf("  target: touch=%s lock-screen=%d system=%s\n", stateName(target.touch), target.lockScreen, stateName(target.system));
     }
 }
 
@@ -615,8 +642,9 @@ int main(int argc, char **argv) {
         readLocked();
 
         gRunning = true;
-        note("started (session=%s cover=%d ext=%u touch-keyboard=%d locked=%d system-keyboard=%d)",
-             atLoginWindow() ? "loginwindow" : "aqua", gCoverAttached, gExternalCount, gTouchKeyboard == OSK_TOUCH_THERE, gLocked, gUa.isEnabled());
+        note("started (session=%s cover=%d ext=%u touch-keyboard=%d on-lock=%d locked=%d system-keyboard=%d)",
+             atLoginWindow() ? "loginwindow" : "aqua", gCoverAttached, gExternalCount,
+             gTouchKeyboard == OSK_TOUCH_THERE, gTouchOnLock, gLocked, gUa.isEnabled());
         reconcile("startup");
         // The distributed center delivers on the main run loop, which also drains the main queue.
         CFRunLoopRun();

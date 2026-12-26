@@ -3,6 +3,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #ifdef __cplusplus
@@ -34,6 +35,13 @@ static inline bool osk_is_external_keyboard(bool builtIn,
     return !osk_streq(transport, "Virtual");
 }
 
+// The touch keyboard's HID device says by this property whether the keyboard can be seen on the lock screen.
+#define OSK_TOUCH_ON_LOCK_KEY "UnixNUOnLockScreen"
+// By the state of this notification the daemon tells it to be there. notify(3) keeps names of that beginning to the user's processes.
+static inline void osk_lock_screen_name(char *out, size_t size, unsigned user) {
+    snprintf(out, size, "user.uid.%u.org.unixnu.osk.lock-screen", user);
+}
+
 // The touch keyboard's application, as far as it has been heard of.
 enum OskTouchKeyboard {
     OSK_TOUCH_ABSENT,    // the system starts it only when a text first has the focus, so the daemon does
@@ -48,29 +56,44 @@ static inline bool osk_starts_touch(enum OskTouchKeyboard *touch, bool wanted) {
     return true;
 }
 
+// What failed on the lock screen may work on the desktop. DEVICE: its HID device is there.
+static inline void osk_unlocked(enum OskTouchKeyboard *touch, bool device) {
+    if (*touch == OSK_TOUCH_FAILED) *touch = device ? OSK_TOUCH_THERE : OSK_TOUCH_ABSENT;
+}
+
 typedef struct {
     bool switchControl;  // it draws a keyboard of its own
     bool keyboard;       // the cover's or an external one
-    bool loginOrLocked;  // no input method runs there, the system's keyboard does
+    bool loginWindow;    // no user is logged in, so only the system's keyboard runs
+    bool locked;
     enum OskTouchKeyboard touchKeyboard;
+    bool touchOnLock;    // the touch keyboard can be seen on the lock screen
 } OskFacts;
 
 enum OskState { OSK_LEAVE, OSK_ON, OSK_OFF };
 
 typedef struct {
-    enum OskState touch;   // TouchKeyboard.m
+    enum OskState touch;   // TouchKeyboard.m as the user's input method
+    bool lockScreen;       // it stands on the lock screen
     enum OskState system;  // the Accessibility Keyboard
 } OskTarget;
 
 static inline OskTarget osk_target(OskFacts now) {
-    OskTarget target = {OSK_LEAVE, OSK_LEAVE};
+    OskTarget target = {OSK_LEAVE, false, OSK_LEAVE};
     if (now.switchControl) return target;
     if (now.keyboard) {
         target.touch = target.system = OSK_OFF;
+    } else if (now.loginWindow) {
+        target.system = OSK_ON;
+    } else if (now.locked) {
+        // A password can always be typed: the system's stays until ours is there.
+        target.lockScreen = now.touchKeyboard == OSK_TOUCH_THERE && now.touchOnLock;
+        target.touch = now.touchKeyboard == OSK_TOUCH_THERE ? OSK_LEAVE : OSK_ON;
+        target.system = target.lockScreen ? OSK_OFF : OSK_ON;
     } else {
-        if (!now.loginOrLocked) target.touch = OSK_ON;
+        target.touch = OSK_ON;
         // Not while ours is starting: the system's would stand on the desktop after every login.
-        target.system = now.loginOrLocked || now.touchKeyboard == OSK_TOUCH_FAILED ? OSK_ON : OSK_OFF;
+        target.system = now.touchKeyboard == OSK_TOUCH_FAILED ? OSK_ON : OSK_OFF;
     }
     return target;
 }

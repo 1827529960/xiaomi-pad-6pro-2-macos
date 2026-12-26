@@ -40,17 +40,22 @@ static void testDeviceClassification() {
 
 static void testRules() {
     // Every row of the rules, with each of the facts a row does not look at both ways.
-    for (unsigned bits = 0; bits < 8; ++bits) {
+    for (unsigned bits = 0; bits < 32; ++bits) {
         for (const auto touchKeyboard : {OSK_TOUCH_ABSENT, OSK_TOUCH_STARTING, OSK_TOUCH_THERE, OSK_TOUCH_FAILED}) {
-            const bool switchControl = bits & 1, keyboard = bits & 2, loginOrLocked = bits & 4;
+            const bool switchControl = bits & 1, keyboard = bits & 2, loginWindow = bits & 4, locked = bits & 8, touchOnLock = bits & 16;
             OskTarget want;
-            if (switchControl) want = {OSK_LEAVE, OSK_LEAVE};
-            else if (keyboard) want = {OSK_OFF, OSK_OFF};
-            else if (loginOrLocked) want = {OSK_LEAVE, OSK_ON};
-            else if (touchKeyboard == OSK_TOUCH_FAILED) want = {OSK_ON, OSK_ON};
-            else want = {OSK_ON, OSK_OFF};
-            const OskTarget target = osk_target({switchControl, keyboard, loginOrLocked, touchKeyboard});
-            assert(target.touch == want.touch && target.system == want.system);
+            if (switchControl) want = {OSK_LEAVE, false, OSK_LEAVE};
+            else if (keyboard) want = {OSK_OFF, false, OSK_OFF};
+            else if (loginWindow) want = {OSK_LEAVE, false, OSK_ON};
+            else if (locked && touchKeyboard != OSK_TOUCH_THERE) want = {OSK_ON, false, OSK_ON};
+            else if (locked && touchOnLock) want = {OSK_LEAVE, true, OSK_OFF};
+            else if (locked) want = {OSK_LEAVE, false, OSK_ON};
+            else if (touchKeyboard == OSK_TOUCH_FAILED) want = {OSK_ON, false, OSK_ON};
+            else want = {OSK_ON, false, OSK_OFF};
+            const OskTarget target = osk_target({switchControl, keyboard, loginWindow, locked, touchKeyboard, touchOnLock});
+            assert(target.touch == want.touch && target.lockScreen == want.lockScreen && target.system == want.system);
+            // Without a keyboard there is always one on the screen when a password is to be typed, and never both.
+            if (!switchControl && !keyboard && (loginWindow || locked)) assert(target.lockScreen != (target.system == OSK_ON));
         }
     }
 }
@@ -63,6 +68,15 @@ static void testStart() {
     for (const auto state : {OSK_TOUCH_STARTING, OSK_TOUCH_THERE, OSK_TOUCH_FAILED}) {
         touch = state;
         assert(!osk_starts_touch(&touch, true) && touch == state);
+    }
+    // Unlocking gives a failed one another start, and leaves the others alone.
+    for (const auto state : {OSK_TOUCH_ABSENT, OSK_TOUCH_STARTING, OSK_TOUCH_THERE, OSK_TOUCH_FAILED}) {
+        touch = state;
+        osk_unlocked(&touch, false);
+        assert(touch == (state == OSK_TOUCH_FAILED ? OSK_TOUCH_ABSENT : state));
+        touch = state;
+        osk_unlocked(&touch, true);
+        assert(touch == (state == OSK_TOUCH_FAILED ? OSK_TOUCH_THERE : state));
     }
 }
 

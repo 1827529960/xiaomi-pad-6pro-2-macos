@@ -1,9 +1,10 @@
 """Build the on-screen keyboards' programs (userland/osk): what the tablet types with while neither the keyboard cover nor another keyboard
 is there.
 
-unixnu-osk decides which keyboard there is. On the desktop it is TouchKeyboard.m, an input method of the palette kind that the system tells
-of every focus change: it comes up from the bottom when a text has the focus and goes away when none has. At the login window and on the
-lock screen, where no input method runs, it is the system's own Accessibility Keyboard. The settings call for that one is private to the
+unixnu-osk decides which keyboard there is. After the login it is TouchKeyboard.m, an input method of the palette kind that the system tells
+of every focus change: it comes up from the bottom when a text has the focus and goes away when none has. On the lock screen, where no input
+method hears of a focus, it stands as long as the screen is locked, in a window space above the lock screen's. At the login window, and
+wherever the touch keyboard is not there, it is the system's own Accessibility Keyboard. The settings call for that one is private to the
 system's accessibility code, hence the job's entitlements, which UniversalAccessControl.app has too: the first is asked for by the call that
 starts the keyboard's program, the second is for writing com.apple.universalaccess. In start 14 the job had only the first; the program ran
 and showed no keyboard.
