@@ -199,8 +199,10 @@ void heatThread(void *, wait_result_t) {
             IOLog("liuqin heat: Low Power Mode %s\n", saver ? "on" : "off");
         }
         bool now = false;
+        int32_t mc[4];
+        for (unsigned i = 0; i < 4; ++i) mc[i] = native_thermal_now[group[i]];
         for (unsigned i = 0; i < 4; ++i) {
-            heat_limit_next(&limit[i], i < 3 ? HEAT_CPU_MC : HEAT_GPU_MC, native_thermal_now[group[i]]);
+            heat_limit_next(&limit[i], i < 3 ? HEAT_CPU_MC : HEAT_GPU_MC, heat_limit_by(i, mc));
             native_heat_limit_pm[i] = saver && heat_limit_saver(i) < limit[i].pm ? heat_limit_saver(i) : limit[i].pm;
             now |= limit[i].pm != HEAT_FULL;
         }

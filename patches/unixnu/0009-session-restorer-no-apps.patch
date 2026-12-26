@@ -1,0 +1,20 @@
+liuqin: do not open the last applications again after each start
+
+unixnu-session-restorer opens up to six of the applications that ran last after every login. Each test start is one: in start 19 it
+opened System Settings, Phone, FaceTime, a music player and Maps, on top of the work that macOS does after a login, while the
+processor was at its heat limit. The owner does not want them. The program stays for the trackpad gestures' settings, which it
+repairs, and keeps macOS's own reopening off as before.
+
+diff --git a/scripts/session-restorer/unixnu-session-restorer.m b/scripts/session-restorer/unixnu-session-restorer.m
+index d11ecc2..29057ae 100644
+--- a/scripts/session-restorer/unixnu-session-restorer.m
++++ b/scripts/session-restorer/unixnu-session-restorer.m
+@@ -322,6 +322,8 @@ static bool sr_dict_bool(NSDictionary *dict, NSString *key, bool fallback) {
+ 
+ static void sr_load_config(NSString *path, SrConfig *cfg, SrConfigLists *lists) {
+     *cfg = sr_config_default();
++    /* liuqin: opens no application by itself; MaxApps in the configuration file asks for some. */
++    cfg->max_apps = 0u;
+     sr_config_lists_init(lists);
+ 
+     if (!path || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {

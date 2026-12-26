@@ -2,8 +2,8 @@
 /* How much of its highest frequency a hot part may still use, and any part in Low Power Mode: pure rules, shared by ThermalProbe.cpp and scripts/check-heat-limit.py.
  * Nothing on this tablet lowers a clock for heat by itself: on 2026-12-26 a music player's animation kept the processor at 94 to 96
  * degrees for minutes, cores 4 to 6 at their highest 2745 MHz and the GPU around 800 MHz. The temperature is looked at four times a
- * second. It is held at the processor's 85 and the GPU's 80 degrees, not at the 90 where Linux starts on this chip: the tablet has no
- * fan and is held in the hand. jcs66/UniXNU-liuqin-ipados27 has a limit too (package/ThermalCap.h), in steps of a fifth of the levels. */
+ * second. It is held at 85 degrees, not at the 90 (GPU 85) where Linux starts on this chip: the tablet has no fan and is held in the
+ * hand. jcs66/UniXNU-liuqin-ipados27 has a limit too (package/ThermalCap.h), in steps of a fifth of the levels. */
 #ifndef LIUQIN_HEAT_LIMIT_H
 #define LIUQIN_HEAT_LIMIT_H
 
@@ -12,7 +12,7 @@
 enum {
     HEAT_PERIOD_MS = 250,
     HEAT_CPU_MC = 85000,
-    HEAT_GPU_MC = 80000,
+    HEAT_GPU_MC = 85000,     /* in start 19 it was 80: the processor beside it kept the GPU at its lowest limit */
     HEAT_FAR_MC = 5000,      /* so much above it the limit falls three steps at a time */
     HEAT_REST_MC = 3000,     /* so much below it the limit may rise again */
     HEAT_ALARM_MC = 105000,  /* the lowest frequency at once; Linux switches the chip off at 110 */
@@ -48,6 +48,13 @@ static inline unsigned heat_limit_top(const uint32_t *freq, unsigned low, unsign
     const uint64_t most = (uint64_t)freq[top] * pm;
     while (top > low && (uint64_t)freq[top] * HEAT_FULL > most) --top;
     return top;
+}
+
+/* The temperature that part I (0 to 3 as native_heat_limit_pm) is limited by. Cores 4 to 6 and core 7 are neighbours and warm each other;
+ * each by its own sensors, start 19 held the three at 998 MHz while the one ran at 3187. They share the hotter one's. */
+static inline int32_t heat_limit_by(unsigned i, const int32_t mc[4])
+{
+    return i != 1 && i != 2 ? mc[i] : mc[1] > mc[2] ? mc[1] : mc[2];
 }
 
 /* The limits of macOS's Low Power Mode: 0 to 3 as native_heat_limit_pm. The small cores do the work for less, so they keep all they have; the

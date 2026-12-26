@@ -92,6 +92,12 @@ int main(void) {
     check(heat_limit_top(kGpu, 1, 13, 1000) == 13 && heat_limit_top(kGpu, 1, 13, 0) == 1, "the GPU has no level 0");
     check(kGpu[heat_limit_top(kGpu, 1, 13, HEAT_LEAST)] == 324, "its least");
     check(heat_limit_top(kCpu, 0, 0, 0) == 0, "a list of one");
+
+    // Whose temperature counts: the two groups of big cores share the hotter one's, the small cores and the GPU have their own.
+    const int32_t mc[4] = {70000, 80000, 89000, 60000}, other[4] = {70000, 88000, INT32_MIN, 60000};
+    check(heat_limit_by(0, mc) == 70000 && heat_limit_by(3, mc) == 60000, "their own");
+    check(heat_limit_by(1, mc) == 89000 && heat_limit_by(2, mc) == 89000, "the neighbour's");
+    check(heat_limit_by(1, other) == 88000 && heat_limit_by(2, other) == 88000, "the one that has a reading");
     printf("PASS heat limit: %u checks\n", checks);
     return 0;
 }
