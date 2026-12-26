@@ -190,6 +190,14 @@ IOReturn GpuSpace::map(GpuRange *range,const GpuMemory &memory,GpuAccess access)
     RunCursor cursor={memory.spans()};
     return mapRuns(range,{&cursor,nextRun},access);
 }
+IOReturn GpuSpace::map(GpuRange *range,uint64_t physical,GpuAccess access)
+{
+    const GpuSpan run={0,physical,range->bytes};
+    if(!run.bytes || physical%GpuPageSize || physical>>config_.output_bits || (physical+run.bytes-1)>>config_.output_bits)
+        return kIOReturnBadArgument;
+    RunCursor cursor={&run};
+    return mapRuns(range,{&cursor,nextRun},access);
+}
 IOReturn GpuSpace::fill(GpuRange *range,const GpuMemory &page,GpuAccess access)
 {
     if(!page.wired() || page.bytes()!=GpuCpuPageSize)return kIOReturnBadArgument;

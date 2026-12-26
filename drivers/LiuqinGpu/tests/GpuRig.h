@@ -8,6 +8,7 @@
 #include "GpuDevice.h"
 #include "GpuSurfaceCache.h"
 #include "IOSurfaceModel.h"
+#include "LiuqinGpuBoard.h"
 #include "NativeAdrenoPreempt.h"
 
 inline int failures;
@@ -22,7 +23,7 @@ bool NativeAdrenoPreempt::setRecordWptr(uint8_t *,uint32_t) {std::abort();}
 class Rig {
     enum : size_t {RingBytes=0x8000};
     enum : uint64_t {Cb=0x20000,RingIova=0x200000,MemptrsIova=0x300000,Asid=5};
-    enum : uint32_t {RingRptr=0x0806,RingWptr=0x0807,EventWrite=0x46,ResetContextState=0x1f,EventEnabled=1u<<27,EventIrq=1u<<31};   /* a6xx.xml, adreno_pm4.xml */
+    enum : uint32_t {RingRptr=0x0806,RingWptr=0x0807,EventWrite=0x46,MemWrite=0x3d,ResetContextState=0x1f,EventEnabled=1u<<27,EventIrq=1u<<31};   /* a6xx.xml, adreno_pm4.xml */
     GpuMemory ring_memory_,memptrs_memory_;
     GpuRange ring_range_,memptrs_range_;
     std::map<uint64_t,uint64_t> tlb_;                  /* granule -> physical */
@@ -34,6 +35,14 @@ class Rig {
     static int tlbiAsid(void *c,size_t at,uint32_t value) {if(at==Cb+0x610 && value==Asid)self(c)->tlb_.clear();return self(c)->asleep;}
     static int tlbiPage(void *c,size_t at,uint64_t value) {if(at==Cb+0x620)self(c)->tlb_.erase((value<<12)&((UINT64_C(1)<<49)-1));return self(c)->asleep;}
     static int tlbStatus(void *c,size_t,uint32_t *value) {*value=0;return self(c)->asleep;}
+    static int tableRead(void *c,size_t at,uint64_t *value) {*value=self(c)->ttbr0;return at!=Cb+0x20;}
+    static int tableWrite(void *c,size_t at,uint64_t value)
+    {
+        Rig *r=self(c);
+        if(at!=Cb+0x20)return tlbiPage(c,at,value);
+        r->ttbr0=value;r->root_=value&((UINT64_C(1)<<48)-1)&~UINT64_C(4095);r->tlb_.clear();
+        return r->asleep;
+    }
     static int barrier(void *) {return 0;}
     static int ringWrite(void *c,uint32_t reg,uint32_t value) {if(reg==RingWptr)self(c)->wptr_=value;return self(c)->asleep;}
     static int ringRead(void *c,uint32_t reg,uint32_t *value) {*value=reg==RingRptr?self(c)->memptrs()[0]:0;return self(c)->asleep;}
@@ -70,7 +79,29 @@ class Rig {
         *address=reinterpret_cast<uint64_t>(memory->pages->bytes);
         return new IOMemoryMap(memory);
     }
+    void attachRing()
+    {
+        const NativeAdrenoRingIo io={this,ringWrite,ringRead,barrier,nullptr,nullptr};
+        const NativeAdrenoRingCache cache={this,publish,fetch};
+        CHECK(!ring.attach(&io,&cache,ring_memory_.mapping(),RingBytes,RingIova,memptrs_memory_.mapping(),Page,MemptrsIova));
+    }
 public:
+    uint64_t ttbr0=0;
+    /* As the bring-up leaves the GPU: a ring, and a table that is not the core's. */
+    struct BringUp {uint64_t ttbr0;};
+    explicit Rig(BringUp first):ttbr0(first.ttbr0)
+    {
+        current()=this;
+        a830HostManualCalls(true);
+        io_={this,0x40000,tlbStatus,tableRead,tlbiAsid,tableWrite,barrier};
+        CHECK(!ring_memory_.allocate(RingBytes,40,true) && !memptrs_memory_.allocate(Page,40,true));
+        attachRing();
+    }
+    const ArmSmmu4KIo *smmu() const {return &io_;}
+    enum : uint64_t {ContextOffset=Cb};
+    LiuqinGpuBuffer ringMemory() const {return {ring_memory_.spans()[0].physical,RingBytes,RingIova};}
+    LiuqinGpuBuffer fences() const {return {memptrs_memory_.spans()[0].physical,Page,MemptrsIova};}
+    const volatile uint32_t *fence() const {return memptrs()+1;}
     NativeAdrenoRing ring;
     GpuSpace space;
     GpuDevice device;
@@ -104,9 +135,7 @@ public:
             !space.map(&memptrs_range_,memptrs_memory_,{ArmSmmu4KRead|ArmSmmu4KWrite|ArmSmmu4KPrivileged,false}));
         root_=root&((UINT64_C(1)<<48)-1)&~UINT64_C(4095);
         space.attach({&io_,Cb,Asid,this,[](void *c) {++self(c)->cut_off;return kIOReturnSuccess;}});
-        const NativeAdrenoRingIo io={this,ringWrite,ringRead,barrier,nullptr,nullptr};
-        const NativeAdrenoRingCache cache={this,publish,fetch};
-        CHECK(!ring.attach(&io,&cache,ring_memory_.mapping(),RingBytes,RingIova,memptrs_memory_.mapping(),Page,MemptrsIova));
+        attachRing();
         space.setPower({this,
             [](void *c) {if(self(c)->asleep || self(c)->recovering)return false;++self(c)->holders;return true;},
             releasePower,[](void *c) {
@@ -144,6 +173,17 @@ public:
         tlb_[page]=table;
         return table+iova%Granule;
     }
+    /* The descriptor of a page; 0 when there is none. */
+    uint64_t descriptor(uint64_t iova) const
+    {
+        uint64_t entry=root_|3;
+        for(unsigned level=0;level<=3 && (entry&3)==3;++level) {
+            const uint8_t *table=ram.at(entry&UINT64_C(0xfffffff000));
+            if(!table)return 0;
+            std::memcpy(&entry,table+(iova>>(39-9*level)&511)*8,8);
+        }
+        return (entry&3)==3?entry:0;
+    }
     uint8_t *cpu(uint64_t iova,bool write=false) {const uint64_t p=reach(iova,write);return p?ram.at(p):nullptr;}
     /* The CP runs the next submission up to its fence; false when there is none or it hangs. */
     bool step()
@@ -163,6 +203,12 @@ public:
                     if(const uint8_t *ib=cpu(p)) {if(p==address)std::memcpy(&first,ib,4);} else faults.push_back(p);
                 if(hang_at && first==hang_at)return false;
                 ran.push_back(first);
+                if((first>>16&0x7f)==MemWrite && first>>28==7) {
+                    uint32_t write[3];
+                    std::memcpy(write,cpu(address+4),sizeof write);
+                    const uint64_t to=write[0]|uint64_t(write[1])<<32;
+                    if(uint8_t *word=cpu(to,true))std::memcpy(word,&write[2],4);else faults.push_back(to);
+                }
             }
             entries+=opcode==ResetContextState;
             if(opcode==GpuPacketRegToMem) {

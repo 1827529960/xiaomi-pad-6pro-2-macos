@@ -32,8 +32,11 @@ extern "C" { volatile uint32_t native_gpu_dcvs[15]; }
 namespace {
 PongCpBackend *gBackend = nullptr;
 
-void publishMetalAccelerator()
+/* The service Metal finds the GPU by, attached but not registered: made once, for whichever driver gets the GPU. */
+IOService *metalAccelerator()
 {
+    static IOService *made;
+    if (made) return made;
     native_liuqin_gpu_stats[5] = 1;
 #if XNU_TARGET_OS_OSX
     constexpr auto family = "com.apple.iokit.IOGraphicsFamily";
@@ -46,7 +49,7 @@ void publishMetalAccelerator()
     if (kext) {
         native_liuqin_gpu_stats[6] = uint32_t(kext);
         IOLog("LIUQIN METAL: %s load failed 0x%x\n", family, unsigned(kext));
-        return;
+        return nullptr;
     }
     const OSSymbol *name = OSSymbol::withCString(base);
     const OSMetaClass *parent = name ? OSMetaClass::getMetaClassWithName(name) : nullptr;
@@ -54,39 +57,37 @@ void publishMetalAccelerator()
     if (!parent || parent->getClassSize() != 136) {
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnNotFound);
         IOLog("LIUQIN METAL: %s metaclass invalid\n", base);
-        return;
+        return nullptr;
     }
     native_liuqin_gpu_stats[5] = 2;
     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     if (!handle) {
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnNoResources);
-        return;
+        return nullptr;
     }
     native_adreno_accelerator_static_init();
     const IOReturn post = OSMetaClass::postModLoad(handle);
     if (post) {
         native_liuqin_gpu_stats[6] = uint32_t(post);
         IOLog("LIUQIN METAL: postModLoad failed 0x%x\n", unsigned(post));
-        return;
+        return nullptr;
     }
     if (native_adreno_accelerator_instance_size() != 136) {
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnInvalid);
-        return;
+        return nullptr;
     }
     native_liuqin_gpu_stats[5] = 3;
     IOService *accelerator = native_adreno_accelerator_allocate();
     if (!accelerator) {
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnNoMemory);
-        return;
+        return nullptr;
     }
     if (!accelerator->init()) {
         accelerator->release();
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnError);
-        return;
+        return nullptr;
     }
-    accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
     accelerator->setProperty("NativeSandboxGrantProcess", "*");
-    accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
     // No IOGLBundleName. Its only macOS value, AppleMetalOpenGLRenderer, aborts the process on a Metal device that is not from AMD, NVIDIA
     // or Intel and does not support the Apple5 family (GLDDeviceRec::initWithDisplayMask), which this one does not. Safari and Photos ask
     // for the OpenGL renderers when they start. Without the property macOS offers them its software renderer (GLRendererFloat).
@@ -94,15 +95,19 @@ void publishMetalAccelerator()
     if (!accelerator->attach(IOService::getPlatform())) {
         accelerator->release();
         native_liuqin_gpu_stats[6] = uint32_t(kIOReturnNotAttached);
-        return;
+        return nullptr;
     }
-    liuqin_metal_log_start();
+    return made = accelerator;
+}
+void offer(IOService *accelerator, const char *plugin, const char *device, uint32_t chip_id)
+{
+    accelerator->setProperty("MetalPluginName", plugin);
+    accelerator->setProperty("MetalPluginClassName", device);
     accelerator->registerService();
     native_liuqin_gpu_stats[7] = 1;
     native_liuqin_gpu_stats[5] = 5;
     native_liuqin_gpu_stats[6] = 0;
-    IOLog("LIUQIN METAL: AGXAccelerator registered (NativeAdrenoMetal / A730 0x%08x)\n",
-          gBackend ? gBackend->info.chip_id : 0u);
+    IOLog("LIUQIN METAL: AGXAccelerator registered (%s / A730 0x%08x)\n", plugin, chip_id);
 }
 } // namespace
 
@@ -129,6 +134,19 @@ bool PongAdrenoPublishClient(PongCpBackend *device)
     service->setProperty("LiuqinChipID", device->info.chip_id, 32);
     unsigned metal = 0;
     if (PE_parse_boot_argn("gpu-metal", &metal, sizeof(metal)) && metal == 1)
-        publishMetalAccelerator();
+        if (IOService *accelerator = metalAccelerator()) {
+            liuqin_metal_log_start();
+            offer(accelerator, "NativeAdrenoMetal", "NativeAdrenoMetalDevice", device->info.chip_id);
+        }
     return true;
+}
+
+IOReturn PongAdrenoPublishShared(const LiuqinGpuBoard *board, bool *back)
+{
+    *back = true;
+    IOService *accelerator = metalAccelerator();
+    if (!accelerator) return kIOReturnNotFound;
+    const IOReturn status = LiuqinGpuStart(*board, accelerator, back);
+    if (!status) offer(accelerator, "TurnipMetal", "TurnipMetalDevice", board->chip_id);
+    return status;
 }

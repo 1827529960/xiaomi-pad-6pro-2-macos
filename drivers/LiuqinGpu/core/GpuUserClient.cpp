@@ -1,14 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include "GpuUserClient.h"
-#include "Adreno830Status.h"
 #include "GpuSurfaceCache.h"
-#include "NativeAdrenoPciIdentity.h"
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/IOService.h>
 #include <IOKit/IOUserClient.h>
-#include <libkern/c++/OSData.h>
 #include <string.h>
 #include <sys/kernel_types.h>
 
@@ -27,7 +24,6 @@ uint64_t surfaceBytes(const OSObject *) __asm("__ZNK9IOSurface12getAllocSizeEv")
 
 namespace {
 GpuDevice *gDevice;
-IOService *gService;
 IOService *gSurfaceRoot;
 
 bool callerIsRenderServer()
@@ -82,9 +78,9 @@ public:
 };
 OSDefineMetaClassAndFinalStructors(GpuEventPort,OSObject)
 
-/* The sandbox profiles of the system's programs let them open a class of this name. */
-class AGXDeviceUserClient final : public IOUserClient {
-    OSDeclareFinalStructors(AGXDeviceUserClient)
+/* The accelerator's property NativeSandboxGrantProcess opens it to sandboxed programs; the other driver has the name their profiles know. */
+class LiuqinGpuUserClient final : public IOUserClient {
+    OSDeclareFinalStructors(LiuqinGpuUserClient)
     task_t task_=nullptr;
     GpuConnection *connection_=nullptr;
     IOMemoryMap *page_=nullptr;
@@ -97,13 +93,13 @@ public:
     void free() APPLE_KEXT_OVERRIDE;
     IOReturn externalMethod(uint32_t selector,IOExternalMethodArguments *,IOExternalMethodDispatch *,OSObject *,void *) APPLE_KEXT_OVERRIDE;
 };
-OSDefineMetaClassAndFinalStructors(AGXDeviceUserClient,IOUserClient)
+OSDefineMetaClassAndFinalStructors(LiuqinGpuUserClient,IOUserClient)
 
-IOReturn AGXDeviceUserClient::mount(task_t task)
+IOReturn LiuqinGpuUserClient::mount(task_t task)
 {
     task_=task;
     if(gDevice->lost())return kIOReturnNotResponding;
-    auto *page=IOBufferMemoryDescriptor::inTaskWithOptions(kernel_task,kIODirectionInOut,GpuPageBytes,GpuPageSize);
+    auto *page=IOBufferMemoryDescriptor::inTaskWithOptions(kernel_task,kIODirectionInOut,GpuPageBytes,GpuCpuPageSize);
     if(!page)return kIOReturnNoMemory;
     memset(page->getBytesNoCopy(),0,GpuPageBytes);
     char name[32]={};
@@ -112,30 +108,30 @@ IOReturn AGXDeviceUserClient::mount(task_t task)
     if(!connection_) {page->release();return kIOReturnNoMemory;}
     return (page_=page->createMappingInTask(task,0,kIOMapAnywhere|kIOMapReadOnly))?kIOReturnSuccess:kIOReturnNoMemory;
 }
-void AGXDeviceUserClient::close()
+void LiuqinGpuUserClient::close()
 {
     if(__atomic_exchange_n(&closed_,1,__ATOMIC_ACQ_REL))return;
     if(connection_)gDevice->close(connection_);
 }
-IOReturn AGXDeviceUserClient::clientClose()
+IOReturn LiuqinGpuUserClient::clientClose()
 {
     close();
     terminate();
     return kIOReturnSuccess;
 }
-void AGXDeviceUserClient::free()
+void LiuqinGpuUserClient::free()
 {
     if(connection_)gDevice->forget(connection_);
     OSSafeReleaseNULL(page_);
     IOUserClient::free();
 }
-IOReturn AGXDeviceUserClient::externalMethod(uint32_t selector,IOExternalMethodArguments *a,IOExternalMethodDispatch *,OSObject *,void *)
+IOReturn LiuqinGpuUserClient::externalMethod(uint32_t selector,IOExternalMethodArguments *a,IOExternalMethodDispatch *,OSObject *,void *)
 {
     if(!a || a->scalarInputCount || a->scalarOutputCount || a->structureInputDescriptor || a->structureOutputDescriptor)
         return kIOReturnBadArgument;
     return call(selector,a->structureInput,a->structureInputSize,a->structureOutput,a->structureOutputSize);
 }
-IOReturn AGXDeviceUserClient::call(uint32_t method,const void *in,uint32_t in_bytes,void *out,uint32_t out_bytes)
+IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_bytes,void *out,uint32_t out_bytes)
 {
     enum : uint16_t {Arrays=UINT16_MAX};               /* a header and its arrays, which the device measures */
     static const struct {uint16_t in,out;} sizes[GpuMethodCount]={
@@ -220,7 +216,7 @@ IOReturn GpuNewUserClient(IOService *provider,task_t task,void *security,uint32_
     *handler=nullptr;
     if(!gDevice)return kIOReturnNotReady;
     if(type!=GpuOpenType)return kIOReturnUnsupported;
-    auto *client=new AGXDeviceUserClient;
+    auto *client=new LiuqinGpuUserClient;
     if(!client)return kIOReturnNoMemory;
     IOReturn status=client->initWithTask(task,security,type,properties)?client->mount(task):kIOReturnNoResources;
     if(!status && !client->attach(provider))status=kIOReturnNoResources;
@@ -234,36 +230,13 @@ IOReturn GpuNewUserClient(IOService *provider,task_t task,void *security,uint32_
     return kIOReturnSuccess;
 }
 
-/* What the accelerator (AGXAccelerator, the board's) matches on. */
-class NativeAdrenoGpuPublished final : public IOService {
-    OSDeclareFinalStructors(NativeAdrenoGpuPublished)
-public:
-    IOReturn newUserClient(task_t task,void *security,UInt32 type,OSDictionary *properties,IOUserClient **handler) APPLE_KEXT_OVERRIDE
-    {return GpuNewUserClient(this,task,security,type,properties,handler);}
-};
-OSDefineMetaClassAndFinalStructors(NativeAdrenoGpuPublished,IOService)
-
-static void setBytes(const char *key,const void *bytes,unsigned count)
+IOReturn GpuPublish(GpuDevice *device,GpuDeviceConfig config,IOService *accelerator)
 {
-    if(OSData *data=OSData::withBytes(bytes,count)) {gService->setProperty(key,data);data->release();}
-}
-IOReturn GpuPublish(GpuDevice *device,GpuDeviceConfig config)
-{
-    auto *service=new NativeAdrenoGpuPublished;
-    if(!service || !service->init() || !service->attach(IOService::getPlatform())) {OSSafeReleaseNULL(service);return kIOReturnNoMemory;}
-    service->setName("NativeAdrenoGpu");
-    GpuSurfaceCachesStart(device,service,&config.services);
+    GpuSurfaceCachesStart(device,accelerator,&config.services);
     config.services.surface=findSurface;
     config.services.map=mapIn;config.services.unmap=unmap;config.services.page_done=pageDone;
     const IOReturn status=device->start(config);
-    if(status) {service->detach(IOService::getPlatform());service->release();return status;}
-    gService=service;
-    const NativeAdrenoPciBytes vendor=NativeAdrenoPciLe32(NativeAdrenoPciVendorQualcomm),chip=NativeAdrenoPciLe32(config.info.chip_id);
-    setBytes(NativeAdrenoPciVendorKey,vendor.b,sizeof vendor.b);
-    setBytes(NativeAdrenoPciDeviceKey,chip.b,sizeof chip.b);
-    __atomic_store_n(&gDevice,device,__ATOMIC_RELEASE);
-    service->registerService();
-    return kIOReturnSuccess;
+    if(!status)__atomic_store_n(&gDevice,device,__ATOMIC_RELEASE);
+    return status;
 }
 GpuDevice *GpuPublished() {return __atomic_load_n(&gDevice,__ATOMIC_ACQUIRE);}
-extern "C" void adreno830_board_status(const Adreno830Status *status) {if(GpuPublished())setBytes("Adreno830Status",status,sizeof *status);}

@@ -2,7 +2,8 @@
 """Build build/adreno740/libAdreno740.a for Xiaomi Pad 6 Pro (liuqin, SM8475 Adreno 730).
 
 Combines UniXNU's upstream ArmSmmu4K, AdrenoPM4, AdrenoFirmware, and generic NativeAdreno
-runtime objects with liuqin's SM8475 Adreno 730 hardware bring-up (drivers/LiuqinAdreno)
+runtime objects with liuqin's SM8475 Adreno 730 hardware bring-up (drivers/LiuqinAdreno),
+the kernel side of the Metal driver that boot-arg gpu-turnip=1 asks for (drivers/LiuqinGpu)
 and SHA-256-pinned A730 GMU/SQE/ZAP firmware blobs.
 """
 import hashlib
@@ -155,10 +156,13 @@ sources += [
     LIUQIN_ADRENO / 'LiuqinAdrenoPublish.cpp',
     LIUQIN_ADRENO / 'LiuqinMetalLog.cpp',
 ]
+LIUQIN_GPU = DEVICE / 'drivers/LiuqinGpu'
+sources += sorted(p for folder in ('.', 'core', 'kit') for p in (LIUQIN_GPU / folder).iterdir() if p.suffix in ('.c', '.cpp'))
 
 include_flags = [
     '-I', str(OUT),
     '-I', str(LIUQIN_ADRENO),
+    *(flag for folder in ('.', 'core', 'kit') for flag in ('-I', str(LIUQIN_GPU / folder))),
     '-I', str(ROOT / 'drivers/Adreno740'),
     '-I', str(ROOT / 'kits/ArmSmmu4K'),
     '-I', str(ROOT / 'kits/AdrenoPM4'),
@@ -174,7 +178,7 @@ include_flags = [
 objects = []
 for source in sources:
     recipe = c_recipe if source.suffix == '.c' else cxx_recipe
-    prefix = 'liuqin-' if source.parent == LIUQIN_ADRENO else ''
+    prefix = 'liuqin-' if source.is_relative_to(DEVICE / 'drivers') else ''
     obj = OUT / (prefix + source.stem + ('.kit.o' if source.suffix == '.c' else '.o'))
     command, i = [], 0
     while i < len(recipe['arguments']):
@@ -228,6 +232,19 @@ subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Wno-incompatible-sysroot'
                 '-c', OUT / 'liuqin-firmware.S', '-o', OUT / 'liuqin-firmware.o'], check=True)
 objects.append(OUT / 'liuqin-firmware.o')
 
+# drivers/LiuqinGpu calls these functions of the original IOSurface at their place in the reviewed collection, through stubs in kernel text
+# whose branches XnuPrelink sets once the text has its address, as build-adreno740-accelerator.py does for the original IOGPU's.
+surface = json.loads((DEVICE / 'scripts' / f"iosurface-{os.environ['UNIXNU_IPSW_BUILD']}.json").read_text())
+slide = int(surface['collection_slide'], 16)
+(OUT / 'iosurface-stubs.S').write_text('.text\n.p2align 2\n' + ''.join(
+    f'.globl {name}\n{name}:\n bti c\n b {name}.original\n' for name in surface['functions']))
+(OUT / 'iosurface-addresses.S').write_text(''.join(
+    f'.globl {name}.original\n.set {name}.original, {int(at, 16) + slide:#x}\n' for name, at in surface['functions'].items()))
+for part in ('iosurface-stubs', 'iosurface-addresses'):
+    subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Wno-incompatible-sysroot',
+                    '-c', OUT / f'{part}.S', '-o', OUT / f'{part}.o'], check=True)
+    objects.append(OUT / f'{part}.o')
+
 archive = OUT / 'libAdreno740.a'
 archive.unlink(missing_ok=True)
 subprocess.run(['xcrun', 'ar', 'rcs', archive, *objects], check=True)
@@ -242,6 +259,7 @@ required = (
     '_AdrenoFirmwarePlanGmu',
     '_PongAdrenoGmuStart',
     '_PongAdrenoStartZap',
+    '_liuqin_gpu_new_user_client',
 )
 missing = [s for s in required if f' T {s}' not in defined and f' S {s}' not in defined]
 if missing:

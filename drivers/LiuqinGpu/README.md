@@ -2,11 +2,25 @@
 
 The kernel side of a Metal driver that compiles Metal straight to Adreno instructions (the OnePlus Pad 2 Pro port's TurnipMetal), for `liuqin`'s Adreno 730.
 
-**Not in any image yet.** `board.toml` still builds the `m2v` backend; nothing here has run on a tablet.
+**Off by default, and never started on a tablet.** `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half (`TurnipMetal.bundle`) is not built yet, so with that argument nothing draws.
 
 - `core/`: buffers, surfaces, queues, events and recovery behind the ten calls of `gpu_abi.h`, from `drivers/soc/gpu/Sm8750Gpu/core` of [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), MIT. File names are kept, so a later version can be compared.
 - `kit/`: its page tables that take a table page when a map first needs one (`ArmSmmu4KPaged`), MIT.
-- `tests/`: its host tests, run by `scripts/check-gpu-core.py --unixnu <UniXNU core>`.
+- `LiuqinGpuHandOver`, `LiuqinGpuStart`: how the GPU gets here (below).
+- `tests/`: its host tests, and those of the hand-over, run by `scripts/check-gpu-core.py --unixnu <UniXNU core>`.
+
+## How the GPU gets here
+
+`drivers/LiuqinAdreno` starts the GMU, the CP and the ring as always. With `gpu-turnip=1`, `PongAdrenoCpStart()` then
+
+1. asks for coherent memory to be proven, and for a write of the CP to a page only privileged accesses reach: the ring and the fences are kept from programs that way;
+2. fills the shared space: the ring, the microcode and the fences at the addresses they have, zeros at address 0;
+3. writes that table into the context bank and runs a job there as a program would, a command buffer in snooped memory;
+4. registers `AGXAccelerator` with `TurnipMetal` as its plug-in. Its connections come here (`patches/unixnu/0010`).
+
+When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table back and the `m2v` driver has the GPU as without the argument. The IOSurface functions the core calls are not exported to the kernel; `scripts/iosurface-26C5035r.json` has their places in the one kernel collection this port boots.
+
+A hang the GPU reports, or a job that gets nowhere for 10 s, ends every program's waits. Starting the GPU again after that is not written yet.
 
 What differs from the source:
 

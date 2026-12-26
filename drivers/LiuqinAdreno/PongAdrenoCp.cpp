@@ -64,6 +64,8 @@ struct Device {
     PongZapState zap{};
     size_t bank_offset = 0;
     unsigned input_bits = 0, output_bits = 0;
+    unsigned slots[gpu_stream_count] = {};
+    uint32_t stream_off = 0;
     bool prepared = false, started = false, poisoned = false, irq_attached = false;
 };
 
@@ -182,6 +184,19 @@ static void interrupt(void *)
     const IOReturn status = gpu->irq.handle(&result);
     __atomic_fetch_add(&gpu->irq_count, 1, __ATOMIC_RELAXED);
     thread_wakeup(event_t(&gpu->irq_count));
+    if (LiuqinGpuStarted()) {
+        /* Only a CP that stands still ends the GPU (Linux a6xx_irq): what a program's command buffer does wrong otherwise is its own. The
+         * hang keeps firing, so from then on only fences do. */
+        const bool hang = status || (result.flags & NativeAdrenoIrqHang);
+        __atomic_fetch_or(&gpu->irq_cp_status, result.cp_status, __ATOMIC_RELAXED);
+        __atomic_fetch_or(&gpu->irq_protect_status, result.protect_status, __ATOMIC_RELAXED);
+        if (hang) {
+            gpu->ops.registers.write32(gpu->ops.registers.cookie, GEN7_RBBM_INT_0_MASK, 1u << 20);
+            gpu->ops.registers.barrier(gpu->ops.registers.cookie);
+        }
+        LiuqinGpuInterrupt(result.flags & NativeAdrenoIrqFence, hang);
+        return;
+    }
     if (!status)
         native_adreno_gpu_interrupt(result.status);
     if (status || (result.flags & NativeAdrenoIrqFatal)) {
@@ -237,6 +252,41 @@ static bool wait_bootstrap(uint32_t wptr, const char *phase)
          (uint64_t(rd(GEN7_RBBM_STATUS)) << 32) | rd(GEN7_CP_HW_FAULT));
     (void)faulted();
     return false;
+}
+
+/* What LiuqinGpu's core asks of the board (LiuqinGpuBoard.h). */
+static bool shared_wait(uint32_t fence)
+{
+    const NativeAdrenoRingClock clock{nullptr, now, idle};
+    uint32_t observed = 0;
+    return gpu->ring.wait(fence, &clock, 500000, &observed) == NativeAdrenoRingFenceComplete;
+}
+static uint32_t shared_fault(uint64_t *address)
+{
+    const uint32_t cp = __atomic_exchange_n(&gpu->irq_cp_status, 0, __ATOMIC_RELAXED);
+    if (cp) note("CP error", cp, __atomic_exchange_n(&gpu->irq_protect_status, 0, __ATOMIC_RELAXED), rd(GEN7_CP_HW_FAULT));
+    uint32_t fault[4] = {};
+    if (NativeAdrenoGpuContextObject()->endFault(fault)) return 0;
+    if (fault[0]) *address = (uint64_t(fault[2]) << 32) | fault[1];
+    return fault[0];
+}
+static IOReturn shared_cut(void *)
+{
+    IOReturn status = kIOReturnSuccess;
+    for (const unsigned slot : gpu->slots)
+        if (!sw(0xc00 + 4 * slot, gpu->stream_off)) status = kIOReturnIOError;
+    return status;
+}
+static uint64_t shared_progress()
+{
+    return (uint64_t(rd(GEN7_CP_RB_RPTR)) << 40) ^ (uint64_t(rd(GEN7_CP_IB1_REM_SIZE)) << 32) ^ rd(GEN7_CP_IB1_BASE);
+}
+static void shared_stuck()
+{
+    note("GPU stuck: ring, status", 1, (uint64_t(rd(GEN7_CP_RB_RPTR)) << 32) | rd(GEN7_CP_RB_WPTR),
+         (uint64_t(rd(GEN7_RBBM_STATUS)) << 32) | rd(GEN7_RBBM_INT_0_STATUS));
+    note("GPU stuck: IB1, CP fault", rd(GEN7_CP_IB1_REM_SIZE), (uint64_t(rd(GEN7_CP_IB1_BASE_HI)) << 32) | rd(GEN7_CP_IB1_BASE),
+         (uint64_t(rd(GEN7_CP_HW_FAULT)) << 32) | rd(GEN7_CP_INTERRUPT_STATUS));
 }
 
 /* CP_MEMCPY of one page, then CP_WAIT_MEM_WRITES. */
@@ -431,6 +481,72 @@ static bool hardware_init()
     __asm__ volatile("dsb sy" ::: "memory");
     return !gpu->poisoned;
 }
+
+/* The shared address space of LiuqinGpu keeps the ring and the fences from the programs with pages only privileged accesses reach. The CP's
+ * are (CP_APRIV_CNTL above); this sees it, on the table in use, before anything depends on it. */
+static bool privileged_write(NativeAdrenoVm *vm)
+{
+    constexpr uint64_t iova = 0x18000000;
+    constexpr uint32_t word = 0x730a9a11;
+    NativeAdrenoMemory memory;
+    uint64_t handle = 0;
+    auto status = memory.allocate(PAGE_SIZE, gpu->output_bits, true, PAGE_SIZE);
+    if (!status) status = memory.makeWriteCombined();
+    if (!status) status = vm->map(&memory, 0, iova, ArmSmmu4KRead | ArmSmmu4KWrite | ArmSmmu4KPrivileged, 0, 2, &handle);
+    uint32_t words[4] = {0, uint32_t(iova), uint32_t(iova >> 32), word}, fence = 0;
+    if (!status && (AdrenoPM4Type7(0x3d, 3, words) != AdrenoPM4Success || gpu->ring.submit(words, 4, &fence))) status = kIOReturnIOError;
+    if (!status && !shared_wait(fence)) status = kIOReturnTimeout;
+    uint64_t address = 0;
+    const uint32_t fault = shared_fault(&address);
+    const uint32_t seen = status ? 0 : *static_cast<volatile uint32_t *>(memory.mapping());
+    note("CP privileged write", unsigned(status), (uint64_t(seen) << 32) | fault, address);
+    if (handle && vm->unmap(handle)) return false;
+    (void)memory.release();
+    return !status && !fault && seen == word;
+}
+
+static LiuqinGpuBuffer shared_buffer(unsigned index)
+{
+    return {gpu->gpu_buffers[index].physical, gpu->gpu_buffers[index].bytes, gpu->gpu_buffers[index].iova};
+}
+/* The GPU to LiuqinGpu's core. back: it can still be given to the other driver. */
+static IOReturn start_shared(NativeAdrenoVm *vm, bool *back)
+{
+    *back = true;
+    if (!gpu->ops.smmu.read64 || !gpu->ops.smmu.write64 || !native_adreno_io_coherent) return kIOReturnUnsupported;
+    if (!privileged_write(vm)) return kIOReturnNotPermitted;
+    gpu->ring.setTimeline(false);
+    LiuqinGpuBoard board = {};
+    board.ring = &gpu->ring;
+    board.smmu = &gpu->ops.smmu;
+    board.context_offset = gpu->bank_offset;
+    board.input_bits = gpu->input_bits;
+    board.output_bits = gpu->output_bits;
+    board.microcode = shared_buffer(0);
+    board.ring_memory = shared_buffer(1);
+    board.fences = shared_buffer(2);
+    board.power_up = shared_buffer(3);
+    board.scratch = shared_buffer(4);
+    board.fence = reinterpret_cast<const volatile uint32_t *>(gpu->gpu_cpu[2]) + 1;
+    const size_t slot = gpu->gpu_buffers[4].bytes - sizeof(uint64_t);
+    board.clock_slot = reinterpret_cast<volatile uint64_t *>(gpu->gpu_cpu[4] + slot);
+    board.clock_iova = gpu->gpu_buffers[4].iova + slot;
+    board.gmem_base = GmemBaseIova;
+    board.uche_trap_base = 0x1fffffffff000ULL;
+    board.chip_id = PongAdrenoChipId;
+    board.gmem_bytes = PongAdrenoGmemBytes;
+    board.highest_bank_bit = PongAdrenoHighestBankBit;
+    board.ubwc_swizzle = 6;
+    board.ubwc_version = 4;
+    board.macrotile_mode = 1;
+    board.wait = shared_wait;
+    board.fault = shared_fault;
+    board.cut = shared_cut;
+    board.progress = shared_progress;
+    board.stuck = shared_stuck;
+    board.note = note;
+    return PongAdrenoPublishShared(&board, back);
+}
 } // namespace
 
 IOReturn PongAdrenoCpPrepare(const PongCpOps *ops)
@@ -475,6 +591,8 @@ IOReturn PongAdrenoCpPrepare(const PongCpOps *ops)
         if (!valid && !leased) slots[found++] = i;
     }
     if (found != gpu_stream_count) return failed("FAIL GPU stream slots", kIOReturnNoResources, found, count);
+    memcpy(gpu->slots, slots, sizeof(slots));
+    gpu->stream_off = 0x20000u | (ex ? 1024u : 0u);
     const size_t bank = size_t(pages) * 4096;
     gpu->bank_offset = bank;
     if (!sw(bank, 0) || sr(bank)) return failed("FAIL GPU bank off", kIOReturnIOError, sr(bank));
@@ -617,6 +735,21 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
     note(coherence.proven ? "GPU sees CPU caches" : "GPU does not see CPU caches", unsigned(coherence.status),
          (uint64_t(coherence.attempts) << 32) | coherence.stale_lines,
          (uint64_t(coherence.read) << 32) | (coherence.written << 16) | coherence.written_memory);
+    /* gpu-turnip=1: the driver that compiles Metal itself (drivers/LiuqinGpu). What fails before the GPU is on its table leaves this one. */
+    unsigned turnip = 0;
+    PE_parse_boot_argn("gpu-turnip", &turnip, sizeof(turnip));
+    if (turnip) {
+        bool back = true;
+        status = start_shared(vm, &back);
+        const uint32_t fatal = __atomic_load_n(&gpu->irq_fatal, __ATOMIC_ACQUIRE);
+        note("GPU on the shared space", unsigned(status), back, fatal);
+        if (fatal) {
+            /* Until the hand-over interrupt() took it for the end of the GPU and masked every class. The other driver would not take it. */
+            back = false;
+            if (!status) status = gpu->irq.programMask(nullptr);
+        }
+        if (!status || !back) return status;
+    }
     openCpAperture();
     const uint64_t va_size = gpu->input_bits > 32 ? (UINT64_C(1) << gpu->input_bits) - GpuClientVaStart : 0;
     gpu->backend = {

@@ -2,6 +2,7 @@
 #pragma once
 #include "PongAdrenoGmu.h"
 #include "NativeAdrenoUserClient.h"
+#include "LiuqinGpuBoard.h"
 struct PongCpOps {
     NativeAdrenoRingIo registers;
     ArmSmmu4KIo smmu;
@@ -32,3 +33,5 @@ PongCoherence PongAdrenoTryCoherence(NativeAdrenoVm *,bool (*copy_page)(uint64_t
 IOReturn PongAdrenoCpPrepare(const PongCpOps *);
 IOReturn PongAdrenoCpStart(PongGpuGmuDevice *);
 bool PongAdrenoPublishClient(PongCpBackend *);
+/* The driver of drivers/LiuqinGpu instead. back: whether the GPU can still be given to PongAdrenoPublishClient after a failure. */
+IOReturn PongAdrenoPublishShared(const LiuqinGpuBoard *, bool *back);

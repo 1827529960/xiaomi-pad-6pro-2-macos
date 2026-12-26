@@ -6,10 +6,11 @@ class IOService;
 class IOUserClient;
 class OSDictionary;
 
-/* Starts the device with IOKit's side of the services (surfaces, mappings) and publishes it: programs can open it from here on. */
-IOReturn GpuPublish(GpuDevice *,GpuDeviceConfig);
+/* Starts the device with IOKit's side of the services (surfaces, mappings) and lets programs open it through the accelerator, which the
+ * caller registers after this. */
+IOReturn GpuPublish(GpuDevice *,GpuDeviceConfig,IOService *accelerator);
 /* The device once it is published. */
 GpuDevice *GpuPublished();
-/* IOService::newUserClient of a service that stands for the GPU. */
+/* IOService::newUserClient of the accelerator, for the connections of GpuOpenType. */
 IOReturn GpuNewUserClient(IOService *provider,task_t,void *security,uint32_t type,OSDictionary *properties,IOUserClient **);
 #endif

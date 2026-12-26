@@ -54,6 +54,8 @@ public:
     IOReturn reserve(GpuRange *,uint64_t bytes,uint64_t kept=0);
     IOReturn reserveAt(GpuRange *,uint64_t iova,uint64_t bytes);
     IOReturn map(GpuRange *,const GpuMemory &,GpuAccess);
+    /* The board's own memory, one contiguous run as long as the range. */
+    IOReturn map(GpuRange *,uint64_t physical,GpuAccess);
     /* The one page of the object, all over the range. */
     IOReturn fill(GpuRange *,const GpuMemory &page,GpuAccess);
     /* When this returns the GPU no longer reaches the pages. It may wait for a recovery. */
