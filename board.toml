@@ -163,6 +163,12 @@
   "dyld_shared_cache_arm64e.03,5dfde50,c332082a,e303162a",
   "appstoreagent,6d3388,412a009021801f91,c12a009021803391",
   "dyld_shared_cache_arm64e.11,7389ac4,cbce2794,7bd32294",
+  # loginwindow tries for 10 s to have WindowServer tell it of the display's sleep, which is what locks the screen, and then never
+  # again. In starts 10 and 11 WindowServer, busy with the start, took 16 s, and setting the clock counted as two days: no password
+  # after a sleep. These two branches keep it trying, twice a second, until it is told (arm64e slice, LWRegisterForSleepWakeNotifications:
+  # 7a53c b.pl past the wait -> nop; 7a5f0 b.mi to the next attempt -> b).
+  "loginwindow,7e53c,65050054,1f2003d5",
+  "loginwindow,7e5f0,44b1ff54,8afdff17",
 ]
 
 ["payload"."runtime"]
@@ -208,6 +214,9 @@
 
 ["adt"."product"."string"]
 "model" = "K114cAP"
+# The device's name in macOS's About page and in the status display; a name only.
+"product-name" = "Xiaomi Pad 6 Pro"
+"product-description" = "Xiaomi Pad 6 Pro"
 # The chip's name: XNU's machdep.cpu.brand_string, and "Chip" in macOS's About page and System Information, which said Unknown. A name only:
 # hw.cpufamily stays unknown, so that nothing takes this for an Apple chip with Apple's instructions (as UniXNU-sheng 58f8ebb).
 "product-soc-name" = "Snapdragon 8+ Gen 1"

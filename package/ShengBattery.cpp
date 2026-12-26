@@ -27,6 +27,7 @@ extern "C" {
 #include "ShengAdsp.h"
 #include "ShengBattmgr.h"
 #include "ShengChargeAuth.h"
+#include "LiuqinStatus.h"
 }
 
 extern "C" void qcom_dwc3_vbus(int) __attribute__((weak_import));
@@ -60,7 +61,9 @@ namespace {
 // The keyboard thread only writes atomics. This service and its event source live for the platform lifetime.
 volatile int gKeyboardAttached = -1;
 IOInterruptEventSource *volatile gKeyboardInbox;
+volatile int gWatched;   // someone looks at the power figures (sheng_battery_watch)
 constexpr uint32_t kRequestMs = 2000, kRefreshMs = 60000, kSlowEvery = 10, kRing = 16, kMessage = 560;
+constexpr uint64_t kWatchMs = 3000;
 uint64_t chargeNowMs() {uint64_t ns; absolutetime_to_nanoseconds(mach_absolute_time(), &ns); return ns / 1000000;}
 void chargeRandom(void *bytes, uint32_t count) {read_random(bytes, count);}
 void chargeHmac(const uint8_t *key, uint32_t keyBytes, const uint8_t *message, uint32_t bytes, uint8_t digest[32]) {
@@ -86,6 +89,7 @@ class ShengBattery : public IOPMPowerSource {
     volatile uint32_t channelUp = 0, channelChanged = 0, channelLost = 0;
     bool wasUp = false, published = false;
     uint32_t refreshes = 0;
+    uint64_t lastRefreshMs = 0;
     ShengBattmgr bm;
     ShengChargeAuth auth;
     bool chargeAuthEnabled = true;
@@ -184,6 +188,22 @@ class ShengBattery : public IOPMPowerSource {
         if (symbol) setPSProperty(symbol, value ? kOSBooleanTrue : kOSBooleanFalse);
         OSSafeReleaseNULL(symbol);
     }
+    // macOS's own name for what flows in and out, which status displays read. The firmware reports the USB port's voltage and current.
+    void telemetry(const ShengBatterySnapshot &s) {
+        const bool usb = (bm.valid >> BmUsbVoltage) & 1 && (bm.valid >> BmUsbCurrent) & 1;
+        const int mv = usb ? bm.value[BmUsbVoltage] / 1000 : 0, ma = usb ? bm.value[BmUsbCurrent] / 1000 : 0;
+        const lq_power p = lq_power_flow(s.external, mv, ma, s.voltage_mv, s.current_ma);
+        const struct {const char *key; int64_t value;} rows[5] = {{"SystemVoltageIn", s.external ? mv : 0},
+            {"SystemCurrentIn", s.external ? ma : 0}, {"SystemPowerIn", p.in_mw}, {"BatteryPower", p.battery_mw}, {"SystemLoad", p.load_mw}};
+        OSDictionary *values = OSDictionary::withCapacity(5);
+        const OSSymbol *key = OSSymbol::withCString("PowerTelemetryData");
+        for (unsigned i = 0; values && i < 5; ++i) {
+            OSNumber *n = OSNumber::withNumber((unsigned long long)rows[i].value, 64);
+            if (n) {values->setObject(rows[i].key, n); n->release();}
+        }
+        if (values && key) setPSProperty(key, values);
+        OSSafeReleaseNULL(values); OSSafeReleaseNULL(key);
+    }
     void recordRaw() {
         static const int fields[8] = {BmCapacity, BmGauge1Remaining, BmGauge1Full, BmGauge2Remaining, BmGauge2Full, BmTemperature, BmCurrent, -1};
         for (unsigned i = 0; i < 7; ++i) native_battery_raw[i] = (bm.valid >> fields[i]) & 1 ? bm.value[fields[i]] : -999999;
@@ -242,6 +262,7 @@ class ShengBattery : public IOPMPowerSource {
             OSSafeReleaseNULL(key);
             adapter->release();
         }
+        telemetry(s);
         native_battery_stats[1] = s.percent; native_battery_stats[2] = s.voltage_mv; native_battery_stats[3] = s.current_ma;
         native_battery_stats[4] = s.temperature;
         native_battery_stats[5] = s.present | s.external << 1 | s.charging << 2 | s.fully_charged << 3 | bm.enabled << 4;
@@ -329,6 +350,11 @@ class ShengBattery : public IOPMPowerSource {
         const int attached = __atomic_load_n(&gKeyboardAttached, __ATOMIC_ACQUIRE);
         if (self->wasUp && attached >= 0) {
             sheng_battmgr_keyboard(&self->bm, attached);
+            self->pump();
+        }
+        if (__atomic_exchange_n(&gWatched, 0, __ATOMIC_ACQ_REL) && self->wasUp && chargeNowMs() - self->lastRefreshMs >= kWatchMs) {
+            self->lastRefreshMs = chargeNowMs();
+            sheng_battmgr_refresh(&self->bm, 0);
             self->pump();
         }
         for (;;) {
@@ -427,6 +453,14 @@ public:
     }
 };
 OSDefineMetaClassAndStructors(ShengBattery, IOPMPowerSource)
+
+// The readings are a minute old at most. While someone looks (LiuqinStatus.cpp calls this with each look), they are at most three seconds
+// old: a refresh is asked for here and done on the work loop.
+extern "C" void sheng_battery_watch(void) {
+    IOInterruptEventSource *inbox = __atomic_load_n(&gKeyboardInbox, __ATOMIC_ACQUIRE);
+    if (!inbox || __atomic_exchange_n(&gWatched, 1, __ATOMIC_ACQ_REL)) return;
+    inbox->interruptOccurred(nullptr, nullptr, 0);
+}
 
 // Called by BatteryProbe.cpp once this file's classes are registered.
 extern "C" void sheng_battery_start(void) {

@@ -683,6 +683,7 @@ static void gpu_dcvs_loop(void *, wait_result_t)
     unsigned cur = PongAdrenoPowerLevelCount; // started at top (level 13 = 900 MHz)
     native_gpu_dcvs[0] = 1;
     native_gpu_dcvs[1] = cur;
+    native_gpu_dcvs[6] = mhz[PongAdrenoPowerLevelCount];
 
     uint64_t last_busy = gmu_busy_ticks();
     uint64_t last_t = mach_absolute_time();

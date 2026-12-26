@@ -35,7 +35,8 @@ static inline unsigned lq_gpu_level_for(const uint32_t *mhz, unsigned top, uint6
 }
 
 /* The level after a window of `ns` that was busy for `busy_ns` at level `cur`: two thirds busy is the aim. Up at once, to the top when
- * the span was over 85 % busy or the GPU worked for 50 ms without a break; down one level at a time. */
+ * the span was over 85 % busy or the GPU worked for 50 ms without a break; down one level at a time, as soon as the next lower one
+ * would have done for all of the last sixteen windows. */
 static inline unsigned lq_gpu_level_next(struct lq_gpu_load *s, const uint32_t *mhz, unsigned top, unsigned floor, unsigned cur,
                                          uint64_t busy_ns, uint64_t ns)
 {
@@ -60,8 +61,8 @@ static inline unsigned lq_gpu_level_next(struct lq_gpu_load *s, const uint32_t *
 
     unsigned want = cur;
     if (busy * 100 > all * 85 || s->run_ns >= 50000000ull) want = top;
-    else if (lq_gpu_level_for(mhz, top, need * 11 / 10) > cur) want = lq_gpu_level_for(mhz, top, need * 11 / 10);
-    else if (cur > floor && peak * 100 <= (uint64_t)mhz[cur - 1] * 85) {
+    else if (need > mhz[cur]) want = lq_gpu_level_for(mhz, top, need);
+    else if (cur > floor && peak <= mhz[cur - 1]) {
         if (++s->down >= LQ_GPU_DOWN) want = cur - 1;
         else return cur;
     }

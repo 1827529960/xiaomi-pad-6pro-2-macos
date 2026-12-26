@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// The ErhaiStatus device profile of the Xiaomi Pad 6 Pro: ~/Library/Application Support/ErhaiStatus/profile.json5 on the tablet. The
+// format is docs/PROFILE.md of https://github.com/yzddmr6/ErhaiStatus. A driver that renames a property named here changes this file in
+// the same commit (scripts/check-status.py compares them).
+{
+  schema: 1,
+  // The device name is the device tree's /product product-name (board.toml).
+  device: { symbol: "ipad.landscape" },
+  hardware: {
+    // The fastest first, whatever the order below.
+    cluster_names: { en: ["1P Prime", "3P Perf", "4E Eff"], "zh-Hans": ["1P 超大", "3P 性能", "4E 能效"] },
+    // package/LiuqinStatus.cpp
+    cluster_freq: { iokit: "LiuqinStatus", key: "cpu{i}-mhz" },
+    cluster_max_freq: { iokit: "LiuqinStatus", key: "cpu{i}-max-mhz" },
+    cpu_temp: { iokit: "LiuqinStatus", key: "cpu-temp-mc", scale: 0.001 },
+    gpu_name: "Adreno 730",
+    // The panel shows "limit / maximum": here the clock the governor has the GPU at, over its highest.
+    gpu_max_freq: { iokit: "LiuqinStatus", key: "gpu-max-mhz" },
+    gpu_limit_freq: { iokit: "LiuqinStatus", key: "gpu-mhz" },
+    gpu_temp: { iokit: "LiuqinStatus", key: "gpu-temp-mc", scale: 0.001 },
+    refresh_rate: { iokit: "LiuqinStatus", key: "refresh-hz" },
+    // package/AppleARMBacklight.cpp
+    brightness: { iokit: "ShengBacklight", key: "IODisplayParameters/brightness" },
+    // The Wi-Fi interface is an Ethernet one to macOS (drivers/LiuqinWifi).
+    network_classes: { ShengWifiInterface: "wifi" },
+  },
+  // No Android here: its data partition holds macOS now, and Android's recovery would offer to erase it.
+  boot_switch: {
+    iokit: "LiuqinStatus",
+    request: "request-next",
+    pending: "pending-next",
+    cancel_value: "none",
+    targets: [{ id: "fastboot", label: "Fastboot", symbol: "wrench.and.screwdriver" }],
+  },
+}

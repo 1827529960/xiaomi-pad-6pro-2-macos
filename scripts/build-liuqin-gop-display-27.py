@@ -748,7 +748,7 @@ if (BLUETOOTH / 'include/qbt.h').is_file():
         ['python3', DEVICE / 'scripts/build-qca-bluetooth.py', BLUETOOTH, board_dir / 'qca-bluetooth', '--tree', ROOT],
         text=True).splitlines() if line.startswith('OBJ ')]
     print('Bluetooth (liuqin QCA6490): BluetoothProbe + QcaBluetooth (QCA_WCN6855)')
-for stem in ('AppleARMBacklight', 'ShengBattery', 'ShengAudioService', 'ThermalLevel'):
+for stem in ('AppleARMBacklight', 'ShengBattery', 'ShengAudioService', 'ThermalLevel', 'LiuqinStatus'):
     compile_cpp(KITS / (stem + '.cpp'), board_dir / (stem + '.o'))
     run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', f'--globalize-symbol=__GLOBAL__sub_I_{stem}.cpp',
          board_dir / (stem + '.o'), board_dir / (stem + '.late.o')])
@@ -1126,6 +1126,8 @@ sources = [
     KITS / 'CrashReportText.h',
     KITS / 'BatteryProbe.cpp',
     KITS / 'ShengBattery.cpp',
+    KITS / 'LiuqinStatus.cpp',
+    KITS / 'LiuqinStatus.h',
     KITS / 'AudioProbe.cpp',
     KITS / 'ShengAudioService.cpp',
     KITS / 'ShengAudioAbi.h',

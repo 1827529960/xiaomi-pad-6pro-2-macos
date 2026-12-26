@@ -8,6 +8,7 @@
 #include <sys/fcntl.h>
 #include <sys/stat.h>
 #include <pexpert/pexpert.h>
+#include "LaunchSwitches.h"
 
 extern void boot_log_startup_result(const char *, int) __attribute__((weak_import));
 static int policy_step(const char *stage, int result) {
@@ -98,7 +99,7 @@ char PE_builtin_boot_args[]="owner-staged-apps=1 owner-dataprotect=1 uefi-watchd
 static const char macos_disabled_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
  "com.apple.ReportMemoryException";
 #endif
-static char policy[6144],jobs[200],enable_jobs[200];
+static char policy[6144],jobs[200],enable_jobs[200],kept[16384];
 volatile int sheng_watchdog_policy_status=-1;
 
 // setup=1 or data-reset=2 (the install entry's "show Hello" choice): remove Setup's completion flags once, so this boot shows the Hello page.
@@ -139,6 +140,27 @@ static int job_in_list(const char *list,const char *start,size_t len) {
   p=*q?q+1:q;
  }
  return 0;
+}
+
+// The switches of an earlier start, with what the owner turned on or off since: 1 when they already hold this policy. The path is at scratch.
+static int launch_policy_kept(proc_t p,uint64_t scratch) {
+ int32_t fd=-1,result=0;
+ size_t got=0;
+ struct stat64 st={0};
+ struct open_args op={.path=scratch,.flags=O_RDONLY|O_NOFOLLOW};
+ if(open(p,&op,&fd))return 0;
+ struct fstat64_args sa={.fd=fd,.ub=scratch+0x800};
+ int good=!sys_fstat64(p,&sa,&result) && !copyin(sa.ub,&st,sizeof(st)) && S_ISREG(st.st_mode) && !st.st_uid && !st.st_gid && (st.st_mode&0777)==0644;
+ while(good) {
+  struct read_args rd={.fd=fd,.cbuf=scratch+0x200,.nbyte=0x1f0};
+  user_ssize_t part=0;
+  if(read(p,&rd,&part) || part<0 || got+(size_t)part>sizeof(kept) || copyin(scratch+0x200,kept+got,(size_t)part))good=0;
+  else if(!part)break;
+  else got+=(size_t)part;
+ }
+ struct close_args cl={.fd=fd};
+ sys_close(p,&cl,&result);
+ return good && launch_switches_kept(kept,got,policy);
 }
 
 int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
@@ -199,8 +221,12 @@ int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
  error=POLICY_CALL("launch policy mkdir", mkdir(p,&md,&result));
  if(error && error!=EEXIST)goto done;
  if((error=copyout(path,scratch,strlen(path)+1)))goto done;
- // With persistent Data the previous boot's file is there: this policy is rewritten in place on every boot (it must follow the
- // boot arguments). Symlinks are still refused (O_NOFOLLOW) and the fstat check below insists on a root-owned regular file.
+ if(launch_policy_kept(p,scratch)) {
+  printf("launch policy: the switches of the last start stay, the owner's among them\n");
+  goto done;
+ }
+ // With persistent Data the previous boot's file is there. It stays while it holds this policy, and is rewritten in place when the
+ // boot arguments ask for another one: that loses what the owner switched. Symlinks are still refused (O_NOFOLLOW) and the fstat check below insists on a root-owned regular file.
  struct open_args op={.path=scratch,.flags=O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,.mode=0644};
  if((error=POLICY_CALL("launch policy open", open(p,&op,&result))))goto done;
  fd=result;

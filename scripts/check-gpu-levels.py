@@ -52,8 +52,11 @@ int main(void) {
         // The desktop of 2026-12-26: 43 frames a second of 8.1 ms at 900 MHz (35 % busy there).
         struct run r = play(kTop, 8100, 23200, 20, window);
         check(r.highest < kTop && r.mean >= 515 && r.mean <= 765, "the desktop's frames leave the top level");
-        check(r.busy < 60, "and the GPU still rests between them");
+        check(r.busy < 65, "and the GPU still rests between them");
         check(play(kFloor, 8100, 23200, 20, window).highest <= 10, "also when it starts from the floor");
+        // A video in the settings page on 2026-12-26: 57 frames a second of 10 ms (57 % busy at 900 MHz).
+        r = play(kTop, 10000, 17500, 20, window);
+        check(r.mean >= 765 && r.mean <= 862 && r.busy < 70, "a video leaves the top level too");
         // Lighter: 30 frames a second of 3 ms.
         r = play(kTop, 3000, 33300, 20, window);
         check(r.level == kFloor && r.mean == kMHz[kFloor], "a light desktop comes down to the floor");

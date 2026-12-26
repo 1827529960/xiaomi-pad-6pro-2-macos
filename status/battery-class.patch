@@ -1,0 +1,16 @@
+Read the battery by the class every battery service has.
+
+IOPMPowerSource is what AppleSmartBattery and this tablet's ShengBattery both are; the name AppleSmartBattery itself belongs to Apple's
+kext in the kernel collection.
+
+--- a/src/SystemMetrics.m
++++ b/src/SystemMetrics.m
+@@ -178,7 +178,7 @@
+     _skinTemp = [profile source:kErhaiSlotSkinTemp];
+     _refreshRate = [profile source:kErhaiSlotRefreshRate];
+     _brightness = [profile source:kErhaiSlotBrightness];
+-    _battery = [[ErhaiService alloc] initWithClass:@"AppleSmartBattery"];
++    _battery = [[ErhaiService alloc] initWithClass:@"IOPMPowerSource"];
+     _kernelRelease = readSysctlString("kern.osrelease");
+     struct timeval bt = {0};
+     size_t btSize = sizeof(bt);

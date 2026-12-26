@@ -52,6 +52,9 @@ char native_cpufreq_row[120];
 volatile uint32_t native_cpufreq_stage;
 // Mode 4, per domain over the last 10 s: level changes, mean MHz, mean busy % of the busiest CPU
 volatile uint32_t native_cpufreq_gov[9];
+// Mode 4, per domain the sum of MHz x ns since the governor started, the ns it covers, and the highest level in MHz (LiuqinStatus.cpp)
+volatile uint64_t native_cpufreq_sum[3], native_cpufreq_sum_ns;
+volatile uint32_t native_cpufreq_max[3];
 // Mode 4: touch boosts started since boot
 volatile uint32_t native_cpufreq_boosts;
 // Mode 4: frame floors started, 16 ms windows spent in one
@@ -291,6 +294,7 @@ void governorThread(void *, wait_result_t) {
                 w.preKHz = (rd32(w.va, kRegDomainState) & 0xff) * kXoKHz;
                 cur[d] = l.count - 1;
                 setLevel(d, cur[d]);
+                native_cpufreq_max[d] = l.khz[l.count - 1] / 1000;
                 ready[d] = true;
             }
             unsigned want = l.count - 1;
@@ -333,12 +337,14 @@ void governorThread(void *, wait_result_t) {
                 down[d] = 0;
             }
             khzNs[d] += (uint64_t)l.khz[cur[d]] / 1000 * ns;
+            native_cpufreq_sum[d] = native_cpufreq_sum[d] + (uint64_t)l.khz[cur[d]] / 1000 * ns;
             busyNs[d] += busy[d] * ns / 10;
             rec.vote_mhz[d] = (uint16_t)(l.khz[cur[d]] / 1000);
             rec.state_mhz[d] = (uint16_t)((rd32(w.va, kRegDomainState) & 0xff) * kXoKHz / 1000);
             rec.busy_pm[d] = (uint16_t)busy[d];
         }
         IOLockUnlock(gLock);
+        __atomic_store_n(&native_cpufreq_sum_ns, native_cpufreq_sum_ns + ns, __ATOMIC_RELEASE);
         if (native_cpufreq_rec *ring = native_cpufreq_ring) {
             const uint32_t n = __atomic_fetch_add(&native_cpufreq_count, 1u, __ATOMIC_RELAXED);
             ring[n & (kCpuFreqRing - 1)] = rec;
