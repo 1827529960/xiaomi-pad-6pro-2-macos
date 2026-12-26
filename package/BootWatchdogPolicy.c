@@ -8,7 +8,6 @@
 #include <sys/fcntl.h>
 #include <sys/stat.h>
 #include <pexpert/pexpert.h>
-#include "LaunchSwitches.h"
 
 extern void boot_log_startup_result(const char *, int) __attribute__((weak_import));
 static int policy_step(const char *stage, int result) {
@@ -81,25 +80,20 @@ static const char lite_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
 // background as a flat gradient with zero clouds or particles. The kernel compares each name with proc_best_name and
 // keeps 255 bytes of the list; a name with a space (the "AirPlay Receiver" app) cannot be listed, as the boot arguments
 // are split at spaces.
-// ReportMemoryException is off: small daemons cross their advisory memory limits here, and it wrote a diagnostic for each
-// crossing at up to 62% of a CPU (macOS cd43/cd44).
+// macOS gets no list of its own. Its launchd starts watchdogd (liuqin's starts 4 to 12) and ReportMemoryException (5 to 12) whatever
+// disabled.plist says of them, and drops them from the file when it next writes it; writing the file at every start only undid what the
+// owner had switched there, Remote Login among it. disable-watchdogd=1, disable-jobs= and enable-jobs= on the command line still write it.
 char PE_builtin_boot_args[]="owner-staged-apps=1 owner-dataprotect=1 uefi-watchdog=1 "
-#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
-    "disable-jobs=com.apple.ReportMemoryException "
-#else
+#if !(defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX)
     "disable-jobs=com.apple.cameracaptured,com.apple.ReportMemoryException "
 #endif
     "sched_preemption_disable_debug_mode=0 interrupt-masked-debug-mode=0 validation_disables=0x11040"
 #if XNU_TARGET_OS_OSX
     " timebase-user=1 cs-lazy=1 keyboard-lone=1 armcpu-edge=1 boot-payload-release=1 thermal=1 thermal-ms=100 thermal-level=1 cpufreq-boost=1 board-clock=7 gpu-pool=0 acm_fastsim=1 exec-env=iconservicesagent:CI_ENABLE_MPS=0 vmm-hide=adid,fairplayd,fairplaydeviceidentityd,akd,corebrightnessd,apsd,identityservicesd,imagent,AirPlayXPCHelper,AirPlayUIAgent,sharingd,rapportd,ControlCenter,wifip2pd,Weather,WeatherWidget"
-    " gpu-owned-coherent=1 gpu-bundle-system=1 disable-watchdogd=1 offline-legacy-cpu-present=1 platform-sleep=1 gop-timed-present=1 kernel_stack_pages=2"
+    " gpu-owned-coherent=1 gpu-bundle-system=1 offline-legacy-cpu-present=1 platform-sleep=1 gop-timed-present=1 kernel_stack_pages=2"
 #endif
     ;
-#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
-static const char macos_disabled_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
- "com.apple.ReportMemoryException";
-#endif
-static char policy[6144],jobs[200],enable_jobs[200],kept[16384];
+static char policy[6144],jobs[200],enable_jobs[200];
 volatile int sheng_watchdog_policy_status=-1;
 
 // setup=1 or data-reset=2 (the install entry's "show Hello" choice): remove Setup's completion flags once, so this boot shows the Hello page.
@@ -142,27 +136,6 @@ static int job_in_list(const char *list,const char *start,size_t len) {
  return 0;
 }
 
-// The switches of an earlier start, with what the owner turned on or off since: 1 when they already hold this policy. The path is at scratch.
-static int launch_policy_kept(proc_t p,uint64_t scratch) {
- int32_t fd=-1,result=0;
- size_t got=0;
- struct stat64 st={0};
- struct open_args op={.path=scratch,.flags=O_RDONLY|O_NOFOLLOW};
- if(open(p,&op,&fd))return 0;
- struct fstat64_args sa={.fd=fd,.ub=scratch+0x800};
- int good=!sys_fstat64(p,&sa,&result) && !copyin(sa.ub,&st,sizeof(st)) && S_ISREG(st.st_mode) && !st.st_uid && !st.st_gid && (st.st_mode&0777)==0644;
- while(good) {
-  struct read_args rd={.fd=fd,.cbuf=scratch+0x200,.nbyte=0x1f0};
-  user_ssize_t part=0;
-  if(read(p,&rd,&part) || part<0 || got+(size_t)part>sizeof(kept) || copyin(scratch+0x200,kept+got,(size_t)part))good=0;
-  else if(!part)break;
-  else got+=(size_t)part;
- }
- struct close_args cl={.fd=fd};
- sys_close(p,&cl,&result);
- return good && launch_switches_kept(kept,got,policy);
-}
-
 int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
 #ifdef KERNEL
  extern void sheng_wait_display_ready(uint32_t timeout_ms) __attribute__((weak_import));
@@ -187,12 +160,11 @@ int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
   return error;
  }
  if(setup==1)printf("sheng setup flags reset: Hello page on this boot\n");
-#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
- const int has_macos_defaults=1;
-#else
- const int has_macos_defaults=0;
-#endif
- if(!enabled && !jobs[0] && !enable_jobs[0] && !lite && !has_macos_defaults)return 0;
+ if(!enabled && !jobs[0] && !enable_jobs[0] && !lite) {
+  printf("launch policy: none, disabled.plist stays as it is\n");
+  sheng_watchdog_policy_status=0;
+  return 0;
+ }
  policy[0]=0;if(strlcat(policy,policy_head,sizeof(policy))>=sizeof(policy))return EINVAL;
  if(enabled && strlcat(policy,policy_watchdogd,sizeof(policy))>=sizeof(policy))return EINVAL;
  if(lite)for(const char *c=lite_jobs;*c;) {if((error=append_job(&c)))return error;}
@@ -200,13 +172,6 @@ int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
   const char *icon_agent="com.apple.iconservices.iconservicesagent";
   if((error=append_job(&icon_agent)))return error;
  }
-#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
- for(const char *c=macos_disabled_jobs;*c;) {
-  const char *e=c;while(*e && *e!=',')++e;
-  if(e>c && (job_in_list(jobs,c,(size_t)(e-c)) || job_in_list(enable_jobs,c,(size_t)(e-c)))) {c=*e?e+1:e;continue;}
-  if((error=append_job(&c)))return error;
- }
-#endif
  for(const char *c=jobs;*c;) {
   const char *e=c;while(*e && *e!=',')++e;
   if(e>c && job_in_list(enable_jobs,c,(size_t)(e-c))) {c=*e?e+1:e;continue;}
@@ -221,12 +186,8 @@ int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
  error=POLICY_CALL("launch policy mkdir", mkdir(p,&md,&result));
  if(error && error!=EEXIST)goto done;
  if((error=copyout(path,scratch,strlen(path)+1)))goto done;
- if(launch_policy_kept(p,scratch)) {
-  printf("launch policy: the switches of the last start stay, the owner's among them\n");
-  goto done;
- }
- // With persistent Data the previous boot's file is there. It stays while it holds this policy, and is rewritten in place when the
- // boot arguments ask for another one: that loses what the owner switched. Symlinks are still refused (O_NOFOLLOW) and the fstat check below insists on a root-owned regular file.
+ // With persistent Data the previous boot's file is there: this policy is rewritten in place on every boot (it must follow the
+ // boot arguments). Symlinks are still refused (O_NOFOLLOW) and the fstat check below insists on a root-owned regular file.
  struct open_args op={.path=scratch,.flags=O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW,.mode=0644};
  if((error=POLICY_CALL("launch policy open", open(p,&op,&result))))goto done;
  fd=result;
