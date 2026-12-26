@@ -4,7 +4,7 @@
 // key. The chips keep their power: only the processor stops. From UniXNU-sheng's ShengSleep.cpp, without its deeper processor state,
 // which reset that tablet when its lid opened.
 // - prepare: turns off every pin interrupt of this processor but the lid's.
-// - should_wake: the lid is open, or the power key was pressed (ButtonProbe.cpp).
+// - should_wake: the lid was closed and is open, or the power key was pressed (ButtonProbe.cpp).
 // - tick: feeds the hypervisor's 30 s watchdog, as BootReset.c's thread does while awake.
 // These four run on the boot core alone with interrupts masked: no locks, no logging, no allocation.
 // A wake by the lid or the power key asks the power manager for user activity, so that the display comes on.
@@ -41,10 +41,11 @@ static_assert(sizeof(armcpu_sleep_board) == 56 && sizeof(armcpu_sleep_stats) == 
 extern "C" int armcpu_sleep_register(const struct armcpu_sleep_board *);
 extern "C" volatile struct armcpu_sleep_stats armcpu_sleep_stats;
 extern "C" int sheng_buttons_sleep_check(void);
+extern "C" volatile uint32_t native_keyboard_lid_closed;   // ButtonProbe.cpp: the lid as macOS was last told
 extern "C" void boot_reset_watchdog_ping(void);
 extern "C" {
 // Read by BootLog.c and BootDiagExport.c: [0] stage (1 probing, 2 registered, negatives: the step that failed), [1] waits prepared,
-// [2] lid wakes, [3] power key wakes, [4] lid read closed while asleep, [5] registration answer, [6] will sleep, [7] powered on.
+// [2] lid wakes, [3] power key wakes, [4] lid pin interrupts that woke nothing, [5] registration answer, [6] will sleep, [7] powered on.
 volatile int32_t sheng_sleep_stats[8];
 // 1 from the notice of a sleep to that of its end (ArmCpu, HidInputProbe.cpp).
 volatile uint32_t sheng_system_sleeping;
@@ -56,7 +57,9 @@ constexpr IOOptionBits kWakeEventSource = 0x1;   // kIOPMWakeEventSource (IOPMPr
 IOMemoryMap *gMap;
 uintptr_t gPins;
 uint32_t gSaved[LQ_SLEEP_PINS];
+uint32_t gEntries;   // the waits so far as the sleep under way was announced
 volatile int gSource;   // sheng_wake_source of the last wake
+bool gLidWasClosed;     // at the start of the wait or since
 const uint32_t kWakeSpis[] = {LQ_SLEEP_PIN_INTID, LQ_SLEEP_POWER_INTID};
 
 volatile uint32_t &reg(uint32_t pin, uint32_t offset) {
@@ -73,7 +76,9 @@ void prepare() {
         gSaved[i] = reg(i, kIntrCfg);
         if (lq_sleep_pin_masked(i, gSaved[i])) reg(i, kIntrCfg) = gSaved[i] & ~1u;
     }
-    const uint32_t cfg = lq_sleep_lid_cfg(gSaved[LQ_SLEEP_LID_PIN], lidClosed());
+    // A lid opened too late for macOS to hear of it before the wait: counts as closed, and ends the wait at once.
+    gLidWasClosed = lidClosed() || native_keyboard_lid_closed != 0;
+    const uint32_t cfg = lq_sleep_lid_cfg(gSaved[LQ_SLEEP_LID_PIN], gLidWasClosed);
     reg(LQ_SLEEP_LID_PIN, kIntrCfg) = cfg;
     reg(LQ_SLEEP_LID_PIN, kIntrStatus) = 0;
     barrier();
@@ -84,9 +89,10 @@ void prepare() {
 
 int shouldWake(uint32_t intid) {
     if (intid == LQ_SLEEP_PIN_INTID) {
-        if (!lidClosed()) {gSource = ShengWakeLid; return 1;}
+        // Cleared before the pin is read, so that a move after the reading interrupts again.
         reg(LQ_SLEEP_LID_PIN, kIntrStatus) = 0;
         barrier();
+        if (lq_sleep_lid_wakes(lidClosed(), &gLidWasClosed)) {gSource = ShengWakeLid; return 1;}
         count(4);
         return 0;
     }
@@ -119,6 +125,8 @@ IOReturn sleepWake(void *, void *, UInt32 message, IOService *, void *, vm_size_
     switch (message) {
     case kIOMessageSystemWillSleep:
         __atomic_store_n(&sheng_system_sleeping, 1u, __ATOMIC_RELEASE);
+        gSource = ShengWakeNone;   // a sleep taken back before the wait must not claim the wake of the one before
+        gEntries = armcpu_sleep_stats.entries;
         count(6);
         IOLog("liuqin sleep: going to sleep, lid %s\n", lidClosed() ? "closed" : "open");
         break;
@@ -132,9 +140,8 @@ IOReturn sleepWake(void *, void *, UInt32 message, IOService *, void *, vm_size_
         __atomic_store_n(&sheng_system_sleeping, 0u, __ATOMIC_RELEASE);
         count(7);
         const volatile struct armcpu_sleep_stats &st = armcpu_sleep_stats;
-        IOLog("liuqin sleep: woke by %s (intid %u) after %llu ms; sleeps %u, spurious %u, masked %u, ticks %u, unarmed %u, cpu_off "
-              "failures %u, phase %u\n", sheng_sleep_woke_by(st.last_reason, gSource), st.last_intid, counterMs(st.asleep_ticks),
-              st.entries, st.spurious, st.masked, st.ticks, st.unarmed, st.cpu_off_failures, st.phase);
+        if (st.entries == gEntries) {IOLog("liuqin sleep: ended before the processor slept\n"); break;}
+        IOLog("liuqin sleep: awake, by %s after %u waits\n", sheng_sleep_woke_by(st.last_reason, gSource), st.entries - gEntries);
         if (root && gSource != ShengWakeNone) root->requestUserActive(root, source);
         break;
     }
@@ -159,6 +166,16 @@ void sleepThread(void *, wait_result_t) {
     if (!notifier) {sheng_sleep_stats[0] = -4; IOLog("liuqin sleep: no sleep/wake interest\n"); return;}
     sheng_sleep_stats[0] = 2;
     IOLog("liuqin sleep: wakes by the lid (now %s) and the power key\n", lidClosed() ? "closed" : "open");
+    // Every wait of the processor: one that ends without the display (a dark wake) sends this driver no message.
+    for (uint32_t told = armcpu_sleep_stats.entries;; IOSleep(1000)) {
+        const volatile struct armcpu_sleep_stats &st = armcpu_sleep_stats;
+        if (st.entries == told) continue;
+        told = st.entries;
+        IOLog("liuqin sleep: wait %u took %llu ms, ended by %s (intid %u, reason %u); lid pin interrupts turned down %d, spurious %u, "
+              "masked %u, ticks %u, unarmed %u, cpu_off failures %u\n", told, counterMs(st.asleep_ticks),
+              sheng_sleep_woke_by(st.last_reason, gSource), st.last_intid, st.last_reason, sheng_sleep_stats[4], st.spurious, st.masked,
+              st.ticks, st.unarmed, st.cpu_off_failures);
+    }
 }
 }  // namespace
 

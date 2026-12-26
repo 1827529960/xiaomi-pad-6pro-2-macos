@@ -26,6 +26,21 @@ static void press(uint64_t up, uint64_t step, uint64_t *length, unsigned *count)
     }
     check(!reported && !until, "the key comes up");
 }
+// A press from 1000 to `up`, reported as macOS sees it (at least 420): when sleep is asked for, 0 if never. lit: from when the panel is
+// lit; answered: when macOS announces a sleep of its own, which it takes back 100 later.
+static uint64_t unanswered(uint64_t up, uint64_t lit, uint64_t answered, uint64_t step) {
+    struct lq_power_press p = {0};
+    uint64_t until = 0, asked = 0;
+    bool reported = false;
+    unsigned times = 0;
+    for (uint64_t now = 0; now < 9000; now += step) {
+        reported = lq_power_key_hold(now >= 1000 && now < up, reported, now, 420, &until);
+        const bool sleeping = answered && now >= answered && now < answered + 100;
+        if (lq_power_press_unanswered(&p, reported, now, now >= lit && !sleeping, answered && now >= answered, 1000, 700)) {asked = now; ++times;}
+    }
+    check(times <= 1, "asked for once");
+    return asked;
+}
 int main(void) {
     unsigned usable = 0;
     for (uint32_t pin = 0; pin < 400; ++pin) {
@@ -43,6 +58,13 @@ int main(void) {
         check((open & 0xff) == 0x7e, "open: both edges, to this processor, not yet enabled");
         check((shut & ~0xffu) == (cfg & ~0xffu) && (open & ~0xffu) == (cfg & ~0xffu), "the other bits stay");
     }
+    // The ninth start: slept by the power key with the lid open, the lid's pin interrupted at once and every wait ended within 1 ms.
+    bool was_closed = false;
+    for (unsigned i = 0; i < 5; ++i) check(!lq_sleep_lid_wakes(false, &was_closed), "an open lid that did not move wakes nothing");
+    check(!lq_sleep_lid_wakes(true, &was_closed) && was_closed, "closing it wakes nothing");
+    check(lq_sleep_lid_wakes(false, &was_closed), "opening it then does");
+    was_closed = true;
+    check(lq_sleep_lid_wakes(false, &was_closed), "closed as the wait began: opening it wakes");
     for (uint64_t step = 1; step <= 50; ++step)
         for (uint64_t up = 1050; up < 3000; up += 37) {
             uint64_t length; unsigned count;
@@ -57,6 +79,15 @@ int main(void) {
     check(lid_clamshell_step(&lid, false) == LidClamshellOpened && lid_clamshell_step(&lid, false) == LidClamshellNone, "opened, told once");
     struct lid_clamshell shut = LID_CLAMSHELL_INIT;
     check(lid_clamshell_step(&shut, true) == LidClamshellClosed, "a closed lid at the start is told");
+    for (uint64_t step = 1; step <= 50; step += 7) {
+        for (uint64_t up = 1050; up < 1900; up += 50) {
+            const uint64_t asked = unanswered(up, 0, 0, step), end = up < 1420 ? 1420 : up;
+            check(asked >= end + 700 && asked <= end + 700 + 3 * step, "a press on the locked screen asks for sleep once macOS had its time");
+            check(!unanswered(up, 0, end + 20, step), "macOS's own sleep is left alone, taken back or not");
+            check(!unanswered(up, 1100, 0, step), "a press that lights the panel asks for nothing");
+        }
+        check(!unanswered(2100, 0, 0, step) && !unanswered(6000, 0, 0, step), "a long press belongs to the restart dialog");
+    }
     // The ninth start: the display asked for darkness and, 3.5 s later, for light, 26 s before the system said that it was awake.
     check(lid_backlight_relit(0, 2047, true, false), "light asked for after darkness ends the hold of a sleep not reached");
     check(!lid_backlight_relit(2047, 1800, true, false), "a level that follows another lit one does not");

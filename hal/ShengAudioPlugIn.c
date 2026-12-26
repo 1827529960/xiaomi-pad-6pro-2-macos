@@ -20,6 +20,7 @@
 #include <string.h>
 #include <os/log.h>
 #include "ShengAudioAbi.h"
+#include "ShengAudioVolume.h"
 
 enum {kPlugIn = kAudioObjectPlugInObject, kDevice = 2, kOutStream = 3, kInStream = 4, kVolume = 5};
 #define kPlugInBundleID "org.unixnu.sheng.audio"
@@ -201,12 +202,11 @@ static OSStatus IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectID o
     return HasProperty(d, o, pid, a) ? 0 : kAudioHardwareUnknownPropertyError;
 }
 
-// The output volume spans kMinDb..0 dB on a squared curve over the scalar (loud in the middle, fine steps near the bottom); scalar 0
-// mutes. The audio server maps its user volume onto this range: a -96 dB floor made a third of full volume -56 dB (i532), a linear
-// -40 dB range still -26 dB (i533, quiet); now it is -16 dB.
-static const Float32 kMinDb = -36.0f;
-static Float32 toDb(Float32 scalar) {const Float32 r = 1.0f - (scalar < 0 ? 0 : scalar > 1 ? 1 : scalar); return kMinDb * r * r;}
-static Float32 toScalar(Float32 db) {return db <= kMinDb ? 0.0f : db >= 0 ? 1.0f : 1.0f - sqrtf(db / kMinDb);}
+// The volume over the scalar is ShengAudioVolume.h's: macOS's 16 steps from -40 dB to 0 dB, scalar 0 mutes. The squared -36 dB curve
+// before it gave the first step -31.6 dB, as loud as a MacBook Air's third (liuqin's ninth start); now the third is -30.5 dB.
+static const Float32 kMinDb = SHENG_VOLUME_MIN_DB;
+static Float32 toDb(Float32 scalar) {return sheng_volume_to_db(scalar);}
+static Float32 toScalar(Float32 db) {return sheng_volume_to_scalar(db);}
 static Float32 gain(void) {return gVolume <= 0.0f ? 0.0f : powf(10.0f, toDb(gVolume) / 20.0f);}
 
 static OSStatus setProperty(AudioObjectID o, const AudioObjectPropertyAddress *a, UInt32 size, const void *data) {

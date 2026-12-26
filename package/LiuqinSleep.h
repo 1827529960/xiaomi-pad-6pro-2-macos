@@ -37,6 +37,14 @@ static inline uint32_t lq_sleep_lid_cfg(uint32_t cfg, bool closed)
     return (cfg & ~LQ_SLEEP_CFG_MASK) | LQ_SLEEP_CFG_LID | (closed ? 0u : 3u << 2);
 }
 
+// Whether the lid wakes the tablet when its pin interrupts: open after it was seen closed, which *was_closed keeps through the wait. A
+// pin can also interrupt without having moved (turning its raw status on latches an edge): with the lid open all along that is no wake.
+static inline bool lq_sleep_lid_wakes(bool closed, bool *was_closed)
+{
+    if (closed) {*was_closed = true; return false;}
+    return *was_closed;
+}
+
 // The power key as reported to macOS. Its loginwindow ignores a press shorter than 350 ms, so a short one is held for `hold` ticks.
 // *until: when the reported press may end, 0 without one.
 static inline bool lq_power_key_hold(bool pressed, bool reported, uint64_t now, uint64_t hold, uint64_t *until)
@@ -48,5 +56,30 @@ static inline bool lq_power_key_hold(bool pressed, bool reported, uint64_t now, 
     if (*until && now < *until) return true;
     *until = 0;
     return false;
+}
+
+// A short press that macOS leaves without an answer: its loginwindow sleeps the system for one on the desktop, within 0.2 s of the
+// release, but does nothing while the screen is locked. Such a press asks for the sleep itself.
+struct lq_power_press {bool held, counts; uint32_t sleeps; uint64_t since, due;};
+
+// Once per look at the key as it is reported to macOS. awake: the panel is lit and no sleep is under way, so that a press that lights
+// the panel or takes a sleep back never counts. sleeps: the sleeps announced so far. A press of `longest` ticks or more belongs to
+// macOS's restart dialog. True once, `wait` ticks after the release, when nothing came of the press.
+static inline bool lq_power_press_unanswered(struct lq_power_press *p, bool pressed, uint64_t now, bool awake, uint32_t sleeps,
+                                             uint64_t longest, uint64_t wait)
+{
+    if (pressed) {
+        if (!p->held) {p->held = true; p->counts = awake; p->sleeps = sleeps; p->since = now;}
+        p->due = 0;
+        return false;
+    }
+    if (p->held) {
+        p->held = false;
+        p->due = p->counts && now - p->since < longest ? now + wait : 0;
+        return false;
+    }
+    if (!p->due || now < p->due) return false;
+    p->due = 0;
+    return awake && sleeps == p->sleeps;
 }
 #endif

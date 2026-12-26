@@ -29,6 +29,10 @@ extern "C" {
 extern "C" int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, uint32_t *, uint64_t *) __attribute__((weak_import));
 extern "C" volatile int32_t native_backlight_stats[8] __attribute__((weak_import));
 extern "C" void sheng_backlight_lid(bool closed) __attribute__((weak_import));   // AppleARMBacklight.cpp
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+extern "C" volatile int32_t sheng_sleep_stats[8];   // LiuqinSleep.cpp: [0] 2 with the wake sources registered, [6] sleeps announced
+extern "C" volatile uint32_t sheng_system_sleeping;
+#endif
 // [0] stage (1 mapped, 2 configured, 3 armed, -9 masked after an interrupt storm, other negatives: the step that failed), [1] interrupts, [2] reports, [3] pressed mask,
 // [4] power APID, [5] GPIO APID, [6] interrupts of other APIDs cleared, [7] PDC version, [8] last error, [9] spurious interrupts
 extern "C" {volatile int32_t native_buttons_stats[10];}
@@ -251,6 +255,10 @@ void buttonsThread(void *, wait_result_t) {
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
     uint64_t powerHold = 0, powerUntil = 0;   // LiuqinSleep.h lq_power_key_hold
     nanoseconds_to_absolutetime(420ull * NSEC_PER_MSEC, &powerHold);
+    lq_power_press powerPress = {};
+    uint64_t powerLongest = 0, powerWait = 0;
+    nanoseconds_to_absolutetime(1000ull * NSEC_PER_MSEC, &powerLongest);
+    nanoseconds_to_absolutetime(700ull * NSEC_PER_MSEC, &powerWait);
 #endif
     for (;;) {
         uint32_t mask = pressed();
@@ -289,6 +297,13 @@ void buttonsThread(void *, wait_result_t) {
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
         if (lq_power_key_hold(mask & kReportPower, last & kReportPower, mach_absolute_time(), powerHold, &powerUntil)) mask |= kReportPower;
         if ((mask ^ last) & kReportPower) IOLog("liuqin buttons: power key %s\n", mask & kReportPower ? "down" : "up");
+        const bool lit = &native_backlight_stats && native_backlight_stats[0] >= 3 && native_backlight_stats[2] > 0;
+        if (lq_power_press_unanswered(&powerPress, (mask & kReportPower) != 0, mach_absolute_time(),
+                                      lit && !__atomic_load_n(&sheng_system_sleeping, __ATOMIC_ACQUIRE), (uint32_t)sheng_sleep_stats[6],
+                                      powerLongest, powerWait) && sheng_sleep_stats[0] == 2) {
+            IOLog("liuqin buttons: macOS left the power key without an answer, asking for sleep\n");
+            if (IOPMrootDomain *root = IOService::getPMRootDomain()) root->receivePowerNotification(kIOPMSleepNow);
+        }
 #endif
         if (mask != last) {
             last = mask;

@@ -731,6 +731,17 @@ void handle(const ArAnswer &a) {
     }
 }
 
+// The output volume macOS set, in the log at most once a second.
+void noteVolume() {
+    static uint32_t sets;
+    static uint64_t last;
+    const ShengAudioDiag *d = reinterpret_cast<const ShengAudioDiag *>(reinterpret_cast<const uint8_t *>(gAudio.ctl) + SHENG_AUDIO_DIAG_OFFSET);
+    if (d->volume_sets == sets || nowMs() - last < 1000) return;
+    sets = d->volume_sets;
+    last = nowMs();
+    IOLog("liuqin audio: volume %u/1000\n", d->volume_milli);
+}
+
 // Serves requests and answers until the end of time; with ms > 0 it returns after ms (the test tone).
 void serve(uint32_t ms) {
     const uint64_t end = ms ? nowMs() + ms : 0;
@@ -744,6 +755,7 @@ void serve(uint32_t ms) {
             if ((want & ShengAudioInputRunning) && !gAudio.capturing) startInput();
             if (!(want & ShengAudioInputRunning) && gAudio.capturing) stopInput();
         }
+        noteVolume();
         ArAnswer a;
         if (nextAnswer(a, gAudio.running || gAudio.capturing ? 100 : 1000)) handle(a);
         if (end && nowMs() >= end) return;
