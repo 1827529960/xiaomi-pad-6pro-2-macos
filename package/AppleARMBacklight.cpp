@@ -59,11 +59,39 @@ constexpr uint32_t kVoteBits = (1u << 9) | (1u << 8) | (1u << 6) | (1u << 7) | (
 constexpr uint32_t kHalt[] = {0x3300c, 0x33000, 0x27004, 0x27008, 0x27140};
 // GENI_CLK_SEL (0x7c) = 0 (DFS level 0 = 19.2 MHz TCXO); i2c-qcom-geni.c 100 kHz table for 19.2 MHz: div=7, high=10, low=12, cycle=26.
 constexpr uint32_t kGeniClkSel = 0x7cu, kI2c100kClkCfg = (7u << 4) | 1u, kI2c100kScl = (10u << 20) | (12u << 10) | 26u;
-constexpr uint8_t kAddress = 0x11, kBrtLsb = 0x04, kBrtMsb = 0x05;
+constexpr uint8_t kAddress = 0x11, kBlCfg1 = 0x02, kBrtLsb = 0x04, kBrtMsb = 0x05;
+// BL_CFG1 bit 3 (BLED_MAP): 0 the chip turns a level into current exponentially, 1 in proportion. The boot loader chose it; read once.
+constexpr uint8_t kBledMapLinear = 1u << 3;
+constexpr uint32_t kLinearFloor = 8;
 // The range CoreBrightness works in. The top level stands for kMaxNits: the panel's luminance has not been measured, so these set the slider's
 // scale, not an absolute brightness. kMidNits is CoreBrightness's own default.
-constexpr uint32_t kMinNits = 2, kMidNits = 140, kMaxNits = 500;
-constexpr uint32_t kMaxLevel = 2047, kStepMs = 16, kPollMs = 1, kStepDeadlineMs = 25, kAttachMs = 250, kAttachTries = 240;
+// Match SharkyWoA Adreno740-KMD g_PctToDbv[101] (linear DBV 100..2047 over KTZ8866 hardware exponential mode
+// BLED_MAP=0, 1.003040572^code): 0% slider stays dim-readable at DBV 100 (~1.355 nits) instead of turning BL_EN off.
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+constexpr uint32_t kMinNits = 1, kMinMilliNits = 1355, kMinLevel = 100;
+constexpr uint32_t kMidNits = 114, kMaxNits = 500, kMaxLevel = 2047;
+#else
+constexpr uint32_t kMinNits = 2;
+constexpr uint32_t kMidNits = 140, kMaxNits = 500, kMaxLevel = 2047;
+#endif
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+#ifdef __APPLE__
+#define SHENG_BL_RO_CONST __attribute__((section("__DATA_CONST,__const")))
+#else
+#define SHENG_BL_RO_CONST
+#endif
+// 17-entry marketing table aligned 1:1 with SharkyWoA g_PctToDbv[101] (linear DBV 100..2047, signed 16.16 nits):
+// 0 bars (0.0%) = DBV 100 (1.355 nits, dim-readable, never off), 8 bars (50.0%) = DBV 1074 (26.07 nits),
+// 12 bars (75.0%) = DBV 1560 (113.99 nits), 16 bars (100.0%) = DBV 2047 (500.00 nits).
+static const int32_t kMacMarketingTable[17] SHENG_BL_RO_CONST = {
+    0x00015ae1, 0x0001f646, 0x0002d53f, 0x00041a5e,  // DBV 100, 222, 343, 465
+    0x0005f127, 0x0008947b, 0x000c6d50, 0x0011ff3b,  // DBV 587, 708, 830, 952
+    0x001a10e5, 0x0025a2d1, 0x0036824e, 0x004ef1aa,  // DBV 1074, 1195, 1317, 1439
+    0x0071fcee, 0x00a516c9, 0x00ef18d5, 0x01593ba6,  // DBV 1560, 1682, 1804, 1925
+    (int32_t)(kMaxNits << 16),                       // DBV 2047 (500 nits)
+};
+#endif
+constexpr uint32_t kStepMs = 16, kPollMs = 1, kStepDeadlineMs = 25, kAttachMs = 250, kAttachTries = 240;
 
 struct Window {IOMemoryMap *map; volatile uint32_t *va;};
 Window gGcc, gSe[2];
@@ -73,6 +101,8 @@ IOInterruptEventSource *volatile gInbox;
 volatile uint64_t gRequest;
 // 1 while the keyboard cover's lid is closed (sheng_backlight_lid): the level written to the panel is none (LidClamshell.h).
 volatile uint32_t gLidClosed;
+// 1 when the chip maps levels in proportion (kBledMapLinear).
+volatile uint32_t gLinearMap;
 // The lid timer of the running service, armed by sheng_backlight_lid to apply the lid on the work loop.
 IOTimerEventSource *volatile gLidTimer;
 // 1 from the system's will-sleep notification (macOS platform sleep) until the display shows frames again after the wake
@@ -132,15 +162,16 @@ void seIrq(void *context) {
 
 class ShengBacklight : public IOService {
     OSDeclareDefaultStructors(ShengBacklight)
-    // What one engine is doing: reading the level at start, then writing LSB and MSB of the newest level asked for.
-    enum Step : uint8_t {StepNone, StepReadLsb, StepReadMsb, StepWriteLsb, StepWriteMsb};
+    // What one engine is doing: reading the mapping and the level at start, then writing LSB and MSB of the newest level asked for.
+    enum Step : uint8_t {StepNone, StepReadCfg, StepReadLsb, StepReadMsb, StepWriteLsb, StepWriteMsb};
     struct Engine {GeniI2c bus; Step step; bool started, usable; uint8_t lsb; int32_t written; uint32_t sending; uint64_t deadline;};
     Engine engine[2] = {};
     IOWorkLoop *loop = nullptr;
     IOTimerEventSource *fade = nullptr, *tick = nullptr, *attachTimer = nullptr, *request = nullptr, *lid = nullptr, *wake = nullptr;
     IOInterruptEventSource *inbox = nullptr;
     uint32_t level = 0, from = 0, to = 0, target = 0, attachTries = 0;
-    uint32_t lastLitLevel = kMaxLevel / 2, darkFrames = 0;
+    uint32_t lastLitLevel = kMaxLevel / 2, darkFrames = 0, requestsLogged = 0;
+    int32_t cfg1 = -1;
     uint64_t start = 0, period = 0, darkSince = 0;
     bool irqMode = false, published = false, darkWatch = false;
 
@@ -152,7 +183,7 @@ class ShengBacklight : public IOService {
         Engine &e = engine[i];
         if (!e.usable || geni_i2c_busy(&e.bus)) return;
         int rc = 0;
-        if (!e.started) {e.step = StepReadLsb; rc = geni_i2c_start_read(&e.bus, kBrtLsb);}
+        if (!e.started) {e.step = StepReadCfg; rc = geni_i2c_start_read(&e.bus, kBlCfg1);}
         else if (e.written != (int32_t)target) {e.sending = target; e.step = StepWriteLsb; rc = geni_i2c_start_write(&e.bus, kBrtLsb, (uint8_t)(target & 7));}
         else {e.step = StepNone; return;}
         if (rc) {e.step = StepNone; return;}
@@ -173,6 +204,11 @@ class ShengBacklight : public IOService {
         else bump(15);
         int rc = 0;
         switch (e.step) {
+        case StepReadCfg:
+            if (ok) {cfg1 = e.bus.data; __atomic_store_n(&gLinearMap, (e.bus.data & kBledMapLinear) ? 1u : 0u, __ATOMIC_RELEASE);}
+            rc = geni_i2c_start_read(&e.bus, kBrtLsb); e.step = StepReadLsb;
+            if (rc) {e.started = true; e.written = -1; native_backlight_stats[3 + i] = -1;}
+            break;
         case StepReadLsb:
             if (ok) {e.lsb = e.bus.data; rc = geni_i2c_start_read(&e.bus, kBrtMsb); e.step = StepReadMsb; break;}
             e.started = true; e.written = -1; native_backlight_stats[3 + i] = -1;
@@ -243,7 +279,16 @@ class ShengBacklight : public IOService {
         if (!self) return;
         native_backlight_request[2] = native_backlight_request[2] + 1;
         const uint64_t request = __atomic_exchange_n(&gRequest, 0ull, __ATOMIC_ACQUIRE);
-        if (request >> 63) {native_backlight_request[3] = native_backlight_request[3] + 1; self->beginFade((uint32_t)(request >> 16) & 0xffff, (uint32_t)request & 0xffff);}
+        if (request >> 63) {
+            native_backlight_request[3] = native_backlight_request[3] + 1;
+            const uint32_t goal = (uint32_t)(request >> 16) & 0xffff;
+            // The first requests, and later ones that turn the panel dark or lit again.
+            if (self->requestsLogged < 12 || (goal == 0) != (self->to == 0)) {
+                ++self->requestsLogged;
+                IOLog("liuqin backlight: request %d for level %u over %u ms\n", native_backlight_stats[1], goal, (unsigned)(request & 0xffff));
+            }
+            self->beginFade(goal, (uint32_t)request & 0xffff);
+        }
     }
     static void tickFired(OSObject *owner, IOTimerEventSource *) {
         if (ShengBacklight *self = static_cast<ShengBacklight *>(owner)) self->service();
@@ -386,8 +431,14 @@ class ShengBacklight : public IOService {
     void publish(uint32_t value) {
         OSDictionary *brightness = OSDictionary::withCapacity(3), *milliNits = OSDictionary::withCapacity(3), *parameters = OSDictionary::withCapacity(2);
         OSNumber *min = OSNumber::withNumber(0ULL, 32), *max = OSNumber::withNumber(kMaxLevel, 32), *current = OSNumber::withNumber(value, 32);
-        OSNumber *minMilli = OSNumber::withNumber(kMinNits * 1000ULL, 32), *maxMilli = OSNumber::withNumber(kMaxNits * 1000ULL, 32);
-        OSNumber *currentMilli = OSNumber::withNumber((uint64_t)value * kMaxNits * 1000 / kMaxLevel, 32);
+        OSNumber *minMilli = OSNumber::withNumber(
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+            kMinMilliNits
+#else
+            kMinNits * 1000ULL
+#endif
+            , 32), *maxMilli = OSNumber::withNumber(kMaxNits * 1000ULL, 32);
+        OSNumber *currentMilli = OSNumber::withNumber(milliNitsForLevel(value), 32);
         if (brightness && milliNits && parameters && min && max && current && minMilli && maxMilli && currentMilli) {
             brightness->setObject("min", min); brightness->setObject("max", max); brightness->setObject("value", current);
             milliNits->setObject("min", minMilli); milliNits->setObject("max", maxMilli); milliNits->setObject("value", currentMilli);
@@ -404,6 +455,17 @@ class ShengBacklight : public IOService {
     // product luminances from their own properties, not from the calibration dictionary: at zero the table rescales to infinity and every
     // slider position means the maximum.
     void publishCalibration() {
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        if (OSData *marketing = OSData::withBytes(kMacMarketingTable, sizeof kMacMarketingTable)) {
+            setProperty("backlight-marketing-table", marketing);
+            marketing->release();
+        }
+        // LmaxProduct is read as 4 bytes of 16.16. LmidProduct and LminProduct take a number as it is; as data they would be read as a float.
+        if (OSData *value = OSData::withBytes(&kMacMarketingTable[16], sizeof kMacMarketingTable[16])) {
+            setProperty("LmaxProduct", value);
+            value->release();
+        }
+#else
         const int32_t table[] = {(int32_t)(kMinNits << 16), (int32_t)(kMidNits << 16), (int32_t)(kMaxNits << 16)};
         if (OSData *marketing = OSData::withBytes(table, sizeof table)) {
             setProperty("backlight-marketing-table", marketing);
@@ -414,6 +476,7 @@ class ShengBacklight : public IOService {
             setProperty("LmaxProduct", value);
             value->release();
         }
+#endif
         const struct {const char *key; uint32_t nits;} products[] = {{"LminProduct", kMinNits}, {"LmidProduct", kMidNits}};
         for (const auto &product : products) {
             if (OSNumber *value = OSNumber::withNumber(product.nits, 32)) {
@@ -423,10 +486,18 @@ class ShengBacklight : public IOService {
         }
         OSDictionary *calibration = OSDictionary::withCapacity(6);
         if (!calibration) return;
-        const struct {const char *key; uint32_t nits;} fields[] = {{"lMinProduct", kMinNits}, {"lMidProduct", kMidNits}, {"lMaxProduct", kMaxNits},
-                                                                   {"lMinPanel", kMinNits}, {"lMidPanel", kMidNits}, {"lMaxPanel", kMaxNits}};
+        const struct {const char *key; uint32_t nits;} fields[] = {
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+            {"lMinProduct", (uint32_t)kMacMarketingTable[0]}, {"lMidProduct", (uint32_t)kMacMarketingTable[12]},
+            {"lMaxProduct", (uint32_t)kMacMarketingTable[16]}, {"lMinPanel", (uint32_t)kMacMarketingTable[0]},
+            {"lMidPanel", (uint32_t)kMacMarketingTable[12]}, {"lMaxPanel", (uint32_t)kMacMarketingTable[16]}
+#else
+            {"lMinProduct", kMinNits << 16}, {"lMidProduct", kMidNits << 16}, {"lMaxProduct", kMaxNits << 16},
+            {"lMinPanel", kMinNits << 16}, {"lMidPanel", kMidNits << 16}, {"lMaxPanel", kMaxNits << 16}
+#endif
+        };
         for (const auto &field : fields) {
-            if (OSNumber *number = OSNumber::withNumber((uint64_t)field.nits << 16, 32)) {
+            if (OSNumber *number = OSNumber::withNumber(field.nits, 32)) {
                 calibration->setObject(field.key, number);
                 number->release();
             }
@@ -479,18 +550,29 @@ class ShengBacklight : public IOService {
         // backlight-control=0 leaves both out.
         uint32_t control = 1;
         PE_parse_boot_argn("backlight-control", &control, sizeof control);
-        // backboardd's sandbox profile refuses FadePeriod on this service (int-276), and CoreBrightness sends it with every brightness:
-        // the grant (patches/xnu/zzwb-native-sandbox-grant-set-properties.patch) lets backboardd alone set its properties, which
-        // setProperties checks itself.
-        if (control == 1 && impersonate()) {setProperty("NativeSandboxGrantProcess", "backboardd"); setProperty("backlight-control", true);}
+        // backboardd's sandbox profile refuses FadePeriod on this service (int-276), and CoreBrightness sends it with every brightness;
+        // on macOS WindowServer/corebrightnessd drive AppleARMBacklight instead of backboardd. The grant
+        // (patches/xnu/zzwb-native-sandbox-grant-set-properties.patch) lets these processes set its properties, which setProperties checks itself.
+        if (control == 1 && impersonate()) {
+            setProperty("NativeSandboxGrantProcess", "backboardd,WindowServer,corebrightnessd");
+            setProperty("backlight-control", true);
+            // macOS BrightnessControl (BCAppleBacklightBrtControl setNits:error:) refuses direct AppleARMBacklight
+            // writes unless dfr-brightness-control or force-brightness-control is present as a 1-byte non-zero OSData.
+            const uint8_t force = 1;
+            if (OSData *data = OSData::withBytes(&force, sizeof force)) {
+                setProperty("force-brightness-control", data);
+                data->release();
+            }
+        }
         const bool impersonated = control == 1 && gAppleClass;
         publishCalibration();
         publish(level);
         registerService();
         native_backlight_stats[0] = impersonated ? 4 : 3;
-        IOLog("liuqin backlight: published st=%d lvl=%u read=%d cfg=0x%x err=%d\n",
+        IOLog("liuqin backlight: published st=%d lvl=%u read=%d cfg=0x%x err=%d map=%s (0x%x)\n",
               native_backlight_stats[0], level, native_backlight_stats[3],
-              (unsigned)native_backlight_stats[7], native_backlight_stats[9]);
+              (unsigned)native_backlight_stats[7], native_backlight_stats[9],
+              cfg1 < 0 ? "unread" : (cfg1 & kBledMapLinear) ? "linear" : "exponential", (unsigned)cfg1);
         // A lid closed before the service was up: the panel goes dark now, with the level read kept as the one shown.
         if (__atomic_load_n(&gLidClosed, __ATOMIC_ACQUIRE)) setLevel(level);
     }
@@ -531,12 +613,53 @@ public:
         loop->runAction(&ShengBacklight::begin, this);
         return true;
     }
-    // Level for signed 16.16 nits, proportional as the LED current is; a lit panel never rounds down to off.
+    // The panel's nits for a level, taking the top level for kMaxNits. With the chip's exponential mapping (BL_CFG1 bit 3 clear)
+    // current_ratio(code) = 1.003040572^code / 500, so nits(code) = 1.003040572^code; Q24 powers 1.003040572^(2^k) for k = 0..10 avoid
+    // floating point in the kernel. With the linear mapping they are in proportion.
+    static uint32_t milliNitsForLevel(uint32_t value) {
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        if (value == 0) return 0;
+        if (value >= kMaxLevel) return kMaxNits * 1000;
+        if (__atomic_load_n(&gLinearMap, __ATOMIC_ACQUIRE)) {
+            const uint32_t milli = (uint32_t)((uint64_t)value * kMaxNits * 1000 / kMaxLevel);
+            return milli < kMinMilliNits ? kMinMilliNits : milli;
+        }
+        if (value <= kMinLevel) return kMinMilliNits;
+        static const uint64_t kExpBitQ24[11] SHENG_BL_RO_CONST = {
+            16828228, 16879396, 16982198, 17189684, 17612293, 18488935,
+            20375295, 24745026, 36496897, 79394785, 375719779
+        };
+        uint64_t acc = 1ULL << 24;
+        for (unsigned bit = 0; bit < 11; ++bit) {
+            if ((value >> bit) & 1u) acc = (acc * kExpBitQ24[bit] + (1ULL << 23)) >> 24;
+        }
+        const uint32_t milli = (uint32_t)((acc * 1000 + (1ULL << 23)) >> 24);
+        return milli < kMinMilliNits ? kMinMilliNits : milli > kMaxNits * 1000 ? kMaxNits * 1000 : milli;
+#else
+        return (uint32_t)((uint64_t)value * kMaxNits * 1000 / kMaxLevel);
+#endif
+    }
+    // Signed 16.16 nits. macOS inverts the chip's curve so that the light tracks the nits asked for; iPadOS keeps its proportional mapping.
+    // Zero (display off, sleep, lid closed) is dark; anything above it stays readable.
     static uint32_t levelForNits(int32_t fixed) {
         if (fixed <= 0) return 0;
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        const uint32_t floor = __atomic_load_n(&gLinearMap, __ATOMIC_ACQUIRE) ? kLinearFloor : kMinLevel;
+        if (fixed <= kMacMarketingTable[0]) return floor;
+        if (fixed >= (int32_t)(kMaxNits << 16)) return kMaxLevel;
+        const uint64_t targetMilli = ((uint64_t)(uint32_t)fixed * 1000 + (1ULL << 15)) >> 16;
+        uint32_t low = floor, high = kMaxLevel;
+        while (low < high) {
+            const uint32_t middle = low + (high - low + 1) / 2;
+            if (milliNitsForLevel(middle) <= targetMilli) low = middle;
+            else high = middle - 1;
+        }
+        return low;
+#else
         const uint64_t scale = (uint64_t)kMaxNits << 16;
         const uint64_t scaled = ((uint64_t)fixed * kMaxLevel + scale / 2) / scale;
         return scaled < 1 ? 1 : scaled > kMaxLevel ? kMaxLevel : (uint32_t)scaled;
+#endif
     }
     IOReturn setProperties(OSObject *properties) override {
         OSDictionary *dictionary = OSDynamicCast(OSDictionary, properties);
