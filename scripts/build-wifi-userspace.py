@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Stage the supplicant and its launchd job for the Data addon: wpa_supplicant 2.12 with Ath12kWifi's driver for the control socket of the
+Wi-Fi stack in the kernel (build-liuqin-ath11k.py). It does the password handshakes, WPA3's among them; networks and passwords come from
+macOS over that socket, and none are written to a file.
+
+The job is a plist of /Library/LaunchDaemons (daemons_prefix in the report), which launchd loads itself; the supplicant runs from
+/private/var/ngpu/bin. The radio's firmware is the tablet's own, read from its modem partition, so nothing of it is staged here.
+From UniXNU-sheng's script of the same name."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+
+from liuqin_wifi_sources import prepare_shared, run_shared
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', type=Path)
+parser.add_argument('target', choices=('macos27',))
+parser.add_argument('--page-size', choices=('4096', '16384'), default=os.environ.get('UNIXNU_PAGE_SIZE', '16384'))
+args = parser.parse_args()
+out = args.output.resolve()
+out.mkdir(parents=True, exist_ok=True)
+(out / 'report.json').unlink(missing_ok=True)
+
+shared = prepare_shared()
+run_shared(shared, sys.executable, 'tools/build-supplicant.py', '--target', 'macos')
+
+for name in ('bin', 'etc/wifi', 'daemons'):
+    shutil.rmtree(out / name, ignore_errors=True)
+    (out / name).mkdir(parents=True)
+binary = out / 'bin/unixnu-wpa_supplicant'
+shutil.copy2(shared / 'out/wpa-macos/bin/wpa_supplicant', binary)
+binary.chmod(0o755)
+entitlements = out / 'entitlements.plist'
+entitlements.write_bytes(plistlib.dumps({}))
+subprocess.run(['codesign', '--force', '--sign', '-', '--pagesize', args.page_size, '--identifier', 'org.unixnu.wifi.supplicant',
+                '--entitlements', entitlements, binary], check=True)
+subprocess.run(['codesign', '--verify', '--strict', binary], check=True)
+detail = subprocess.run(['codesign', '--display', '--verbose=4', binary], check=True, capture_output=True, text=True).stderr
+cdhash = re.search(r'^CDHash=([0-9a-f]{40})$', detail, re.M)
+if not cdhash:
+    raise SystemExit('signed supplicant has no CDHash')
+(out / 'etc/wifi/wpa_supplicant.conf').write_text('# Networks come from macOS over the control socket.\nap_scan=1\n')
+# -s: warnings and errors go to syslog; no log file grows on Data.
+job = {'Label': 'org.unixnu.wifi.supplicant',
+       'ProgramArguments': ['/private/var/ngpu/bin/unixnu-wpa_supplicant', '-Dsheng', '-ien0',
+                            '-c/private/var/ngpu/etc/wifi/wpa_supplicant.conf', '-q', '-s'],
+       'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 3, 'UserName': 'root', 'Umask': 0o77, 'ProcessType': 'Interactive'}
+(out / 'daemons/org.unixnu.wifi.supplicant.plist').write_bytes(plistlib.dumps(job))
+files = [path for name in ('bin', 'etc/wifi', 'daemons') for path in sorted((out / name).rglob('*')) if path.is_file()]
+(out / 'report.json').write_text(json.dumps({
+    'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library/LaunchDaemons',
+    'files': {str(path.relative_to(out)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
+    'supplicant': json.loads((shared / 'out/wpa-macos/report.json').read_text()),
+}, indent=2) + '\n')
+print(f'staged signed Wi-Fi supplicant: {out}; CDHash {cdhash[1]}')

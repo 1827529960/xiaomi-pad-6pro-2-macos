@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Build Linux v7.0.14 ath11k PCI/MHI for Xiaomi Pad 6 Pro (liuqin, SM8475, QCA6490) on UniXNU/Ath12kWifi's shared station
-interface, as one relocatable object for the kernel target of this build (kernel_target.py).
+"""Build the Wi-Fi of the Xiaomi Pad 6 Pro (liuqin, SM8475, QCA6490): Linux v7.0.14's ath11k, MHI, mac80211 and cfg80211 on the
+kernel interface of UniXNU/Ath12kWifi, as one relocatable object for the kernel target of this build (kernel_target.py).
 
-The two public source trees are fetched into .cache/liuqin-wifi at the commits below; they are never part of this repository.
+Ath12kWifi is written for the WCN7850: its general part (tools/sources.txt without the ath12k files) is used as it is, and ath11k
+with drivers/LiuqinWifi/ath11k/PongAth11k.c takes the place of ath12k and src/nw_wifi.c. Passwords are not handled here: networks
+are joined by the supplicant in user space (build-wifi-userspace.py), over the control socket of WifiControlSocket.cpp.
+
+The public source trees are fetched at pinned commits (liuqin_wifi_sources.py); they are never part of this repository.
 Also generates build/liuqin-wifi/PongWifiInputs.h from configs/liuqin-wifi-sm8475.json.
 
-Taken from jcs66/unixnu-liuqin-ipados27 (scripts/build-liuqin-ath11k.py), where the result was run on this tablet model.
+The driver's preparation is from jcs66/unixnu-liuqin-ipados27 (scripts/build-liuqin-ath11k.py), where it was run on this tablet model.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -18,42 +22,9 @@ import subprocess
 import sys
 
 from kernel_target import TRIPLE
+from liuqin_wifi_sources import CACHE, prepare_shared
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / '.cache/liuqin-wifi'
-# Name: repository, commit, the directories needed (None: all).
-SOURCES = {
-    # v7.0.14 of the stable tree
-    'linux': ('https://github.com/gregkh/linux.git', '458c6079fc1d41d564c37679c8ace02cd83ee817',
-              ['drivers/net/wireless/ath', 'drivers/bus/mhi', 'drivers/soc/qcom', 'include/linux', 'include/net',
-               'include/uapi/linux', 'include/kunit', 'include/crypto', 'lib']),
-    'Ath12kWifi': ('https://github.com/UniXNU/Ath12kWifi.git', 'aa9a1b024ffb5ca782fda6a4f43c23e32f5383af', None),
-}
-
-
-def fetch(name):
-    """The pinned tree of SOURCES, fetched once and unchanged."""
-    url, commit, paths = SOURCES[name]
-    tree = CACHE / name
-
-    def git(*args):
-        return subprocess.run(['git', '-C', str(tree), *args], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
-
-    if not (tree / '.git').is_dir():
-        tree.mkdir(parents=True, exist_ok=True)
-        git('init', '-q')
-        git('remote', 'add', 'origin', url)
-    if subprocess.run(['git', '-C', str(tree), 'rev-parse', '-q', '--verify', 'HEAD'], stdout=subprocess.PIPE,
-                      text=True).stdout.strip() != commit:
-        print(f'Fetching {url} {commit[:12]}')
-        git('fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', commit)
-        if paths:
-            git('sparse-checkout', 'set', *paths)
-        git('checkout', '-q', '--detach', commit)
-    # Linux has netfilter headers whose names differ in case only: one of each pair is missing on a Mac's file system. Not used here.
-    if git('status', '--porcelain', '--', '.', ':!include/uapi/linux/netfilter*'):
-        raise SystemExit(f'{tree}: changed since it was fetched')
-    return tree
 
 
 def find_tool(name):
@@ -120,10 +91,36 @@ def generate_inputs_header(profile_path, out_header):
     out_header.write_text(header)
 
 
+def general_jobs(shared, mhi, out):
+    """(source, object, options) of everything in Ath12kWifi's tools/sources.txt that is not for the WCN7850."""
+    wcn7850 = {'src/nw_wifi.c', 'src/nw_debug.c', 'src/nw_mhi.c'}
+    options = {name: ['-I', str(shared / 'out' / name)] for name in ('mac80211', 'cfg80211')}
+    options.update({'': [], 'mhi': ['-I', str(mhi)], 'qmi': ['-I', str(shared / 'out/os-src')], 'generated': options['cfg80211'],
+                    'crypto': ['-I', str(shared / 'shim/crypto'), '-I', str(shared / 'out/crypto')]})
+    directories = {'': shared, 'mhi': mhi, 'qmi': shared / 'out/os-src', 'generated': shared / 'out'}
+    jobs = []
+    for line in (shared / 'tools/sources.txt').read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        tree, name = line.split(':', 1) if ':' in line else ('', line)
+        if tree == 'ath12k' or name in wcn7850:
+            continue
+        extra = options[tree]
+        if name.startswith('src/nw_cfg80211_') or name == 'src/nw_awdl_bridge.c':
+            extra = options['cfg80211']
+        elif name == 'src/nw_fils.c':
+            extra = options['mac80211']
+        elif name == 'src/nw_crypto_mac80211.c':
+            extra = options['crypto'] + options['mac80211']
+        elif (tree, name) == ('crypto', 'aes-siv.c'):
+            extra = [*extra, '-Daes_siv_encrypt=nw_aes_siv_encrypt', '-Daes_siv_decrypt=nw_aes_siv_decrypt']
+        jobs.append((directories.get(tree, shared / 'out' / tree) / name, out / f'{tree or "shared"}_{Path(name).stem}.o', extra))
+    return jobs
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--linux', type=Path, help='a Linux v7.0.14 tree instead of the fetched one')
-    p.add_argument('--shared', type=Path, help='an Ath12kWifi tree instead of the fetched one')
     p.add_argument('--output-dir', type=Path, default=None)
     p.add_argument('--jobs', type=int, default=4)
     a = p.parse_args()
@@ -133,13 +130,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     generate_inputs_header(device / 'configs/liuqin-wifi-sm8475.json', out / 'PongWifiInputs.h')
 
-    linux = (a.linux or fetch('linux')).resolve()
-    shared = (a.shared or fetch('Ath12kWifi')).resolve()
-    if not (linux / 'drivers/net/wireless/ath/ath11k/pci.c').is_file():
-        raise RuntimeError(f'Linux ath11k PCI sources required at {linux}')
-    for file in ('include/nw_abi.h', 'shim/src/lx_rt.c', 'src/nw_sta.c'):
-        if not (shared / file).is_file():
-            raise RuntimeError(f'UniXNU Ath12kWifi shared ABI required: {shared / file}')
+    shared = prepare_shared()
+    linux = CACHE / 'linux'
 
     source = linux / 'drivers/net/wireless/ath/ath11k'
     gen = out / 'ath11k'
@@ -274,68 +266,49 @@ def main():
     if mac_src.count(rate_old) != 1:
         raise RuntimeError(f'ath11k mac.c start_vdev_delay rate marker differs (count={mac_src.count(rate_old)})')
     mac_src = mac_src.replace(rate_old, rate_new, 1)
+    # mac80211 asks for a flush with its lock held, and Ath12kWifi's one dispatcher does not start ordinary work then: the frames
+    # queued for wmi_mgmt_tx_work (a deauthentication, say) would keep the flush waiting for its whole time limit. Send them first.
+    flush_old = '\tif (drop)\n\t\treturn;\n\n\tath11k_mac_flush_tx_complete(ar);\n}'
+    flush_new = '\tif (drop)\n\t\treturn;\n\n\tflush_work(&ar->wmi_mgmt_tx_work);\n\tath11k_mac_flush_tx_complete(ar);\n}'
+    if mac_src.count(flush_old) != 1:
+        raise RuntimeError(f'ath11k mac.c flush marker differs (count={mac_src.count(flush_old)})')
+    mac_src = mac_src.replace(flush_old, flush_new, 1)
+
+    # The interface runs in the Ethernet frame mode (PongAth11k.c), and mac80211 still hands over the key handshake's frames with an
+    # 802.11 header. Send them as Ethernet frames like all others: that is how they are known to leave with this tablet's firmware.
+    tx_marker = 'static void ath11k_mac_op_tx(struct ieee80211_hw *hw,'
+    tx_helper = r"""/* 802.11 header, LLC/SNAP and EtherType to an Ethernet header. */
+static bool pong_eapol_to_ethernet(struct sk_buff *skb)
+{
+	struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
+	unsigned int remove = ieee80211_hdrlen(hdr->frame_control) + sizeof(rfc1042_header) + sizeof(__be16);
+	struct ethhdr eth;
+
+	if (!ieee80211_is_data_present(hdr->frame_control) || skb_headlen(skb) < remove ||
+	    memcmp(skb->data + remove - sizeof(__be16) - sizeof(rfc1042_header), rfc1042_header, sizeof(rfc1042_header)))
+		return false;
+	ether_addr_copy(eth.h_dest, ieee80211_get_DA(hdr));
+	ether_addr_copy(eth.h_source, ieee80211_get_SA(hdr));
+	eth.h_proto = cpu_to_be16(ETH_P_PAE);
+	memcpy(skb->data + remove - ETH_HLEN, &eth, ETH_HLEN);
+	skb_pull(skb, remove - ETH_HLEN);
+	return true;
+}
+
+"""
+    tx_old = '\tif (info_flags & IEEE80211_TX_CTL_HW_80211_ENCAP) {\n\t\tskb_cb->flags |= ATH11K_SKB_HW_80211_ENCAP;'
+    tx_new = ('\tif (!(info_flags & IEEE80211_TX_CTL_HW_80211_ENCAP) &&\n'
+              '\t    skb->protocol == cpu_to_be16(ETH_P_PAE) &&\n'
+              '\t    (vif->offload_flags & IEEE80211_OFFLOAD_ENCAP_ENABLED) &&\n'
+              '\t    pong_eapol_to_ethernet(skb)) {\n'
+              '\t\tinfo->flags |= IEEE80211_TX_CTL_HW_80211_ENCAP;\n'
+              '\t\tinfo_flags = info->flags;\n'
+              '\t}\n\n') + tx_old
+    if mac_src.count(tx_marker) != 1 or mac_src.count(tx_old) != 1:
+        raise RuntimeError(f'ath11k mac.c transmit marker differs (count={mac_src.count(tx_marker)}/{mac_src.count(tx_old)})')
+    mac_src = mac_src.replace(tx_marker, tx_helper + tx_marker, 1).replace(tx_old, tx_new, 1)
     (gen / 'mac.c').unlink()
     (gen / 'mac.c').write_text(mac_src)
-
-    mac = (shared / 'src/nw_mac80211.c').read_text()
-    mac += r"""
-struct ieee80211_sta *ieee80211_find_sta_by_ifaddr(struct ieee80211_hw *hw, const u8 *addr, const u8 *local) {
-    if (hw != g_hw || !g_sta || !ether_addr_equal(g_sta->addr, addr)) return 0;
-    for (int i = 0; i < g_nvif; ++i) if (!local || ether_addr_equal(g_vif[i]->addr, local)) return g_sta;
-    return 0;
-}
-void ieee80211_queue_work(struct ieee80211_hw *hw, struct work_struct *work) { if (hw == g_hw) lx_queue_work(work); }
-"""
-    (out / 'nw_mac80211_pong.c').write_text(mac)
-
-    pinned = out / 'pinned'
-    pinned.mkdir(exist_ok=True)
-    # Match UniXNU/Ath12kWifi tools/pin-headers.sh verbatim.
-    same_path_headers = (
-        'linux/mhi.h', 'linux/ieee80211.h', 'linux/soc/qcom/qmi.h', 'linux/jhash.h',
-        'linux/netdev_features.h', 'linux/kconfig.h', 'linux/rbtree.h',
-        'linux/rbtree_types.h', 'linux/rbtree_augmented.h', 'linux/once_lite.h',
-        'linux/fips.h', 'linux/if_arp.h', 'uapi/linux/if_arp.h',
-        'kunit/visibility.h', 'kunit/static_stub.h', 'crypto/arc4.h', 'crypto/aes.h',
-        'linux/acpi_amd_wbrf.h', 'linux/mpls.h', 'uapi/linux/mpls.h',
-        'linux/device/faux.h', 'linux/units.h', 'net/cfg80211-wext.h',
-        'net/cfg80211.h', 'net/regulatory.h', 'net/codel.h', 'net/codel_impl.h',
-        'net/ieee80211_radiotap.h', 'net/fq.h', 'net/fq_impl.h',
-        'net/dropreason.h', 'net/dropreason-core.h',
-    )
-    inputs = {h: h for h in same_path_headers}
-    inputs.update({
-        'linux/nl80211.h': 'uapi/linux/nl80211.h',
-        'linux/rfkill.h': 'uapi/linux/rfkill.h',
-        'uapi/linux/rfkill.h': 'uapi/linux/rfkill.h',
-        'net/mac80211.real.h': 'net/mac80211.h',
-    })
-    inputs.update({
-        str(f.relative_to(linux / 'include')): str(f.relative_to(linux / 'include'))
-        for f in (linux / 'include/linux').glob('ieee80211-*.h')
-    })
-    for target, name in inputs.items():
-        src = linux / 'include' / name
-        if not src.is_file():
-            raise RuntimeError('Missing Linux public header: ' + str(src))
-        dest = pinned / target
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if dest.exists() or dest.is_symlink():
-            dest.unlink()
-        dest.symlink_to(src)
-
-    netdev_src = (linux / 'include/linux/netdevice.h').read_text()
-    netdev_blocks = []
-    for ename in ('netdev_priv_flags', 'netdev_stat_type', 'netdev_cmd'):
-        m = re.search(r'enum ' + ename + r'\s*\{.*?\};', netdev_src, re.S)
-        if not m:
-            raise RuntimeError('Missing upstream netdevice enum: ' + ename)
-        netdev_blocks.append(m.group())
-    (pinned / 'linux/netdevice_enums.h').write_text(
-        '/* SPDX-License-Identifier: GPL-2.0 */\n'
-        '#ifndef NW_NETDEVICE_ENUMS_H\n#define NW_NETDEVICE_ENUMS_H\n'
-        + '\n'.join(netdev_blocks) + '\n#endif\n'
-    )
 
     mhi = out / 'mhi'
     mhi.mkdir(exist_ok=True)
@@ -343,7 +316,8 @@ void ieee80211_queue_work(struct ieee80211_hw *hw, struct work_struct *work) { i
         dest = mhi / name
         if dest.exists() or dest.is_symlink():
             dest.unlink()
-        dest.symlink_to(linux / 'drivers/bus/mhi/host' / name)
+        # init.c: Ath12kWifi's copy, whose state worker may run while a lock is held (linux-completion-workqueues.patch).
+        dest.symlink_to(shared / 'out/os-src/mhi-init.c' if name == 'init.c' else linux / 'drivers/bus/mhi/host' / name)
     (mhi / 'trace.h').write_text((shared / 'shim/mhi/trace.h').read_text())
     common = out / 'common.h'
     if common.exists() or common.is_symlink():
@@ -353,173 +327,29 @@ void ieee80211_queue_work(struct ieee80211_hw *hw, struct work_struct *work) { i
     clang = subprocess.check_output(['xcrun', '-f', 'clang'], text=True).strip()
     resource = subprocess.check_output([clang, '-print-resource-dir'], text=True).strip() + '/include'
     overlay = device / 'drivers/LiuqinWifi/ath11k/compat'
+    # The general part's flags are those of UniXNU-sheng's build-ath12k-wifi.py; a missing declaration is an error, not a guess.
     flags = [
         '-target', TRIPLE, '-mkernel', '-Os', '-g0', '-ffreestanding',
         '-fno-builtin', '-fno-common', '-fno-strict-aliasing', '-fwrapv', '-fno-stack-protector',
-        '-fno-delete-null-pointer-checks', '-mgeneral-regs-only', '-std=gnu11',
-        '-Wno-incompatible-pointer-types', '-Wno-error', '-Wno-unused-value',
+        '-fno-delete-null-pointer-checks', '-mgeneral-regs-only', '-momit-leaf-frame-pointer', '-std=gnu11',
+        '-w', '-Werror=implicit-function-declaration', '-Werror=int-conversion',
+        f'-fmacro-prefix-map={shared}=Ath12kWifi',
+        '-DCONFIG_CFG80211=1', '-DCONFIG_MAC80211=1', '-DCONFIG_MAC80211_STA_HASH_MAX_SIZE=0',
+        '-DCONFIG_MAC80211_RC_DEFAULT=""', '-DLX_BOOT_SETTLE_MS=0',
         '-nostdinc', '-isystem', str(shared / 'shim/libc'), '-isystem', resource,
-        '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(shared / 'shim/include'),
-        '-I', str(shared / 'include'), '-I', str(pinned), '-I', str(shared / 'src'),
-        '-I', str(gen), '-I', str(out), '-I', str(source.parent), '-DCONFIG_ATH11K_PCI=1',
-        '-DLX_BOOT_SETTLE_MS=0',
     ]
+    includes = ['-I', str(shared / 'shim/include'), '-I', str(shared / 'include'), '-I', str(shared / 'out/pinned'),
+                '-I', str(shared / 'src'), '-I', str(shared / 'out')]
+    driver = ['-DCONFIG_ATH11K_PCI=1', '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(gen), '-I', str(out),
+              '-I', str(source.parent)]
     ath = 'core hal hal_tx hal_rx wmi mac reg htc qmi dp dp_tx dp_rx ce peer dbring hw pcic fw p2p mhi pci'.split()
-    jobs = [(gen / (n + '.c'), out / ('ath11k_' + n + '.o'), []) for n in ath]
-    jobs += [(mhi / (n + '.c'), out / ('mhi_' + n + '.o'), ['-I', str(mhi)]) for n in ('init', 'main', 'pm', 'boot')]
-
-    sta = (shared / 'src/nw_sta.c').read_text()
-    begin = sta.index('static void make_nonce(u8 *out) {')
-    end = sta.index('static void derive_ptk(void)', begin)
-    sta = sta[:begin] + 'extern void PongWifiRandom(void *, size_t);\nstatic void make_nonce(u8 *out) { PongWifiRandom(out, 32); }\n' + sta[end:]
-    # ath11k (non-MLO) implements .bss_info_changed instead of .link_info_changed / .vif_cfg_changed.
-    # Route both calls through bss_info_changed when the MLO callbacks are NULL to avoid jumping to 0x0 on join.
-    bss_helpers = (
-        'static inline void nw_link_info_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif, '
-        'struct ieee80211_bss_conf *info, u64 changed) {\n'
-        '    if (g_ops->link_info_changed) g_ops->link_info_changed(hw, vif, info, changed);\n'
-        '    else if (g_ops->bss_info_changed) g_ops->bss_info_changed(hw, vif, info, changed);\n'
-        '}\n'
-        'static inline void nw_vif_cfg_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif, u64 changed) {\n'
-        '    if (g_ops->vif_cfg_changed) g_ops->vif_cfg_changed(hw, vif, changed);\n'
-        '    else if (g_ops->bss_info_changed) g_ops->bss_info_changed(hw, vif, &vif->bss_conf, changed);\n'
-        '}\n'
-    )
-    marker = 'static int add_station(void) {'
-    assert marker in sta, 'nw_sta.c add_station marker missing'
-    sta = sta.replace(marker, bss_helpers + marker, 1)
-    assert 'g_ops->link_info_changed(' in sta and 'g_ops->vif_cfg_changed(' in sta
-    sta = sta.replace('g_ops->link_info_changed(', 'nw_link_info_changed(')
-    sta = sta.replace('g_ops->vif_cfg_changed(', 'nw_vif_cfg_changed(')
-
-    # 1) Advertise WMM Information Element in AssocReq after HT/VHT IEs (standard
-    #    802.11 IE ordering: HT=45, VHT=191, Vendor/WMM=221) whenever HT is enabled,
-    #    matching sta->wme = true so APs negotiate QoS + HT/VHT A-MPDU properly.
-    wmm_target = '  if (g_vht_ie_len) skb_put_data(skb, g_vht_ie, g_vht_ie_len);'
-    wmm_repl = (
-        '  if (g_vht_ie_len) skb_put_data(skb, g_vht_ie, g_vht_ie_len);\n'
-        '  if (g_ht_ie_len) {\n'
-        '    static const u8 wmm_ie[] = { 0xdd, 7, 0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00 };\n'
-        '    skb_put_data(skb, wmm_ie, sizeof wmm_ie);\n'
-        '  }'
-    )
-    assert wmm_target in sta, 'nw_sta.c g_vht_ie_len marker missing'
-    sta = sta.replace(wmm_target, wmm_repl, 1)
-
-    # 2) Allow 64-frame RX A-MPDU aggregation (keep chanctx rx_chains=1 for stability).
-    agg_target = 'sta->max_rx_aggregation_subframes = 8;'
-    assert agg_target in sta, 'nw_sta.c max_rx_aggregation_subframes marker missing'
-    sta = sta.replace(agg_target, 'sta->max_rx_aggregation_subframes = 64;', 1)
-
-    # 3) Handle 802.11 Block Ack (ADDBA Request / DELBA) Action frames so ath11k
-    #    programs REO RX BA windows instead of running non-aggregated batch=1.
-    deauth_target = '  if ((ieee80211_is_deauth(m->frame_control) || ieee80211_is_disassoc(m->frame_control)) && C.state >= NW_STA_AUTH) {'
-    addba_handler = (
-        '  if (C.state >= NW_STA_ASSOC && C.sta && ((fc & 0x00fc) == 0x00d0) && skb->len >= 30) {\n'
-        '    const u8 *ab = skb->data + 24;\n'
-        '    if (ab[0] == 3 && ab[1] == 0 && skb->len >= 33) { /* ADDBA Request */\n'
-        '      u8 token = ab[2];\n'
-        '      u16 capab = (u16)ab[3] | ((u16)ab[4] << 8);\n'
-        '      u16 timeout = (u16)ab[5] | ((u16)ab[6] << 8);\n'
-        '      u16 ssn_ctrl = (u16)ab[7] | ((u16)ab[8] << 8);\n'
-        '      u16 tid = (capab >> 2) & 0xf;\n'
-        '      u16 buf_size = (capab >> 6) & 0x3ff;\n'
-        '      u16 ssn = ssn_ctrl >> 4;\n'
-        '      bool amsdu = (capab & 1) != 0;\n'
-        '      if (!buf_size || buf_size > 64) buf_size = 64;\n'
-        '      int rc = -EOPNOTSUPP;\n'
-        '      if (g_ops->ampdu_action) {\n'
-        '        struct ieee80211_ampdu_params ap;\n'
-        '        memset(&ap, 0, sizeof ap);\n'
-        '        ap.action = IEEE80211_AMPDU_RX_START;\n'
-        '        ap.sta = C.sta; ap.tid = tid; ap.ssn = ssn; ap.buf_size = buf_size;\n'
-        '        ap.amsdu = amsdu; ap.timeout = timeout;\n'
-        '        rc = g_ops->ampdu_action(g_hw, g_vif, &ap);\n'
-        '      }\n'
-        '      u16 status = rc ? 37 : 0;\n'
-        '      u16 rcap = (amsdu ? 1u : 0u) | (1u << 1) | ((tid & 0xfu) << 2) | ((buf_size & 0x3ffu) << 6);\n'
-        '      struct sk_buff *resp = new_frame(64);\n'
-        '      if (resp) {\n'
-        '        mgmt_header(resp, IEEE80211_FTYPE_MGMT | IEEE80211_STYPE_ACTION);\n'
-        '        u8 *rb = skb_put(resp, 9);\n'
-        '        rb[0] = 3; rb[1] = 1; rb[2] = token;\n'
-        '        rb[3] = status & 0xff; rb[4] = status >> 8;\n'
-        '        rb[5] = rcap & 0xff; rb[6] = rcap >> 8;\n'
-        '        rb[7] = timeout & 0xff; rb[8] = timeout >> 8;\n'
-        '        tx_frame(resp);\n'
-        '      }\n'
-        '      lx_log(6, "wifi: ADDBA req tid=%u ssn=%u win=%u amsdu=%d -> rc=%d", tid, ssn, buf_size, amsdu ? 1 : 0, rc);\n'
-        '      return;\n'
-        '    }\n'
-        '    if (ab[0] == 3 && ab[1] == 2 && skb->len >= 30) { /* DELBA */\n'
-        '      u16 param = (u16)ab[2] | ((u16)ab[3] << 8);\n'
-        '      u16 tid = (param >> 12) & 0xf;\n'
-        '      if ((param & (1u << 11)) && g_ops->ampdu_action) {\n'
-        '        struct ieee80211_ampdu_params ap;\n'
-        '        memset(&ap, 0, sizeof ap);\n'
-        '        ap.action = IEEE80211_AMPDU_RX_STOP;\n'
-        '        ap.sta = C.sta; ap.tid = tid;\n'
-        '        g_ops->ampdu_action(g_hw, g_vif, &ap);\n'
-        '      }\n'
-        '      lx_log(6, "wifi: DELBA tid=%u init=%u", tid, (param >> 11) & 1);\n'
-        '      return;\n'
-        '    }\n'
-        '  }\n'
-    )
-    assert deauth_target in sta, 'nw_sta.c deauth marker missing'
-    sta = sta.replace(deauth_target, addba_handler + deauth_target, 1)
-
-    # 4) Scans on named channels. airportd's joins and background scans name two to forty-two of them and wait 12 s; a scan of
-    #    every band takes longer than that.
-    scan_marker = 'static void do_scan(const u8 *ssid, u8 len) {'
-    scan_filter = """static u32 g_scan_mhz[NW_WIFI_SCAN_FREQUENCIES_MAX]; static u8 g_scan_mhz_n;   /* none: every channel */
-static bool scan_wants(const struct ieee80211_channel *c) {
-  if (c->flags & IEEE80211_CHAN_DISABLED) return false;
-  if (!g_scan_mhz_n) return true;
-  for (unsigned i = 0; i < g_scan_mhz_n; i++) if (g_scan_mhz[i] == c->center_freq) return true;
-  return false;
-}
-"""
-    for old, new in (
-        (scan_marker, scan_filter + scan_marker),
-        ('if (!(sb->channels[i].flags & IEEE80211_CHAN_DISABLED)) rq->req.channels[k++] = &sb->channels[i]; }',
-         'if (scan_wants(&sb->channels[i])) rq->req.channels[k++] = &sb->channels[i]; }\n'
-         '  if (!k) { lx_log(6, "wifi: scan names no channel of this radio"); lx_free(rq); '
-         'if (nw_events.scan_done) nw_events.scan_done(); return; }'),
-        ('int nw_wifi_scan(const uint8_t *ssid, size_t len) { lock(); g_req.kind = REQ_SCAN;',
-         'int nw_wifi_scan(const uint8_t *ssid, size_t len) { return nw_wifi_scan_frequencies(ssid, len, NULL, 0); }\n'
-         'int nw_wifi_scan_frequencies(const uint8_t *ssid, size_t len, const uint32_t *mhz, size_t count) {\n'
-         '  if (count > NW_WIFI_SCAN_FREQUENCIES_MAX || (count && !mhz)) return -EINVAL;\n'
-         '  lock(); g_scan_mhz_n = (u8)count; for (size_t i = 0; i < count; i++) g_scan_mhz[i] = mhz[i]; g_req.kind = REQ_SCAN;'),
-    ):
-        if sta.count(old) != 1:
-            raise RuntimeError(f'nw_sta.c scan code differs (count={sta.count(old)}): {old[:60]}')
-        sta = sta.replace(old, new)
-    # 5) WifiNet.cpp waits for a queued disconnect before it queues a join: both use the one request slot.
-    sta += '\nint nw_wifi_teardown_pending(void) { lock(); const int pending = g_req.kind == REQ_DISCONNECT; unlock(); return pending; }\n'
-
-    (out / 'nw_sta_pong.c').write_text(sta)
-
-    common_sources = [
-        'src/nw_crypto.c', 'src/nw_mac80211.c', 'src/nw_net.c', 'src/nw_netdev.c',
-        'src/nw_pci.c', 'src/nw_qrtr.c', 'src/nw_qrtr_mhi.c', 'src/nw_sta.c',
-        'src/nw_events.c', 'src/nw_control.c', 'src/nw_control_wire.c',
-        'shim/src/lx_rt.c', 'shim/src/mhi_hook.c',
-    ]
-    jobs += [
-        ((out / 'nw_sta_pong.c') if n == 'src/nw_sta.c'
-         else (out / 'nw_mac80211_pong.c') if n == 'src/nw_mac80211.c'
-         else shared / n,
-         out / ('shared_' + Path(n).stem + '.o'), [])
-        for n in common_sources
-    ]
-    jobs += [(linux / 'lib/rbtree.c', out / 'rbtree.o', [])]
-    jobs += [(linux / ('drivers/soc/qcom/' + n + '.c'), out / (n + '.o'), []) for n in ('qmi_interface', 'qmi_encdec')]
-    jobs += [(device / 'drivers/LiuqinWifi/ath11k/PongAth11k.c', out / 'PongAth11k.o', [])]
+    jobs = [(gen / (n + '.c'), out / ('ath11k_' + n + '.o'), driver) for n in ath]
+    jobs += [(device / 'drivers/LiuqinWifi/ath11k/PongAth11k.c', out / 'PongAth11k.o', driver)]
+    jobs += general_jobs(shared, mhi, out)
 
     def compile_one(job):
         src, obj, extra = job
-        cmd = [clang, *flags, *extra, '-c', str(src), '-o', str(obj)]
+        cmd = [clang, *flags, *extra, '-include', 'lx_pci.h', *includes, '-c', str(src), '-o', str(obj)]
         r = subprocess.run(cmd, capture_output=True, text=True)
         (out / (obj.stem + '.log')).write_text(r.stdout + r.stderr)
         if r.returncode:
@@ -539,16 +369,15 @@ static bool scan_wants(const struct ieee80211_channel *c) {
     objcopy = find_tool('llvm-objcopy')
     undefined = subprocess.check_output([nm, '-u', '-j', str(linked)], text=True).splitlines()
     allowed = {
-        '_PongWifiRandom', '_bzero', '_memcmp', '_memcpy', '_memmove', '_memset',
-        '_snprintf', '_strchr', '_strcmp', '_strlen', '_strncmp', '_strncpy', '_strtoul', '_vsnprintf',
+        '_bzero', '_memcmp', '_memcpy', '_memmove', '_memset',
+        '_snprintf', '_sscanf', '_strchr', '_strcmp', '_strlen', '_strncmp', '_strncpy', '_strtoul', '_vsnprintf',
     }
     extra_undef = sorted(set(undefined) - allowed)
     if extra_undef:
         raise RuntimeError('unimplemented ath11k imports: ' + repr(extra_undef))
 
-    exports = {'_PongWifiRandom', '_nw_wifi_where'}
     defined = subprocess.check_output([nm, '--defined-only', '--extern-only', '-j', str(linked)], text=True).splitlines()
-    renames = {n: '_pong11_' + n[1:] for n in defined if not n.startswith('_nw_wifi_') and n not in exports}
+    renames = {n: '_pong11_' + n[1:] for n in defined if not n.startswith('_nw_wifi_')}
     mapping = out / 'symbol-map.txt'
     mapping.write_text(''.join(k + ' ' + v + '\n' for k, v in renames.items()))
     namespaced = out / 'LiuqinAth11k-linked.o'

@@ -187,6 +187,9 @@
 "audio_target" = "arm64e-apple-macos27.0"
 "bluetooth_tool" = "scripts/build-bluetooth-userspace.py"
 "bluetooth_target" = "macos27"
+"wifi_tool" = "scripts/build-wifi-userspace.py"
+"wifi_target" = "macos27"
+"wifi_bin_prefix" = "bin"
 
 ["payload"."install"]
 "title" = "Initialize macOS Data and boot"

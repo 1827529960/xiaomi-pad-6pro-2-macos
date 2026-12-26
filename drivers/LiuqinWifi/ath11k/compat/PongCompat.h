@@ -23,8 +23,8 @@ static inline bool of_property_present(const struct device_node *node, const cha
 { (void)node; (void)name; return false; }
 static inline bool of_machine_is_compatible(const char *name)
 { return name && (!strcmp(name, "qcom,sm8475") || !strcmp(name, "xiaomi,liuqin") || !strcmp(name, "nothing,pong")); }
-static inline int device_get_mac_address(struct device *device, u8 *address)
-{ (void)device; memset(address, 0, 6); return -ENODEV; }
+int pong_board_mac(u8 *address);   /* PongAth11k.c */
+#define device_get_mac_address(device, address) pong_board_mac(address)
 #define resource_size(r) ((r)->end - (r)->start + 1)
 static inline int of_reserved_mem_region_to_resource(struct device_node *node, int i, struct resource *r)
 { (void)node; (void)i; (void)r; return -ENODEV; }

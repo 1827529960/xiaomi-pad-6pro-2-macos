@@ -11,9 +11,9 @@
 #include <kern/clock.h>
 #include <pexpert/pexpert.h>
 #include <libkern/c++/OSMetaClass.h>
-#include <sys/random.h>
 #include <vm/memory_types.h>
 #include "nw_abi.h"
+#include "nw_control_endpoint.h"
 #include "ArmSmmu4KProgram.h"
 #include "PongWifiInputs.h"
 #include "QcomRpmh.h"
@@ -24,10 +24,12 @@ void pmap_set_cache_attributes(ppnum_t,unsigned int);
 unsigned int pmap_cache_attributes(ppnum_t);
 kern_return_t clear_wait(thread_t, wait_result_t);
 int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, uint32_t *, uint64_t *);
-void pong11_lx_irq_raise_all(void);
 void sheng_wifi_net_start(const uint8_t mac[6]);
 void native_wifi_net_static_init(void) __asm__("__GLOBAL__sub_I_WifiNet.cpp");
-int nw_wifi_firmware_error(void);
+int liuqin_wifi_control_start(void);   // WifiControlSocket.cpp
+void native_wifi_logf(int level, const char *fmt, ...) __printflike(2, 3);
+void _disable_preemption(void);
+void _enable_preemption(void);
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 void sheng_ethernet_radio_address(uint8_t out[6]);   // en0's address (ShengEthernet.cpp)
 #endif
@@ -131,9 +133,11 @@ Window pmicCore,pmicConfig,pmicObserver;
 unsigned pmicChannels;
 IOBufferMemoryDescriptor *arena,*tables,*msiPage;
 uint8_t *arenaVa; uint64_t tablePa,msiPa; uint64_t cbOffset;
-unsigned pcieCap,msiCap; volatile uint32_t stopped,wake,msiArrivals; bool dmaOwned,hostMmioReady;
+unsigned pcieCap,msiCap; volatile uint32_t stopped,wake,msiArrivals,msiPending,msiAttached; bool dmaOwned,hostMmioReady;
 uint64_t initDeadline;
-uint64_t now() {uint64_t ns=0;absolutetime_to_nanoseconds(mach_absolute_time(),&ns);return ns/1000000;}
+uint64_t nowNs() {uint64_t ns=0;absolutetime_to_nanoseconds(mach_absolute_time(),&ns);return ns;}
+uint64_t bootNs() {uint64_t ns=0;absolutetime_to_nanoseconds(mach_continuous_time(),&ns);return ns;}
+uint64_t now() {return nowNs()/1000000;}
 bool hasSub(const char *s,const char *p) {
  if(!s||!p)return false;
  size_t n=strlen(p);
@@ -573,7 +577,7 @@ void dmaSync(uint64_t bus,size_t n,int) {if(bus<Iova+4096||bus-(Iova+4096)>=Aren
 void *alloc(size_t n) {if(n>SIZE_MAX-16)return nullptr;auto p=static_cast<uint8_t *>(IOMallocData(n+16));if(!p)return nullptr;*reinterpret_cast<size_t *>(p)=n+16;return p+16;}
 void freeHeap(void *p) {if(p){auto b=static_cast<uint8_t *>(p)-16;IOFreeData(b,*reinterpret_cast<size_t *>(b));}}
 void halt() {stopped=1;if(hostMmioReady){dbi.w(MsiEnable,0);parf.w(0x22c,0);}if(tlmm.v)pin(94,1u|1u<<9,0);IOLog("LiuqinWifi: worker stopped; DMA retained until reset\n");thread_terminate(current_thread());thread_block(THREAD_CONTINUE_NULL);__builtin_unreachable();}
-void poll() {native_wifi_stats[4]=(int32_t)__atomic_load_n(&msiArrivals,__ATOMIC_RELAXED);if(nw_wifi_firmware_error()){log(3,"QCA6490 firmware failed; stop dispatcher and preserve normal iOS boot");halt();}if(initDeadline&&now()>initDeadline){log(3,"firmware initialization exceeded deadline");halt();}if(dmaOwned){unsigned fs=smmu.r(cbOffset+0x58);if(fs&0xc00001fe){IOLog("PongWifi: owned SMMU fault=%x FAR=%x%08x FSYNR0=%x\n",fs,smmu.r(cbOffset+0x64),smmu.r(cbOffset+0x60),smmu.r(cbOffset+0x68));halt();}}}
+void poll() {native_wifi_stats[4]=(int32_t)__atomic_load_n(&msiArrivals,__ATOMIC_RELAXED);nw_wifi_irq_mode(msiAttached!=0);if(const uint32_t bits=__atomic_exchange_n(&msiPending,0u,__ATOMIC_ACQ_REL))nw_wifi_irq_pending(bits);nw_wifi_poll();if(initDeadline&&now()>initDeadline){log(3,"firmware initialization exceeded deadline");halt();}if(dmaOwned){unsigned fs=smmu.r(cbOffset+0x58);if(fs&0xc00001fe){IOLog("PongWifi: owned SMMU fault=%x FAR=%x%08x FSYNR0=%x\n",fs,smmu.r(cbOffset+0x64),smmu.r(cbOffset+0x60),smmu.r(cbOffset+0x68));halt();}}}
 void waitWorker(unsigned ms);
 void sleep(unsigned ms) {while(ms){poll();unsigned part=ms>100?100:ms;if(__atomic_load_n(&msiArrivals,__ATOMIC_RELAXED))waitWorker(part);else IOSleep(part);ms-=part;}poll();}
 int fwGet(const char *path,const uint8_t **data,size_t *size) {
@@ -660,13 +664,14 @@ void waitWorker(unsigned ms) {
 }
 void irq(void *) {
  unsigned pending=dbi.r(MsiStatus);
- if(pending){dbi.w(MsiStatus,pending);__atomic_fetch_add(&msiArrivals,1,__ATOMIC_RELAXED);}
+ if(pending){dbi.w(MsiStatus,pending);__atomic_fetch_or(&msiPending,pending,__ATOMIC_ACQ_REL);__atomic_fetch_add(&msiArrivals,1,__ATOMIC_RELAXED);}
  // Only this port's MSI group is enabled in PARF. Drop the aggregator's
  // level before EOI; no unrelated PCIe status is acknowledged here.
  parf.w(0x228,ParfMsi0);
  static unsigned empty;
  empty=pending?0:empty+1;
- if(empty>=64){dbi.w(MsiEnable,0);parf.w(0x22c,parf.r(0x22c)&~ParfMsi0);}
+ // An interrupt that never says what it is for: off, and the thread looks at every vector itself from then on (nw_wifi_irq_mode).
+ if(empty>=100000){dbi.w(MsiEnable,0);parf.w(0x22c,parf.r(0x22c)&~ParfMsi0);__atomic_store_n(&msiAttached,0u,__ATOMIC_RELEASE);}
  signalWorker();
 }
 #if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
@@ -706,12 +711,16 @@ void worker(void *,wait_result_t) {
   armcpu_spi_attach(PcieGlobalIntid+1,false,irq,nullptr,&ctl1,&route1);
   char im[112];snprintf(im,sizeof im,"SPI140 ctl=%x rt=%llx SPI141 ctl=%x rt=%llx",ctl,route,ctl1,route1);log(6,im);}
  dbi.w(MsiMask,0);dbi.w(MsiEnable,~0u);parf.w(0x22c,ParfMsi0);
+ __atomic_store_n(&msiAttached,1u,__ATOMIC_RELEASE);
  log(6,"DesignWare MSI receiver armed on liuqin PCIe0 SPI140+141");
  blocks[0]={0,uint32_t(ArenaBytes),false};blockCount=1;
  native_wifi_stats[0] = 5;
- {static const lx_platform platform={now,sleep,poll,log,halt,alloc,freeHeap,dmaAlloc,dmaFree,dmaMap,dmaSync,fwGet,nullptr,nullptr,nullptr,nullptr,nullptr};
+ {static const lx_platform platform={now,sleep,poll,log,halt,alloc,freeHeap,dmaAlloc,dmaFree,dmaMap,dmaSync,fwGet,
+   nowNs,bootNs,[](unsigned us){IODelay(us);},_disable_preemption,_enable_preemption};
+  nw_wifi_set_platform(&platform);
   static nw_board board;board={const_cast<uint8_t *>(bar.v),0x200000,0x1103,uint16_t(msiCap),800,cfgRead,cfgWrite,msiTarget,mapPhys,0,0};
   if(cfgWrite(4,2,6)){native_wifi_stats[0]=-5;goto done;}
+  if(const int control=liuqin_wifi_control_start())native_wifi_logf(3,"wifi: control socket not registered: %d; no network can be joined",control);
   const uint64_t t0=now();
   initDeadline=t0+90000;int r=nw_wifi_start(&platform,&board);if(r){
    native_wifi_stats[0]=-6;native_wifi_stats[1]=r;
@@ -728,7 +737,7 @@ void worker(void *,wait_result_t) {
   }
  }
  native_wifi_stats[0] = 6;
- {bool net=false,irqSeen=false;uint64_t sliceStarted=now();for(;;){
+ {bool net=false,irqSeen=false;uint64_t sliceStarted=now(),nextReport=0,reportedCpu=thread_get_runtime_self();uint32_t rounds=0;for(;;){
    native_wifi_stats[4] = (int32_t)__atomic_load_n(&msiArrivals,__ATOMIC_RELAXED);
    native_wifi_stats[6] = (int32_t)nw_wifi_stats.stage;
    native_wifi_stats[7] = (int32_t)nw_wifi_stats.last_err;
@@ -748,15 +757,28 @@ void worker(void *,wait_result_t) {
      void *handle=OSMetaClass::preModLoad(g_kernel_kmod_info.name);if(!handle)goto done;
      native_wifi_net_static_init();if(OSMetaClass::postModLoad(handle)!=kIOReturnSuccess)goto done;
 #endif
-     sheng_wifi_net_start(st.mac);log(6,"QCA6490 station ready; starting actual scan");nw_wifi_scan(nullptr,0);
+     sheng_wifi_net_start(st.mac);log(6,"QCA6490 station ready; the supplicant scans and joins");
     }
    }
+   rounds++;
    if (!busy) {
-    waitWorker(10);
+    // Until an interrupt, a frame to send, a control message or the stack's next timer; without interrupts, every 10 ms.
+    if (const unsigned ms = nw_wifi_wait_ms(msiAttached ? 1000 : 10)) waitWorker(ms);
     sliceStarted = now();
    } else if (now() - sliceStarted >= 4) {
     thread_yield_to_preemption();
     sliceStarted = now();
+   }
+   if (now() >= nextReport) {
+    // Every 30 s: is the supplicant connected, what the link is, and what this thread costs.
+    nextReport = now() + 30000;
+    nw_control_stats control{}; nw_wifi_control_stats_get(&control);
+    char link[128]; nw_wifi_link_state(link, sizeof link);
+    const uint64_t cpu = thread_get_runtime_self(); uint64_t cpuNs = 0; absolutetime_to_nanoseconds(cpu - reportedCpu, &cpuNs);
+    native_wifi_logf(6, "wifi: control session %llu (opened %llu, closed %llu, last %u status %u), link %s", control.active_session,
+                     control.connections, control.disconnections, control.last_operation, control.last_status, link[0] ? link : "down");
+    native_wifi_logf(6, "wifi: %u interrupts, %u frames, %u rounds, %llu ms of processor time", msiArrivals, nw_wifi_stats.frames, rounds, cpuNs / 1000000);
+    reportedCpu = cpu; rounds = 0;
    }
  }}
  done: stopped=1;
@@ -765,7 +787,6 @@ void worker(void *,wait_result_t) {
  log(3,"WiFi initialization stopped; normal iOS boot continues, DMA retained");thread_terminate(current_thread());thread_block(THREAD_CONTINUE_NULL);
 }
 }
-extern "C" void PongWifiRandom(void *p,size_t n) {while(n){unsigned part=n>4096?4096:unsigned(n);read_random(p,part);p=static_cast<uint8_t *>(p)+part;n-=part;}}
 extern "C" void sheng_wifi_wake(void) {signalWorker();}
 extern "C" int sheng_wifi_file(const char *,const uint8_t **,size_t *) {return -1;}
 extern "C" void native_wifi_logf(int level,const char *fmt,...) {char line[256];va_list a;va_start(a,fmt);vsnprintf(line,sizeof line,fmt,a);va_end(a);log(level,line);}

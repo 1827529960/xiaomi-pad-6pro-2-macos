@@ -167,7 +167,7 @@ uint32_t gRxBatchSizes[7];   // batches of 1, 2-3, 4-7, 8-15, 16-31, 32-63 and 6
 uint32_t gTxRefused;         // frames the module's transmit queue did not take
 // log-wifi=1: the time each stage of a received frame takes on the WiFi thread (mach time units) and the order of TCP segments.
 bool gRxProfile;
-bool gHwCsum = false;   // liuqin: the QCA6490 station path neither checks nor computes checksums (wifi-hw-csum)
+bool gHwCsum = false;   // liuqin: checksums by the QCA6490 are not tried yet (wifi-hw-csum=1)
 struct { uint64_t alloc, copy, input; } gRxTime;
 struct { unsigned count, kicks, cleared, longest; bool kicked; } gStall;   // input thread stalls (check_input)   // frames handed to the stack, refused ones and the last refusal
 int gAssocResult = kAssocPending;

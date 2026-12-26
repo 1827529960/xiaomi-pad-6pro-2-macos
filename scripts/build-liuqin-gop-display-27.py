@@ -1083,19 +1083,21 @@ if MACOS:
 # QCA6490 Wi-Fi: SM8475 PCIe0 bring-up, Linux's ath11k over MHI (build-liuqin-ath11k.py, the step before this one) and the network
 # side, which on macOS is carried by en0 above.
 wifi_build = ROOT / 'build/liuqin-wifi'
-wifi_shared = ROOT / '.cache/liuqin-wifi/Ath12kWifi'
+wifi_shared = DEVICE / '.cache/liuqin-wifi/Ath12kWifi'
 wifi_linked = wifi_build / 'LiuqinAth11k-linked.o'
 wifi_sources = []
 if MACOS:
     require(wifi_linked.is_file() and (wifi_shared / 'include/nw_abi.h').is_file(), 'Wi-Fi driver: run build-liuqin-ath11k.py first')
     wifi_flags = ('-Os', '-I', str(wifi_build), '-I', str(wifi_shared / 'include'), '-I', str(ROOT / 'kits/ArmSmmu4K'), '-I', str(KITS))
     compile_cpp(DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', board_dir / 'LiuqinWifiPlatform.o', wifi_flags)
+    compile_cpp(DEVICE / 'drivers/LiuqinWifi/WifiControlSocket.cpp', board_dir / 'WifiControlSocket.o', wifi_flags)
     compile_cpp(KITS / 'WifiNet.cpp', board_dir / 'WifiNet.o', wifi_flags)
     require(all(name != '__GLOBAL__sub_I_WifiNet.cpp' for name, _, _ in object_symbols((board_dir / 'WifiNet.o').read_bytes())),
             'WifiNet.cpp has static constructors that nothing runs')
-    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiNet.o', wifi_linked]
+    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiControlSocket.o', board_dir / 'WifiNet.o', wifi_linked]
     wifi_sources = [KITS / 'ShengEthernet.cpp', KITS / 'LiuqinEthernet.cpp', KITS / 'WifiNet.cpp', KITS / 'WifiScan.h',
-                    DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', DEVICE / 'drivers/LiuqinWifi/ath11k/PongAth11k.c',
+                    DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', DEVICE / 'drivers/LiuqinWifi/WifiControlSocket.cpp',
+                    DEVICE / 'drivers/LiuqinWifi/ath11k/PongAth11k.c',
                     wifi_build / 'PongWifiInputs.h', wifi_linked]
     print('Wi-Fi (liuqin QCA6490): LiuqinWifiPlatform + WifiNet + LiuqinAth11k-linked.o')
 print(f'Board drivers (liuqin): {len(board_objects)} objects + USB OTG ({len(usb_bindings)} XDCI/XHCI bindings)')
