@@ -3,7 +3,7 @@ is there.
 
 unixnu-osk decides which keyboard there is. After the login it is TouchKeyboard.m, an input method of the palette kind that the system tells
 of every focus change: it comes up from the bottom when a text has the focus and goes away when none has. On the lock screen, where no input
-method hears of a focus, it stands as long as the screen is locked, in a window space above the lock screen's. At the login window, and
+method hears of a focus, a touch or a button in the corner raises it, in a window space above the lock screen's. At the login window, and
 wherever the touch keyboard is not there, it is the system's own Accessibility Keyboard. The settings call for that one is private to the
 system's accessibility code, hence the job's entitlements, which UniversalAccessControl.app has too: the first is asked for by the call that
 starts the keyboard's program, the second is for writing com.apple.universalaccess. In start 14 the job had only the first; the program ran

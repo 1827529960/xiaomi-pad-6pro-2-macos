@@ -2,7 +2,7 @@
 // From yzddmr6/onepluspad-2pro-macos userland/osk (0.16.0, 99d7077).
 // The on-screen keyboard after the login. The system runs it as an input method of the palette kind, which works beside the user's own
 // input method and hears whenever the focus enters or leaves a client: it rises where text can go, and types as a HID keyboard.
-// On the lock screen no input method hears of a focus: there it stands while unixnu-osk says so.
+// On the lock screen, while unixnu-osk has it there, no input method hears of a focus: a touch or the button in the corner raises it.
 // Whether there is a real keyboard, and the login window, are that one's business too.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
@@ -20,6 +20,9 @@
 static const NSTimeInterval kNextField = 0.3;
 // The system ignores a caps lock shorter than 75 ms (IOHIDFamily IOHIDKeyboardFilter.mm, kCapsLockDelayMS).
 static const NSTimeInterval kCapsLockHold = 0.1;
+// The lock screen has the password's field 78 to 106 points above the bottom of the screen, the user's name up to 138 and the picture
+// from 146 on (LoginUIKit 26.5): the keyboard stands on the name.
+static const CGFloat kLockBottom = 144, kLockButton = 56, kLockMargin = 24;
 
 @interface NSEvent (UnixNUTouchKeyboard)
 // Tells when a finger comes down in another process.
@@ -62,6 +65,17 @@ static NSPanel *newLockPanel(void) {
     [above show];
     return panel;
 }
+
+// The lock screen has no menu bar to raise the keyboard from.
+@interface LockButton : NSButton
+@end
+
+@implementation LockButton
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
+@end
 
 // What each key says on the current keyboard layout, with these modifiers of HIToolbox down.
 static NSArray<NSString *> *legendsWith(UInt32 modifiers) {
@@ -240,19 +254,21 @@ static Keyboard *keyboard;
 
     NSStatusItem *item;
     NSPanel *desktop, *lockScreen, *panel;  // the last is the one of the two that has the keys
+    NSPanel *corner;                        // the lock screen's button
     KeyView *keys;
     BOOL shown, atTop;
 
     __weak id focus;  // the controller of the client that has it
     BOOL takesText;   // that client does
     NSRect caret;     // where, empty when the client does not tell
-    BOOL locked, onLock;  // onLock: it is to stand on the lock screen
+    BOOL locked, onLock, upOnLock;  // onLock: the lock screen has it, raised or not
     enum { kNoChoice, kRaise, kLower } choice;  // the user's, until the focus changes
 }
 
 - (instancetype)init {
     self = [super init];
     lockScreen = newLockPanel();
+    corner = newLockPanel();
     [self publish];
     panel = desktop = newPanel(NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary);
     keys = [[KeyView alloc] initWithFrame:panel.contentView.bounds];
@@ -264,6 +280,16 @@ static Keyboard *keyboard;
     item.button.toolTip = name;
     item.button.target = self;
     item.button.action = @selector(toggle);
+    NSButton *raise = [LockButton buttonWithImage:item.button.image target:self action:@selector(toggle)];
+    raise.bezelStyle = NSBezelStyleCircular;
+    raise.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:kLockButton * 0.4 weight:NSFontWeightRegular];
+    raise.frame = corner.contentView.bounds;
+    raise.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [corner.contentView addSubview:raise];
+    // White on a dark disc, to be seen on any wallpaper.
+    corner.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    corner.contentView.layer.backgroundColor = [NSColor colorWithWhite:0 alpha:0.5].CGColor;
+    corner.contentView.layer.cornerRadius = kLockButton / 2;
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(screenChanged)
                                                name:NSApplicationDidChangeScreenParametersNotification object:nil];
@@ -334,9 +360,7 @@ static Keyboard *keyboard;
 - (void)lift:(unsigned)key at:(NSTimeInterval)time {
     const NSTimeInterval held = time - since[key];
     if (kTouchKeys[key].usage == kTouchHide) {
-        // On the lock screen nothing could raise it again.
-        if (!onLock) choice = kLower;
-        [self settleAfter:0];
+        [self choose:NO];
         return;
     }
     // The time after which AppKit's press gesture takes a press for more than a click.
@@ -391,6 +415,7 @@ static Keyboard *keyboard;
 // one a script launches a running application with, makes AppKit look. A tap ends before the press gesture takes it for more than
 // a click, most of them long before that.
 - (void)touchedElsewhere {
+    if (onLock) return [self choose:YES];
     for (NSNumber *after in @[@0.25, @(NSEvent.doubleClickInterval + 0.1)])
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             const pid_t front = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
@@ -427,7 +452,12 @@ static Keyboard *keyboard;
 }
 
 - (void)toggle {
-    choice = shown ? kLower : kRaise;
+    [self choose:!shown];
+}
+
+- (void)choose:(BOOL)up {
+    if (onLock) upOnLock = up;
+    else choice = up ? kRaise : kLower;
     [self settleAfter:0];
 }
 
@@ -453,6 +483,7 @@ static Keyboard *keyboard;
         const BOOL on = word && self->lockScreen;
         if (on == self->onLock) return;
         self->onLock = on;
+        self->upOnLock = NO;
         [self letGo];
         [self settleAfter:0];
     };
@@ -479,24 +510,34 @@ static Keyboard *keyboard;
     NSScreen *screen = nil;
     for (NSScreen *s in NSScreen.screens)
         if (CGDisplayIsBuiltin([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue])) screen = s;
-    const BOOL raise = screen && (onLock || (!locked && (choice == kNoChoice ? takesText : choice == kRaise)));
+    const BOOL raise = screen && (onLock ? upOnLock : !locked && (choice == kNoChoice ? takesText : choice == kRaise));
     if (raise) {
         NSRect place = screen.frame;
         place.size.height = touch_height((float)place.size.width, (float)place.size.height);
-        // A caret may have no width, and then intersects nothing. The lock screen has the password's field near the bottom and no menu bar.
-        atTop = onLock || (!NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place));
-        if (atTop) place.origin.y = NSMaxY(onLock ? screen.frame : screen.visibleFrame) - place.size.height;
+        // A caret may have no width, and then intersects nothing.
+        atTop = !onLock && !NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place);
+        if (onLock) place.origin.y += kLockBottom;
+        else if (atTop) place.origin.y = NSMaxY(screen.visibleFrame) - place.size.height;
         [panel setFrame:place display:YES];
+    }
+    if (screen && onLock && !raise) {
+        const NSRect at = NSMakeRect(NSMaxX(screen.frame) - kLockMargin - kLockButton, NSMinY(screen.frame) + kLockMargin, kLockButton,
+                                     kLockButton);
+        [corner setFrame:at display:YES];
+        [corner orderFrontRegardless];
+    } else {
+        [corner orderOut:nil];
     }
     if (raise == shown) return;
     shown = raise;
 
     CALayer *layer = keys.layer;
     const CGFloat below = layer.superlayer.contentsAreFlipped ? panel.frame.size.height : -panel.frame.size.height;
-    const CGFloat away = atTop ? -below : below;
-    CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
-    slide.fromValue = [layer animationForKey:@"slide"] ? [layer.presentationLayer valueForKeyPath:slide.keyPath] : @(shown ? away : 0);
-    slide.toValue = @(shown ? 0 : away);
+    // From the middle of the lock screen there is no edge to slide to: it fades.
+    const CGFloat away = onLock ? 0 : atTop ? -below : below, there = onLock ? 1 : 0;
+    CABasicAnimation *slide = [CABasicAnimation animationWithKeyPath:onLock ? @"opacity" : @"transform.translation.y"];
+    slide.fromValue = [layer animationForKey:@"slide"] ? [layer.presentationLayer valueForKeyPath:slide.keyPath] : @(shown ? away : there);
+    slide.toValue = @(shown ? there : away);
     slide.duration = NSAnimationContext.currentContext.duration;
     slide.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
     slide.beginTime = [layer convertTime:CACurrentMediaTime() fromLayer:nil] + delay;
