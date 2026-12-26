@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host checks of package/LiuqinSleep.h (the pins while the system sleeps, the power key's hold) and package/LidClamshell.h's lid messages."""
+"""Host checks of package/LiuqinSleep.h (the pins while the system sleeps, the power key's hold) and package/LidClamshell.h's lid messages and backlight."""
 import os
 import subprocess
 import tempfile
@@ -57,6 +57,12 @@ int main(void) {
     check(lid_clamshell_step(&lid, false) == LidClamshellOpened && lid_clamshell_step(&lid, false) == LidClamshellNone, "opened, told once");
     struct lid_clamshell shut = LID_CLAMSHELL_INIT;
     check(lid_clamshell_step(&shut, true) == LidClamshellClosed, "a closed lid at the start is told");
+    // The ninth start: the display asked for darkness and, 3.5 s later, for light, 26 s before the system said that it was awake.
+    check(lid_backlight_relit(0, 2047, true, false), "light asked for after darkness ends the hold of a sleep not reached");
+    check(!lid_backlight_relit(2047, 1800, true, false), "a level that follows another lit one does not");
+    check(!lid_backlight_relit(2047, 0, true, false) && !lid_backlight_relit(0, 0, true, false), "darkness does not");
+    check(!lid_backlight_relit(0, 2047, false, false), "nothing is held while the system is awake");
+    check(!lid_backlight_relit(0, 2047, true, true), "a wake that waits for the display is left alone");
     printf("sleep: PASS (%u checks)\n", checks);
     return 0;
 }

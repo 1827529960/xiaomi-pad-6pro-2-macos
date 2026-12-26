@@ -216,7 +216,7 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 | 启动镜像 SHA-256 | `52053fc4f9576c65f6e3e3fa5b1f1d9afd8cb20e07e8f9d2c2342d1ac4c0f3e9` |
 | 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
 
-- 亮度：macOS 的请求被接受。118 秒时拖动滑块，在约一秒里连续收到 1834 到 0 再回到 102 的请求。看起来的效果待机主确认。
+- 亮度：macOS 的请求被接受。118 秒时拖动滑块，在约一秒里连续收到 1834 到 0 再回到 102 的请求。机主随后确认亮度调节正常。
 - Wi-Fi：五路供电就绪，QCA6490 的 PCIe 链路和寄存器窗口建立（48.37 秒），随后停在“WiFi DMA page outside SM8475 output range”。原因是移植来的代码按 4 KB 一页计算内核页号，而这个内核一页是 16 KB。检查在改动任何内存属性之前就停下了，macOS 照常启动，en0 也已注册。
 - Safari 和“照片”：崩溃报告通过 USB 日志读出，这次新产生的两份与以前的停在同一处。它们启动时会查询 OpenGL 渲染器，`AppleMetalOpenGLRenderer` 只认 AMD、NVIDIA、Intel 的显卡，或支持 Apple5 系列的显卡；两者都不是时它直接中止进程（`GLDDeviceRec::initWithDisplayMask`）。`WallpaperLegacyExtension` 也停在这里。
 - `WindowServer` 的约 25 份报告都停在“没有 Metal 设备”，是显卡修好之前的启动循环留下的。平板的时钟每次启动都从同一天开始，所以报告上的日期不能用来判断是哪一次启动。
@@ -236,3 +236,20 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 - 电源键的短按延长到 420 毫秒（取自官方 UniXNU-sheng）；合盖和开盖直接告诉电源管理，背光随盖子熄灭和恢复。
 - 系统睡眠登记两个唤醒源：打开盖子和电源键（`package/LiuqinSleep.cpp`，取自官方 `ShengSleep.cpp`，引脚换成这台平板的）。睡眠时只停处理器，各芯片不断电；键盘、触控板和触摸不能唤醒。
 - 去掉与代码默认值相同的启动参数 `log-bluetooth=0`，给测试参数留出位置。
+
+## 第 9 次：2026-12-26 16:07（+08），Wi-Fi 联网，Safari 能打开网页
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `65b8ec2`，UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 build-tag=a platform-sleep-wake-after=300` |
+| 启动镜像 SHA-256 | `615522608de84922305182f34df51194c3836e1f5d5c56b668dcb38b99c319ff` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+- Wi-Fi：QCA6490 的固件和这台平板的校准文件 `bdwlang.elf` 从 modem 分区读出并启动，登记 102 个频道，开机扫描到 23 个网络。机主从菜单栏连接一个 5 GHz 的 WPA2 网络，关联、四次握手、密钥和 DHCP 在 1.4 秒内完成。前两分钟收到 27 万个数据包，丢弃 0 个；最高一秒 14893 帧。链路是 80 MHz、VHT、单空间流。
+- Safari：启动后没有再中止，网页进程正常，从多个网站取得内容。
+- 睡眠：盖子和电源键已登记为唤醒源（43.8 秒）。短按电源键后 macOS 开始睡眠（“Software Sleep”）并熄屏，合上盖子触发“Clamshell Sleep”。到目前为止还没有真正睡下去：机主打开的“音乐”和“TV”不答复睡眠通知，macOS 等满 30 秒才继续，而机主在这之前已经按键或开盖取消了睡眠。
+- 取消睡眠后屏幕不亮：两次分别在 3.3 秒和 3.4 秒时取消，macOS 立刻要求恢复亮度，但背光驱动要等“系统已醒”的通知才放开，这个通知在 30 秒等待之后才来，屏幕因此多黑了约 27 秒。显卡的调频看到屏幕是黑的，这期间停在 220 MHz。已改为：睡眠途中 macOS 重新要求亮度时，等显示器出两帧画面就恢复背光。改动还没有在平板上运行。
+- “音乐”和“TV”卡住，很可能是在等 `fairplayd`：它每 10 秒启动一次，停在自己的断言（`FairPlayCryptoUtilities.cpp:233`）后退出。
+- `MTLAssetUpgraderD`（装新应用后为它预编译着色器的后台程序）不认识这个显卡，中止两次；应用本身不受影响。Safari 的 `CacheDeleteExtension` 中止一次。
+- 联网后时钟自动校准，此后报告上的日期可用。

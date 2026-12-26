@@ -39,6 +39,15 @@ static inline uint32_t lid_backlight_level(uint32_t level, bool closed)
 // backlight is what goes off while the system sleeps, and stays off after the wake until lid_backlight_wake_ready).
 static inline bool lid_backlight_dark(bool lid_closed, bool asleep) {return lid_closed || asleep;}
 
+// Whether macOS took a sleep back before the system slept: it asks for light again (goal) after it asked for none (last), while the
+// panel is held dark for the sleep and no wake has been told. A press of the power key or the lid opening does that at once, but the
+// has-powered-on notification, which ends the hold, comes only when every program has answered the will-sleep one: up to 30 s later when
+// one of them hangs (Music and TV here), with the panel dark until then.
+static inline bool lid_backlight_relit(uint32_t last, uint32_t goal, bool asleep, bool waking)
+{
+    return asleep && !waking && last == 0 && goal != 0;
+}
+
 // Woken from platform sleep, the panel stays dark until the compositor presents again. The system's has-powered-on notification comes
 // before WindowServer turns the display on (about 25 ms) and before its first frames (about 0.25 s): lit then, the panel showed the
 // framebuffer as the display pipeline found it, black and then colour bars for under a second. The frames are those the display shows

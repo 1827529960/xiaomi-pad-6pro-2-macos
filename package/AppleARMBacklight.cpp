@@ -171,6 +171,7 @@ class ShengBacklight : public IOService {
     IOInterruptEventSource *inbox = nullptr;
     uint32_t level = 0, from = 0, to = 0, target = 0, attachTries = 0;
     uint32_t lastLitLevel = kMaxLevel / 2, darkFrames = 0, requestsLogged = 0;
+    uint32_t asked = kMaxLevel;   // the level of the last request taken
     int32_t cfg1 = -1;
     uint64_t start = 0, period = 0, darkSince = 0;
     bool irqMode = false, published = false, darkWatch = false;
@@ -287,7 +288,14 @@ class ShengBacklight : public IOService {
                 ++self->requestsLogged;
                 IOLog("liuqin backlight: request %d for level %u over %u ms\n", native_backlight_stats[1], goal, (unsigned)(request & 0xffff));
             }
+            const bool relit = lid_backlight_relit(self->asked, goal, __atomic_load_n(&gSystemAsleep, __ATOMIC_ACQUIRE) != 0,
+                                                   __atomic_load_n(&gWaking, __ATOMIC_ACQUIRE) != 0);
+            self->asked = goal;
             self->beginFade(goal, (uint32_t)request & 0xffff);
+            if (relit) {
+                IOLog("liuqin backlight: the sleep was taken back, panel waits for the display\n");
+                waitForDisplay();
+            }
         }
     }
     static void tickFired(OSObject *owner, IOTimerEventSource *) {
@@ -358,6 +366,18 @@ class ShengBacklight : public IOService {
         self->service();
     }
 
+    // The panel's hold for a sleep ends once the display shows frames again (wakeFired).
+    static void waitForDisplay() {
+        bool counted = false;
+        gWakeFrames = shownFrames(counted);
+        gWakeAt = now();
+        __atomic_store_n(&gWaking, 1u, __ATOMIC_RELEASE);
+        if (IOTimerEventSource *timer = gWakeTimer) {timer->setTimeoutMS(20); return;}
+        __atomic_store_n(&gWaking, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&gSystemAsleep, 0u, __ATOMIC_RELEASE);
+        if (IOTimerEventSource *lidTimer = gLidTimer) lidTimer->setTimeoutUS(1);
+    }
+
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
     // The system sleeps (platform sleep): the work loop writes the level shown again, dark, as for the lid. It has woken: the panel stays
     // dark until the display shows frames again (wakeFired). Returning at once with the notification's returnValue left 0 acknowledges
@@ -371,14 +391,8 @@ class ShengBacklight : public IOService {
             if (IOTimerEventSource *timer = gLidTimer) timer->setTimeoutUS(1);
             return kIOReturnSuccess;
         }
-        bool counted = false;
-        gWakeFrames = shownFrames(counted);
-        gWakeAt = now();
-        __atomic_store_n(&gWaking, 1u, __ATOMIC_RELEASE);
         IOLog("sheng backlight: system awake, panel waits for the display\n");
-        if (IOTimerEventSource *timer = gWakeTimer) timer->setTimeoutMS(20);
-        else {__atomic_store_n(&gWaking, 0u, __ATOMIC_RELEASE); __atomic_store_n(&gSystemAsleep, 0u, __ATOMIC_RELEASE);
-              if (IOTimerEventSource *lidTimer = gLidTimer) lidTimer->setTimeoutUS(1);}
+        waitForDisplay();
         return kIOReturnSuccess;
     }
 #endif
