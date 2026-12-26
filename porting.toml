@@ -21,6 +21,7 @@ configuration = [
   "configs/liuqin_macos_defconfig is the default 16 KiB CPU + 4 KiB GPU hybrid configuration; configs/liuqin_macos_4k_defconfig is the optional 4 KiB CPU fallback.",
   "CONFIG_XNU_CRYPTO_BOOTSTRAP=\"source\" follows the official sheng macOS defconfig. kernel arguments are 950 bytes, below the 1000-byte command line limit.",
   "gpu_backend = m2v is retained because official NativeMetal targets Adreno 740/750 while liuqin uses Adreno 730.",
+  "product-soc-name = Snapdragon 8+ Gen 1 under adt.product.string names the chip for machdep.cpu.brand_string and macOS's About page (UniXNU-sheng 58f8ebb, seen there on hardware); not yet run on liuqin.",
   "ADT uses chip_id 6050, K114cAP, a 4 GiB owned high-memory window for the 8 GB SKU and unique_chip_id = required (build uses a synthetic seed).",
 ]
 procedure = [
@@ -168,7 +169,7 @@ findings = [
   "KeyboardCover.cpp, Wn8030.c/.h and GeniI2c.c/.h come from UniXNU-sheng 5f4c6cc0; only the touchpad's range (2880x1800) and height differ. The touchpad's real size is not known: 93.5 mm wide is the sheng cover's value.",
 ]
 completion = ["Touch and button probes compile and link.", "scripts/check-keyboard.py passes: engine core, frames, touchpad conversion and the HID devices with stubs."]
-limits = ["The owner has not confirmed touch positions. Keys and touchpad of the cover report since the seventh start (2026-12-26); no report of its media keys was seen. Caps Lock LED, keyboard backlight and keys while the cover is folded back are not handled. Four-finger gestures on the cover's touchpad do nothing in the ninth start, three-finger ones work: a report holds three contacts and none announced more in three starts, but what the bridge sends for a fourth finger has not been seen; the log now keeps the reports of three fingers and more. The pen is not checked."]
+limits = ["The owner has not confirmed touch positions. Keys and touchpad of the cover report since the seventh start (2026-12-26); no report of its media keys was seen. Caps Lock LED, keyboard backlight and keys while the cover is folded back are not handled. Four-finger swipes on the cover's touchpad do nothing, three-finger ones work. The bridge tells of three contacts at most: in the raw reports of the tenth start no ID is above 2 and no count above 3, and a fourth finger shows only when one of the three lifts (ID 2 lifted at 1306/1006 and was at 876/1766 in the next report, 8 ms later). Why macOS does not take those three contacts for a three-finger swipe is not known. The pen is not checked."]
 next_action = ["Verify the cover's media keys, touch positions and button events in the desktop."]
 evidence = [
   { kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=0." },
@@ -227,8 +228,8 @@ configuration = ["kernel_args enable adsp=2, audio=5 and the liuqin audio probe 
 procedure = ["Build the macOS audio HAL as part of runtime packaging; inspect ADSP and audio rows after a future hardware boot."]
 findings = ["The liuqin audio path retains the CS35L41 amplifier source and board-specific ADSP addresses from the device port.", "The output volume follows UniXNU-sheng's macOS curve (hal/ShengAudioVolume.h): the first of macOS's 16 steps is -40 dB, where the curve before had -31.6 dB."]
 completion = ["Audio HAL and kernel audio objects build cleanly."]
-limits = ["The speakers play (ninth start, 2026-12-26, heard by the owner); the new volume curve has not run and microphone capture is not tested.", "The amplifiers play the samples directly, without Cirrus's speaker protection firmware and the tablet's factory calibration, which the Linux port requires before it lets them play: loud playback for long can damage the speakers."]
-next_action = ["Verify the volume curve on hardware, then load the speaker protection firmware with the factory calibration."]
+limits = ["The speakers play (ninth start, 2026-12-26, heard by the owner); the new volume curve runs since the tenth start, without the owner's verdict yet, and microphone capture is not tested.", "The amplifiers play the samples directly, without Cirrus's speaker protection firmware and the tablet's factory calibration, which the Linux port requires before it lets them play: loud playback for long can damage the speakers."]
+next_action = ["Ask the owner about the volume curve, then load the speaker protection firmware with the factory calibration."]
 evidence = [{ kind = "source", reference = "scripts/build-sheng-audio-hal.py", result = "Builds the macOS audio server plug-in for the liuqin board." }, { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-sleep-usblog.img (sha256 61552260, usb=4)", revision = "65b8ec2a979f5055152be6566df52a8ec112a352", result = "The speakers play music, louder than wanted: the first volume step like a MacBook Air's third." }]
 
 [[area]]
@@ -241,9 +242,9 @@ configuration = ["SoftwareAES was updated from official main and is compiled by 
 procedure = ["Inspect battery, charger, thermal and power rows after a future hardware boot."]
 findings = ["Thermal and battery probes keep the liuqin SM8475 sensor configuration; software AES satisfies AppleImage4's IOAESAccelerator wait.", "Until the eighth start no wake source was registered, so a system sleep returned at once.", "macOS's loginwindow ignores the power key while the screen is locked; ButtonProbe.cpp asks for the sleep itself when nothing came of a short press within 0.7 s."]
 completion = ["Power, thermal, battery and SoftwareAES objects compile and link."]
-limits = ["The battery gauge reads 62 % and 4050 mV (2026-12-25, fourth start). Charging and thermal limits are not tested. A sleep by the closed lid was reached once and ended by opening it after 0.76 s (ninth start, 2026-12-26). With the lid open each of 16 waits ended within 1 ms by a false interrupt of the lid pin; the lid now counts only once it was closed, not yet run. A long sleep and a wake by the power key from it are not verified."]
-next_action = ["Verify sleep and wake by the lid and the power key, then battery, charging and thermal reporting on hardware."]
-evidence = [{ kind = "source", reference = "drivers/SoftwareAES/NativeAES.cpp", result = "Software AES accelerator updated from official main for macOS 27.3." }]
+limits = ["The battery gauge reads 62 % and 4050 mV (2026-12-25, fourth start). Charging and thermal limits are not tested. A sleep by the closed lid was reached once and ended by opening it after 0.76 s (ninth start, 2026-12-26). With the lid open each of 16 waits ended within 1 ms by a false interrupt of the lid pin; the lid now counts only once it was closed, and in the tenth start the processor slept for 41.3 s and the power key woke it. Longer sleeps are not verified. None of the four sleeps of the tenth start locked the screen, while each one of the eighth and ninth did within 0.2 s; the cause is not known."]
+next_action = ["Find out from loginwindow's log why the screen is not locked, verify a sleep of some minutes by the lid, then battery, charging and thermal reporting on hardware."]
+evidence = [{ kind = "source", reference = "drivers/SoftwareAES/NativeAES.cpp", result = "Software AES accelerator updated from official main for macOS 27.3." }, { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-sleep5-usblog.img (sha256 770740f0, usb=4)", revision = "a75093d18e84cfecee22f83706003b5ca7835440", result = "One wait of 41308 ms, ended by the power key (INTID 513), one false interrupt of the lid pin turned down, cpu_off failures 0; two sleeps taken back, the panel lit again within 110 ms." }]
 
 [[area]]
 id = "packaging"

@@ -209,6 +209,9 @@
 
 ["adt"."product"."string"]
 "model" = "K114cAP"
+# The chip's name: XNU's machdep.cpu.brand_string, and "Chip" in macOS's About page and System Information, which said Unknown. A name only:
+# hw.cpufamily stays unknown, so that nothing takes this for an Apple chip with Apple's instructions (as UniXNU-sheng 58f8ebb).
+"product-soc-name" = "Snapdragon 8+ Gen 1"
 "artwork-display-gamut" = "sRGB"
 
 ["adt"."product"."u32"]
