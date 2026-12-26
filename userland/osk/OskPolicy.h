@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// From yzddmr6/onepluspad-2pro-macos userland/osk (c5dee36).
+// From yzddmr6/onepluspad-2pro-macos userland/osk (0.16.0, 99d7077).
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
@@ -8,31 +8,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-// Policy for automatically showing macOS's Accessibility Keyboard when neither
-// the magnetic cover nor an external physical keyboard is attached.
-enum OskAction {
-    OSK_NONE = 0,
-    OSK_SHOW = 1,
-    OSK_HIDE = 2,
-};
-
-typedef struct {
-    bool initialized;
-    bool coverAttached;
-    unsigned externalCount;
-    bool lastHasKeyboard;
-} OskPolicy;
-
-typedef struct {
-    enum OskAction action;
-    bool hasKeyboard;
-    const char *reason;
-} OskDecision;
-
-static inline void osk_init(OskPolicy *p) {
-    memset(p, 0, sizeof(*p));
-}
 
 static inline bool osk_streq(const char *a, const char *b) {
     return a && b && strcmp(a, b) == 0;
@@ -59,46 +34,53 @@ static inline bool osk_is_external_keyboard(bool builtIn,
     return !osk_streq(transport, "Virtual");
 }
 
-// Without a physical keyboard the on-screen keyboard is the only way to type, at the login window too, so it comes
-// back whenever it is closed. With one, it hides when the keyboard arrives and is otherwise the user's to open.
-static inline OskDecision osk_evaluate(OskPolicy *p,
-                                       bool coverAttached,
-                                       unsigned externalCount,
-                                       bool oskEnabled,
-                                       bool switchControlActive) {
-    p->coverAttached = coverAttached;
-    p->externalCount = externalCount;
-    const bool hasKeyboard = coverAttached || externalCount > 0;
-    OskDecision out = {OSK_NONE, hasKeyboard, "unchanged"};
-    const bool wasInit = p->initialized;
-    const bool changed = !wasInit || (hasKeyboard != p->lastHasKeyboard);
-    p->initialized = true;
-    p->lastHasKeyboard = hasKeyboard;
+// The touch keyboard's application, as far as it has been heard of.
+enum OskTouchKeyboard {
+    OSK_TOUCH_ABSENT,    // the system starts it only when a text first has the focus, so the daemon does
+    OSK_TOUCH_STARTING,
+    OSK_TOUCH_THERE,     // its HID device is
+    OSK_TOUCH_FAILED,    // until its device is there after all
+};
 
-    // Never interfere when Switch Control is active.
-    if (switchControlActive) {
-        if (changed) out.reason = "switch-control-active";
-        return out;
-    }
+static inline bool osk_starts_touch(enum OskTouchKeyboard *touch, bool wanted) {
+    if (!wanted || *touch != OSK_TOUCH_ABSENT) return false;
+    *touch = OSK_TOUCH_STARTING;
+    return true;
+}
 
-    if (!hasKeyboard) {
-        if (oskEnabled) {
-            if (changed) out.reason = wasInit ? "already-shown" : "startup-already-shown";
-            return out;
-        }
-        out.action = OSK_SHOW;
-        out.reason = !wasInit ? "startup-no-keyboard" : changed ? "keyboard-removed" : "closed-without-keyboard";
-        return out;
-    }
+typedef struct {
+    bool switchControl;  // it draws a keyboard of its own
+    bool keyboard;       // the cover's or an external one
+    bool loginOrLocked;  // no input method runs there, the system's keyboard does
+    enum OskTouchKeyboard touchKeyboard;
+} OskFacts;
 
-    if (!changed) return out;
-    if (!oskEnabled) {
-        out.reason = wasInit ? "already-hidden" : "startup-already-hidden";
-        return out;
+enum OskState { OSK_LEAVE, OSK_ON, OSK_OFF };
+
+typedef struct {
+    enum OskState touch;   // TouchKeyboard.m
+    enum OskState system;  // the Accessibility Keyboard
+} OskTarget;
+
+static inline OskTarget osk_target(OskFacts now) {
+    OskTarget target = {OSK_LEAVE, OSK_LEAVE};
+    if (now.switchControl) return target;
+    if (now.keyboard) {
+        target.touch = target.system = OSK_OFF;
+    } else {
+        if (!now.loginOrLocked) target.touch = OSK_ON;
+        // Not while ours is starting: the system's would stand on the desktop after every login.
+        target.system = now.loginOrLocked || now.touchKeyboard == OSK_TOUCH_FAILED ? OSK_ON : OSK_OFF;
     }
-    out.action = OSK_HIDE;
-    out.reason = wasInit ? "keyboard-present" : "startup-keyboard-present";
-    return out;
+    return target;
+}
+
+// Whether the system's keyboard has to be switched. Where it is the only way to type it comes back whenever it is closed;
+// otherwise it is closed once and is then the user's to open. LAST is what was wanted before.
+static inline bool osk_switches(enum OskState *last, enum OskState wanted, bool enabled) {
+    const bool changed = wanted != *last;
+    *last = wanted;
+    return wanted == OSK_ON ? !enabled : wanted == OSK_OFF && enabled && changed;
 }
 
 #ifdef __cplusplus

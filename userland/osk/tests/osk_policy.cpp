@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// Host tests for unixnu-osk automatic Accessibility Keyboard policy and HID keyboard classification.
+// Host tests for the choice of the on-screen keyboard and HID keyboard classification.
 #include "../OskPolicy.h"
 #include <cassert>
 #include <cstdio>
-#include <cstring>
+#include <initializer_list>
 
 static void testDeviceClassification() {
     const char *const usb = "AppleUserHIDDevice";
@@ -38,100 +38,62 @@ static void testDeviceClassification() {
     assert(osk_is_external_keyboard(false, "", "", 1u, 6u));
 }
 
-static void testStartupAndCoverTransitions() {
-    // Boot with cover attached and seeded OSK enabled -> hides OSK immediately.
-    OskPolicy p;
-    osk_init(&p);
-    OskDecision d = osk_evaluate(&p, true, 0, true, false);
-    assert(d.action == OSK_HIDE && d.hasKeyboard);
-    assert(std::strcmp(d.reason, "startup-keyboard-present") == 0);
-
-    // Duplicate attached notification does not override manual user toggle (user opened OSK manually).
-    d = osk_evaluate(&p, true, 0, true, false);
-    assert(d.action == OSK_NONE && std::strcmp(d.reason, "unchanged") == 0);
-
-    // Cover detaches while OSK is currently off -> shows OSK.
-    d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW && !d.hasKeyboard);
-    assert(std::strcmp(d.reason, "keyboard-removed") == 0);
-
-    // Closed by the user with no physical keyboard -> shown again (the only way to type, also at the login window).
-    d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW && !d.hasKeyboard);
-    assert(std::strcmp(d.reason, "closed-without-keyboard") == 0);
-
-    // The OSK reported on again after that -> nothing to do.
-    d = osk_evaluate(&p, false, 0, true, false);
-    assert(d.action == OSK_NONE && std::strcmp(d.reason, "unchanged") == 0);
-
-    // Cover re-attaches while OSK is on -> hides OSK.
-    d = osk_evaluate(&p, true, 0, true, false);
-    assert(d.action == OSK_HIDE && d.hasKeyboard);
-    assert(std::strcmp(d.reason, "keyboard-present") == 0);
-
-    // Boot with no cover and OSK off -> shows OSK on startup.
-    osk_init(&p);
-    d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW && !d.hasKeyboard);
-    assert(std::strcmp(d.reason, "startup-no-keyboard") == 0);
-
-    // Boot with no cover and OSK already on -> leaves it alone.
-    osk_init(&p);
-    d = osk_evaluate(&p, false, 0, true, false);
-    assert(d.action == OSK_NONE && !d.hasKeyboard);
-    assert(std::strcmp(d.reason, "startup-already-shown") == 0);
+static void testRules() {
+    // Every row of the rules, with each of the facts a row does not look at both ways.
+    for (unsigned bits = 0; bits < 8; ++bits) {
+        for (const auto touchKeyboard : {OSK_TOUCH_ABSENT, OSK_TOUCH_STARTING, OSK_TOUCH_THERE, OSK_TOUCH_FAILED}) {
+            const bool switchControl = bits & 1, keyboard = bits & 2, loginOrLocked = bits & 4;
+            OskTarget want;
+            if (switchControl) want = {OSK_LEAVE, OSK_LEAVE};
+            else if (keyboard) want = {OSK_OFF, OSK_OFF};
+            else if (loginOrLocked) want = {OSK_LEAVE, OSK_ON};
+            else if (touchKeyboard == OSK_TOUCH_FAILED) want = {OSK_ON, OSK_ON};
+            else want = {OSK_ON, OSK_OFF};
+            const OskTarget target = osk_target({switchControl, keyboard, loginOrLocked, touchKeyboard});
+            assert(target.touch == want.touch && target.system == want.system);
+        }
+    }
 }
 
-static void testExternalKeyboardInteraction() {
-    OskPolicy p;
-    osk_init(&p);
-
-    // Start detached with no external keyboard -> OSK shown.
-    OskDecision d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW);
-
-    // Plug in USB keyboard -> hides OSK.
-    d = osk_evaluate(&p, false, 1, true, false);
-    assert(d.action == OSK_HIDE && d.hasKeyboard);
-
-    // Attach cover while USB keyboard is still plugged -> still has keyboard, no-op.
-    d = osk_evaluate(&p, true, 1, false, false);
-    assert(d.action == OSK_NONE && d.hasKeyboard);
-
-    // Detach cover while USB keyboard remains plugged -> stays hidden!
-    d = osk_evaluate(&p, false, 1, false, false);
-    assert(d.action == OSK_NONE && d.hasKeyboard);
-
-    // With a keyboard, closing the OSK and opening it by hand are both left alone.
-    d = osk_evaluate(&p, false, 1, true, false);
-    assert(d.action == OSK_NONE && d.hasKeyboard);
-    d = osk_evaluate(&p, false, 1, false, false);
-    assert(d.action == OSK_NONE && d.hasKeyboard);
-
-    // Unplug USB keyboard with cover detached -> shows OSK.
-    d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW && !d.hasKeyboard);
+// The daemon starts the touch keyboard once, and only where it is wanted: after a failure the system does.
+static void testStart() {
+    OskTouchKeyboard touch = OSK_TOUCH_ABSENT;
+    assert(!osk_starts_touch(&touch, false) && touch == OSK_TOUCH_ABSENT);
+    assert(osk_starts_touch(&touch, true) && touch == OSK_TOUCH_STARTING);
+    for (const auto state : {OSK_TOUCH_STARTING, OSK_TOUCH_THERE, OSK_TOUCH_FAILED}) {
+        touch = state;
+        assert(!osk_starts_touch(&touch, true) && touch == state);
+    }
 }
 
-static void testSwitchControl() {
-    // Switch Control must never be clobbered on startup, attach, or detach.
-    OskPolicy p;
-    osk_init(&p);
-    OskDecision d = osk_evaluate(&p, false, 0, false, true);
-    assert(d.action == OSK_NONE && std::strcmp(d.reason, "switch-control-active") == 0);
-    d = osk_evaluate(&p, true, 0, true, true);
-    assert(d.action == OSK_NONE && std::strcmp(d.reason, "switch-control-active") == 0);
+// The system's keyboard through SEQUENCE: what is wanted, whether the keyboard is on, whether it has to be switched.
+struct Step {
+    OskState wanted;
+    bool enabled, switches;
+};
 
-    // Once Switch Control is turned off, subsequent keyboard transitions resume normal OSK handling.
-    d = osk_evaluate(&p, false, 0, false, false);
-    assert(d.action == OSK_SHOW && std::strcmp(d.reason, "keyboard-removed") == 0);
+static void testSystemKeyboard() {
+    const Step sequence[] = {
+        {OSK_OFF, true, true},      // at startup with a keyboard attached, still on from the last session
+        {OSK_OFF, true, false},     // the user opened it
+        {OSK_OFF, false, false},    // and closed it
+        {OSK_ON, false, true},      // the only way to type
+        {OSK_ON, true, false},
+        {OSK_ON, false, true},      // the user closed it: it comes back
+        {OSK_OFF, true, true},      // the touch keyboard or a real one is there
+        {OSK_LEAVE, false, false},  // Switch Control is on
+        {OSK_LEAVE, true, false},
+        {OSK_ON, false, true},
+    };
+    OskState last = OSK_LEAVE;
+    for (const Step &step : sequence) assert(osk_switches(&last, step.wanted, step.enabled) == step.switches);
 }
 
 int main() {
     testDeviceClassification();
-    testStartupAndCoverTransitions();
-    testExternalKeyboardInteraction();
-    testSwitchControl();
+    testRules();
+    testStart();
+    testSystemKeyboard();
     std::puts("osk policy PASS");
     return 0;
 }

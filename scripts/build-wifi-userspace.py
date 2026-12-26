@@ -9,7 +9,7 @@ The jobs are plists of /Library/LaunchDaemons and /Library/LaunchAgents (daemons
 loads itself; the programs run from /private/var/ngpu/bin. The radio's firmware is the tablet's own, read from its modem partition, so nothing of it is staged here.
 From UniXNU-sheng's script of the same name.
 
-The on-screen keyboard's job: liuqin_osk.py."""
+The on-screen keyboards, the job and the application in /Library/Input Methods: liuqin_osk.py."""
 import argparse
 import hashlib
 import json
@@ -58,7 +58,7 @@ job = {'Label': 'org.unixnu.wifi.supplicant',
                             '-c/private/var/ngpu/etc/wifi/wpa_supplicant.conf', '-q', '-s'],
        'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 3, 'UserName': 'root', 'Umask': 0o77, 'ProcessType': 'Interactive'}
 (out / 'daemons/LaunchDaemons/org.unixnu.wifi.supplicant.plist').write_bytes(plistlib.dumps(job))
-liuqin_osk.stage(out, out / 'bin', out / 'daemons/LaunchAgents', args.page_size)
+liuqin_osk.stage(out, out / 'bin', out / 'daemons', args.page_size)
 files = [path for name in ('bin', 'etc/wifi', 'daemons') for path in sorted((out / name).rglob('*')) if path.is_file()]
 (out / 'report.json').write_text(json.dumps({
     'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library',
