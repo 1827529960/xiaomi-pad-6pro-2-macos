@@ -187,8 +187,32 @@ def main():
 """ + needle
     if core.count(needle) != 1:
         raise RuntimeError('ath11k BDF request ABI differs')
+    core = core.replace(needle, replacement)
+    # Without the firmware's country scan (below), Ath12kWifi takes the country from the networks a scan found and hands it over here.
+    country_marker = 'void ath11k_core_pre_reconfigure_recovery(struct ath11k_base *ab)'
+    country_helper = r"""void ath12k_nw_apply_country(struct ieee80211_hw *hw, const u8 alpha2[2]);
+void ath12k_nw_apply_country(struct ieee80211_hw *hw, const u8 alpha2[2])
+{
+	struct ath11k *ar = hw->priv;
+	struct ath11k_base *ab = ar->ab;
+	bool same;
+
+	spin_lock_bh(&ab->base_lock);
+	same = !memcmp(ab->new_alpha2, alpha2, 2);
+	memcpy(ab->new_alpha2, alpha2, 2);
+	spin_unlock_bh(&ab->base_lock);
+	if (same)
+		return;
+	ath11k_info(ab, "country %c%c from the networks around\n", alpha2[0], alpha2[1]);
+	queue_work(ab->workqueue, &ab->update_11d_work);
+}
+
+"""
+    if core.count(country_marker) != 1:
+        raise RuntimeError(f'ath11k core.c country marker differs (count={core.count(country_marker)})')
+    core = core.replace(country_marker, country_helper + country_marker, 1)
     (gen / 'core.c').unlink()
-    (gen / 'core.c').write_text(core.replace(needle, replacement))
+    (gen / 'core.c').write_text(core)
 
     # Route all WCN6855 REO hash buckets to SW1 (reo_dst_ring[0]) so single-queue
     # polling never delivers one TCP flow out of order across 4 REO rings.
@@ -307,8 +331,68 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     if mac_src.count(tx_marker) != 1 or mac_src.count(tx_old) != 1:
         raise RuntimeError(f'ath11k mac.c transmit marker differs (count={mac_src.count(tx_marker)}/{mac_src.count(tx_old)})')
     mac_src = mac_src.replace(tx_marker, tx_helper + tx_marker, 1).replace(tx_old, tx_new, 1)
+
+    # No country scan by the firmware. Opening the interface queues the channel list for the firmware, and its worker first waits up to
+    # 20 s for a country scan that begins with the first ordinary scan; Ath12kWifi's one dispatcher cannot start that scan meanwhile.
+    # Every join reopens the interface, and macOS gives a join 10 s (start 14). The country comes from ath12k_nw_apply_country instead.
+    scan_edits = [
+        ('\t\tif (test_bit(WMI_TLV_SERVICE_11D_OFFLOAD, ab->wmi_ab.svc_map)) {\n'
+         '\t\t\treinit_completion(&ar->completed_11d_scan);\n'
+         '\t\t\tar->state_11d = ATH11K_11D_PREPARING;\n'
+         '\t\t}\n', ''),
+        ('\tif (ar->regdom_set_by_user)\n\t\tgoto fin;\n\n\tif (ar->vdev_id_11d_scan != ATH11K_11D_INVALID_VDEV_ID)',
+         '\t/* liuqin: never, see build-liuqin-ath11k.py */\n\tif (true)\n\t\tgoto fin;\n\n'
+         '\tif (ar->vdev_id_11d_scan != ATH11K_11D_INVALID_VDEV_ID)'),
+        # That scan was also why a scan's start was given 10 s.
+        ('\tif (test_bit(WMI_TLV_SERVICE_11D_OFFLOAD, ar->ab->wmi_ab.svc_map)) {\n'
+         '\t\ttimeout = 5 * HZ;\n\n'
+         '\t\tif (ar->supports_6ghz)\n'
+         '\t\t\ttimeout += 5 * HZ;\n'
+         '\t}\n', '\ttimeout = 3 * HZ;\n'),
+        # A scan of several bands visits 6 GHz's other channels only where a 2.4 or 5 GHz network announces one there, as Linux's
+        # user space asks for: 59 of the 98 channels are in that band.
+        ('\tif (req->n_channels) {\n\t\targ->num_chan = req->n_channels;',
+         '\tfor (i = 0; i < req->n_channels; i++)\n'
+         '\t\tif (req->channels[i]->band != NL80211_BAND_6GHZ)\n'
+         '\t\t\tpong_lower_band = true;\n\n'
+         '\tif (req->n_channels) {\n\t\targ->num_chan = req->n_channels;'),
+        ('\t\t\t\t    req->flags & NL80211_SCAN_FLAG_COLOCATED_6GHZ &&\n',
+         '\t\t\t\t    (pong_lower_band || req->flags & NL80211_SCAN_FLAG_COLOCATED_6GHZ) &&\n'),
+        ('\tstruct scan_req_params *arg = NULL;\n\tint ret = 0;\n\tint i;\n\tu32 scan_timeout;\n',
+         '\tstruct scan_req_params *arg = NULL;\n\tbool pong_lower_band = false;\n\tint ret = 0;\n\tint i;\n\tu32 scan_timeout;\n'),
+        # How long scans take, in the log.
+        ('\tret = ath11k_start_scan(ar, arg);\n\tif (ret) {\n\t\tath11k_warn(ar->ab, "failed to start hw scan: %d\\n", ret);',
+         '\tpong_scan_since = jiffies;\n\tpong_scan_channels = arg->num_chan;\n'
+         '\tret = ath11k_start_scan(ar, arg);\n\tif (ret) {\n\t\tath11k_warn(ar->ab, "failed to start hw scan: %d\\n", ret);'),
+        ('\t\t\tieee80211_scan_completed(ar->hw, &info);\n',
+         '\t\t\tath11k_info(ar->ab, "scan of %u channels %s after %u ms\\n", pong_scan_channels,\n'
+         '\t\t\t\t    info.aborted ? "ended early" : "done", jiffies_to_msecs(jiffies - pong_scan_since));\n'
+         '\t\t\tieee80211_scan_completed(ar->hw, &info);\n'),
+        ('void __ath11k_mac_scan_finish(struct ath11k *ar)\n{',
+         '/* One radio and one scan at a time. */\n'
+         'static unsigned long pong_scan_since;\nstatic unsigned int pong_scan_channels;\n\n'
+         'void __ath11k_mac_scan_finish(struct ath11k *ar)\n{'),
+    ]
+    for scan_old, scan_new in scan_edits:
+        if mac_src.count(scan_old) != 1:
+            raise RuntimeError(f'ath11k mac.c scan marker differs (count={mac_src.count(scan_old)}): {scan_old!r}')
+        mac_src = mac_src.replace(scan_old, scan_new, 1)
     (gen / 'mac.c').unlink()
     (gen / 'mac.c').write_text(mac_src)
+
+    # Shorter stays per channel: Ath12kWifi's values for the same kind of chip (ath12k-fast-scan-no-11d.patch).
+    wmi_src = (source / 'wmi.c').read_text()
+    for wmi_old, wmi_new in (
+        ('\targ->dwell_time_active = 50;\n', '\targ->dwell_time_active = 30;\n'),
+        ('\targ->dwell_time_passive = 150;\n', '\targ->dwell_time_passive = 105;\n'),
+        ('\targ->min_rest_time = 50;\n', '\targ->min_rest_time = 25;\n'),
+        ('\targ->max_rest_time = 500;\n', '\targ->max_rest_time = 100;\n\targ->adaptive_dwell_time_mode = SCAN_DWELL_MODE_CONSERVATIVE;\n'),
+    ):
+        if wmi_src.count(wmi_old) != 1:
+            raise RuntimeError(f'ath11k wmi.c scan marker differs (count={wmi_src.count(wmi_old)}): {wmi_old!r}')
+        wmi_src = wmi_src.replace(wmi_old, wmi_new, 1)
+    (gen / 'wmi.c').unlink()
+    (gen / 'wmi.c').write_text(wmi_src)
 
     mhi = out / 'mhi'
     mhi.mkdir(exist_ok=True)

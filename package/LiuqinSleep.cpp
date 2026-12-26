@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // macOS's system sleep on liuqin (boot argument platform-sleep=1, a default of the macOS kernel). ArmCpu (drivers/ArmCpu) turns the other
 // cores off and waits on the boot core with interrupts masked; this file tells it what ends the wait: the lid opening and the power
-// key. The chips keep their power: only the processor stops. From UniXNU-sheng's ShengSleep.cpp, without its deeper processor state,
-// which reset that tablet when its lid opened.
+// key. The chips keep their power: only the processor stops, and Wi-Fi's radio goes off for that time. From UniXNU-sheng's
+// ShengSleep.cpp, without its deeper processor state, which reset that tablet when its lid opened.
 // - prepare: turns off every pin interrupt of this processor but the lid's.
 // - should_wake: the lid was closed and is open, or the power key was pressed (ButtonProbe.cpp).
 // - tick: feeds the hypervisor's 30 s watchdog, as BootReset.c's thread does while awake.
@@ -43,6 +43,7 @@ extern "C" volatile struct armcpu_sleep_stats armcpu_sleep_stats;
 extern "C" int sheng_buttons_sleep_check(void);
 extern "C" volatile uint32_t native_keyboard_lid_closed;   // ButtonProbe.cpp: the lid as macOS was last told
 extern "C" void boot_reset_watchdog_ping(void);
+extern "C" void sheng_wifi_sleep_radio(int sleeping);   // WifiNet.cpp: waits up to 2 s for the radio to go off
 extern "C" {
 // Read by BootLog.c and BootDiagExport.c: [0] stage (1 probing, 2 registered, negatives: the step that failed), [1] waits prepared,
 // [2] lid wakes, [3] power key wakes, [4] lid pin interrupts that woke nothing, [5] registration answer, [6] will sleep, [7] powered on.
@@ -129,15 +130,18 @@ IOReturn sleepWake(void *, void *, UInt32 message, IOService *, void *, vm_size_
         gEntries = armcpu_sleep_stats.entries;
         count(6);
         IOLog("liuqin sleep: going to sleep, lid %s\n", lidClosed() ? "closed" : "open");
+        sheng_wifi_sleep_radio(1);
         break;
     case kIOMessageSystemWillNotSleep:
         __atomic_store_n(&sheng_system_sleeping, 0u, __ATOMIC_RELEASE);
+        sheng_wifi_sleep_radio(0);
         break;
     case kIOMessageSystemWillPowerOn:
         if (root && gSource != ShengWakeNone) root->claimSystemWakeEvent(root, kWakeEventSource, source);
         break;
     case kIOMessageSystemHasPoweredOn: {
         __atomic_store_n(&sheng_system_sleeping, 0u, __ATOMIC_RELEASE);
+        sheng_wifi_sleep_radio(0);
         count(7);
         const volatile struct armcpu_sleep_stats &st = armcpu_sleep_stats;
         if (st.entries == gEntries) {IOLog("liuqin sleep: ended before the processor slept\n"); break;}
