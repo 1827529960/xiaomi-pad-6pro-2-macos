@@ -21,9 +21,11 @@ hands the name and password to the supplicant over the control socket, and no
 file holds them. The stack is built for open, WPA, WPA2 and WPA3 networks. There
 is no AWDL (AirDrop).
 
-This stack has not run on the tablet yet. The one before it, with a station of
-its own in the kernel for open and WPA2 networks, did (2026-12-26, starts 9 to
-13): a 5 GHz network at 80 MHz, one of the chip's two spatial streams.
+On the tablet this stack has scanned but joined no network yet (2026-12-26,
+start 14); the cause is corrected in `scripts/build-liuqin-ath11k.py` and has not
+run there. The one before it, with a station of its own in the kernel for open
+and WPA2 networks, joined (2026-12-26, starts 9 to 13): a 5 GHz network at
+80 MHz, one of the chip's two spatial streams.
 
 Licensed under BSD-2-Clause-Patent (see `LICENSE`). The Linux sources are
 BSD-3-Clause-Clear (ath11k) and GPL-2.0 (MHI, mac80211, cfg80211 and headers): an image built with
