@@ -8,8 +8,10 @@ system's accessibility code, hence the job's entitlements, which UniversalAccess
 starts the keyboard's program, the second is for writing com.apple.universalaccess. In start 14 the job had only the first; the program ran
 and showed no keyboard.
 
-The application goes to /Library/Input Methods, where the system looks for input methods. It types through a HID keyboard that it creates,
-which is what its entitlement allows."""
+The application goes to /Library/Input Methods, where the system looks for input methods. It types through a HID keyboard that it creates.
+Its first entitlement is IOHIDFamily's condition for that. The second is the consent to post events, which macOS asks for too when the
+application opens the driver; the system's own keyboard gets it by the same entitlement. In start 16 the application had only the first: the
+driver could not be opened (0xe00002e2, "kTCCServicePostEvent would require prompt"), and the system's keyboard stayed."""
 from pathlib import Path
 import plistlib
 import shutil
@@ -20,6 +22,8 @@ LABEL = 'org.unixnu.osk'
 # The system takes only an identifier with .inputmethod. in it for an input method's.
 KEYBOARD_ID = 'org.unixnu.inputmethod.touchkeyboard'
 KEYBOARD = 'UnixNUTouchKeyboard'
+JOB_RIGHTS = {'com.apple.private.accessibility.visuals': True, 'com.apple.private.security.storage.universalaccess': True}
+KEYBOARD_RIGHTS = {'com.apple.developer.hid.virtual.device': True, 'com.apple.private.tcc.allow': ['kTCCServicePostEvent']}
 APPLICATION = f'Input Methods/{KEYBOARD}.app'   # below /Library
 TITLE = {'en': 'On-Screen Keyboard', 'zh-Hans': '屏幕键盘'}
 VERSION = '1.0'
@@ -41,9 +45,9 @@ def sign(target, page_size, entitlements, *options):
     subprocess.run(['codesign', '--verify', '--strict', target], check=True)
 
 
-def rights(work, name, *keys):
+def rights(work, name, entitlements):
     path = Path(work) / f'{name}.entitlements.plist'
-    path.write_bytes(plistlib.dumps({key: True for key in keys}))
+    path.write_bytes(plistlib.dumps(entitlements))
     return path
 
 
@@ -51,8 +55,7 @@ def stage(work, binaries, library, page_size, target='arm64e-apple-macos27.0'):
     """Put the signed job into binaries, and its plist and the keyboard's application into library, which becomes /Library."""
     binary = Path(binaries) / 'unixnu-osk'
     compile_program('unixnu-osk.m', target, binary)
-    sign(binary, page_size, rights(work, 'osk', 'com.apple.private.accessibility.visuals',
-                                   'com.apple.private.security.storage.universalaccess'), '--identifier', LABEL)
+    sign(binary, page_size, rights(work, 'osk', JOB_RIGHTS), '--identifier', LABEL)
     plist = SOURCE / f'{LABEL}.plist'
     job = plistlib.loads(plist.read_bytes())
     if job['Label'] != LABEL or job['ProgramArguments'] != [f'/private/var/ngpu/bin/{binary.name}']:
@@ -75,4 +78,4 @@ def stage(work, binaries, library, page_size, target='arm64e-apple-macos27.0'):
         strings = application / f'Contents/Resources/{language}.lproj/InfoPlist.strings'
         strings.parent.mkdir(parents=True)
         strings.write_bytes(plistlib.dumps({'CFBundleDisplayName': title, 'CFBundleName': title}))
-    sign(application, page_size, rights(work, 'touch-keyboard', 'com.apple.developer.hid.virtual.device'))
+    sign(application, page_size, rights(work, 'touch-keyboard', KEYBOARD_RIGHTS))
