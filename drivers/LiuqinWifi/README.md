@@ -22,8 +22,8 @@ file holds them. The stack is built for open, WPA, WPA2 and WPA3 networks. There
 is no AWDL (AirDrop).
 
 On the tablet it joined a WPA2 network in 0.3 s (2026-12-26, start 15): 5 GHz,
-80 MHz, one of the chip's two spatial streams. WPA3 and joining again after sleep
-have not been tried there.
+80 MHz, one of the chip's two spatial streams, and again 1.6 s after a sleep of
+66 s. WPA3 has not been tried there.
 
 Licensed under BSD-2-Clause-Patent (see `LICENSE`). The Linux sources are
 BSD-3-Clause-Clear (ath11k) and GPL-2.0 (MHI, mac80211, cfg80211 and headers): an image built with
