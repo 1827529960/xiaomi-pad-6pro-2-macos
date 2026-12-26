@@ -29,7 +29,7 @@ procedure = [
   "Run ./unixnu fetch -D ../UniXNU-liuqin and ./unixnu status --json -D ../UniXNU-liuqin.",
   "Run the Format 2 steps: build kernel, package, firmware, prepare-macos-install.py, build userdata, payload and bootimg.",
 ]
-findings = [
+findings = ["patches/unixnu/0010 adds one line to the core's accelerator class: with drivers/LiuqinGpu on the GPU every connection goes there. scripts/package.sh and the image workflow apply it like the patches before it; with the default arguments it changes nothing.",
   "The official main macOS core requires the full upstream diagnostic support files; liuqin keeps the upstream BootLog/BootDiagExport/BootWatchdogPolicy/SourceRootBinding/SourceRootPolicies implementations and only supplies documented weak defaults for providers liuqin does not select.",
   "The upstream SM8475 device package is vendored locally as soc/sm8475; the official SM8550 SoC source is not compatible with liuqin.",
   "An exported device tree node with an interrupts property stops XNU in IODTGetICellCounts(), as /arm-io/gpu did on the tablet on 2026-12-25; scripts/check-liuqin.py refuses one.",
