@@ -2,7 +2,7 @@
 
 A Metal driver that compiles Metal straight to Adreno instructions, for `liuqin`'s Adreno 730: the user-space half of what `drivers/LiuqinGpu` is in the kernel.
 
-**Off by default, and never run on a tablet.** `board.toml` builds the `m2v` backend. This driver is loaded only with `gpu-turnip=1`, from an image that was packed with it (below).
+**Off by default; ran the desktop for the first time on 2026-12-27** (start 21 in `reports/ram-starts.md`). `board.toml` builds the `m2v` backend. This driver is loaded only with `gpu-turnip=1`, from an image that was packed with it (below).
 
 From [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), `userland/metal` and `tests/metal`. Its [docs/METAL.en.md](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/c5dee36/docs/METAL.en.md) explains the design. File names are kept, so a later version can be compared.
 

@@ -28,12 +28,13 @@ static void testLayout() {
     }
     for (unsigned sum : quarters) assert(sum == kTouchRowQuarters);
 
-    const float screens[][2] = {{1696, 1200}, {1200, 1696}, {3392, 2400}, {2400, 3392}, {1132, 800}, {800, 1132}};
+    const float screens[][2] = {{1696, 1200}, {1200, 1696}, {3392, 2400}, {2400, 3392}, {1132, 800}, {800, 1132}, {1440, 900}, {900, 1440}};
     for (const auto &screen : screens) {
-        const float w = screen[0], h = touch_height(w, screen[1]);
-        assert(h > 0 && h <= screen[1] * 0.4f);
-        // In portrait there is room for square keys.
-        if (w < screen[1]) assert(std::fabs(h / kTouchRows - w * 4 / kTouchRowQuarters) < 0.01f);
+        const auto [w, h] = touch_size(screen[0], screen[1], 0);
+        assert(h > 0 && h <= screen[1] * 0.4f && w > 0 && w <= screen[0]);
+        // Lying, the keyboard leaves room beside it; standing, it needs all of the width or nearly. The keys are a little lower than wide.
+        assert(screen[0] > screen[1] ? w < screen[0] * 0.71f : w > screen[0] * 0.98f);
+        assert(std::fabs(h / kTouchRows - w * 4 / kTouchRowQuarters * 0.9f) <= 0.51f);
         double area = 0;
         for (unsigned a = 0; a < kTouchKeyCount; ++a) {
             const TouchRect r = touch_rect(a, w, h);
@@ -49,6 +50,16 @@ static void testLayout() {
         assert(std::fabs(area / (double(w) * h) - 1) < 1e-4);
         assert(touch_hit(-1, h / 2, w, h) == kTouchKeyCount && touch_hit(w / 2, h, w, h) == kTouchKeyCount);
     }
+}
+
+// This tablet's screen in points, and the setting for another size.
+static void testSize() {
+    const TouchSize usual = touch_size(1440, 900, 0);
+    assert(usual.width == 1008 && usual.height == 285);
+    assert(touch_size(1440, 900, 60).width < usual.width && touch_size(1440, 900, 80).height > usual.height);
+    const TouchSize whole = touch_size(1440, 900, 100);
+    assert(whole.width == 1440 && whole.height == 360);
+    for (const long nonsense : {-1L, 1L, 44L, 101L, 100000L}) assert(touch_size(1440, 900, nonsense).width == usual.width);
 }
 
 // The input bits the descriptor declares, and a usage in them at the place the report has it.
@@ -194,6 +205,7 @@ static void testRelease() {
 
 int main() {
     testLayout();
+    testSize();
     testDescriptor();
     testKeys();
     testTappedModifiers();

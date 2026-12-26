@@ -3,7 +3,7 @@
 // The on-screen keyboard after the login. The system runs it as an input method of the palette kind, which works beside the user's own
 // input method and hears whenever the focus enters or leaves a client: it rises where text can go, and types as a HID keyboard.
 // On the lock screen, while unixnu-osk has it there, no input method hears of a focus: a touch or the button in the corner raises it.
-// Whether there is a real keyboard, and the login window, are that one's business too.
+// Whether there is a real keyboard, and the login window, are that one's business too. How large it is: touch_size() in TouchKeys.h.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <InputMethodKit/InputMethodKit.h>
@@ -513,7 +513,13 @@ static Keyboard *keyboard;
     const BOOL raise = screen && (onLock ? upOnLock : !locked && (choice == kNoChoice ? takesText : choice == kRaise));
     if (raise) {
         NSRect place = screen.frame;
-        place.size.height = touch_height((float)place.size.width, (float)place.size.height);
+        // 0 without the setting: defaults write org.unixnu.inputmethod.touchkeyboard WidthPercent 60
+        const TouchSize size = touch_size((float)place.size.width, (float)place.size.height,
+                                          [NSUserDefaults.standardUserDefaults integerForKey:@"WidthPercent"]);
+        place = NSMakeRect(NSMidX(place) - size.width / 2, NSMinY(place), size.width, size.height);
+        // As round as the keys, around their gap.
+        keys.layer.cornerRadius = size.height / kTouchRows * 0.17;
+        keys.layer.masksToBounds = YES;
         // A caret may have no width, and then intersects nothing.
         atTop = !onLock && !NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place);
         if (onLock) place.origin.y += kLockBottom;

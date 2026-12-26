@@ -2,7 +2,7 @@
 
 The kernel side of a Metal driver that compiles Metal straight to Adreno instructions (the OnePlus Pad 2 Pro port's TurnipMetal), for `liuqin`'s Adreno 730.
 
-**Off by default, and never started on a tablet.** `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half is `userland/metal`; with that argument and an image packed without it, nothing draws.
+**Off by default; ran the desktop for the first time on 2026-12-27** (starts 20 and 21 in `reports/ram-starts.md`). `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half is `userland/metal`; with that argument and an image packed without it, nothing draws.
 
 - `core/`: buffers, surfaces, queues, events and recovery behind the calls of `gpu_abi.h`, from `drivers/soc/gpu/Sm8750Gpu/core` of [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), MIT. File names are kept, so a later version can be compared.
 - `kit/`: its page tables that take a table page when a map first needs one (`ArmSmmu4KPaged`), MIT.
@@ -38,7 +38,7 @@ The GPU says so itself when it stands still; a job that stopped halfway with not
 2. the program whose job the GPU stood in loses what it submitted, and is told; the third time within a minute each it gets no more of the GPU, WindowServer excepted;
 3. registers, ring and CP are set up as at the start, the clocks compared again, and everybody else's jobs go back on the ring.
 
-GX stays powered all the while: the source and Linux turn it off with the GMU. The reset beneath the running GMU is the one of UniXNU's sheng (Adreno 740), which allows it with IFPC and ACD off, as they are here. If the bus does not get empty or the CP does not come back, every program's waits end, and only a restart helps. **Not yet seen on this tablet**; `gpu-turnip=2` tries the reset, with no job lost, between two runs of its test job ("GPU reset" with result 0 and step 7).
+GX stays powered all the while: the source and Linux turn it off with the GMU. The reset beneath the running GMU is the one of UniXNU's sheng (Adreno 740), which allows it with IFPC and ACD off, as they are here. If the bus does not get empty or the CP does not come back, every program's waits end, and only a restart helps. `gpu-turnip=2` tries the reset, with no job lost, between two runs of its test job ("GPU reset" with result 0 and step 7); start 20 passed it. **A job that really hangs has not been seen on this tablet.**
 
 What differs from the source:
 

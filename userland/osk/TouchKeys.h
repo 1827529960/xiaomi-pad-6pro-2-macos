@@ -58,10 +58,22 @@ static inline bool touch_is_symbol(unsigned key) {
     return usage >= kTouchGlobe || (usage >= kTouchRight && usage <= kTouchUp);
 }
 
-// Letter keys are square, on a screen so wide that the keyboard would take more than two fifths of its height lower.
-static inline float touch_height(float width, float screenHeight) {
-    const float square = width * (4 * kTouchRows) / kTouchRowQuarters;
-    return square < screenHeight * 0.4f ? square : screenHeight * 0.4f;
+// liuqin: the source's keyboard is as wide as the screen and takes two fifths of its height. On this 11 inch panel (0.165 mm a point) seven
+// tenths of the long side make letter keys of 10.4 x 9.4 mm and leave two thirds of the height to the work; a screen that is narrower than
+// that, standing, has the keyboard over its whole width. PERCENT is of the long side.
+enum { kTouchPercent = 70, kTouchPercentLeast = 45 };
+typedef struct {
+    float width, height;
+} TouchSize;
+
+static inline TouchSize touch_size(float screenWidth, float screenHeight, long percent) {
+    if (percent < kTouchPercentLeast || percent > 100) percent = kTouchPercent;
+    const float wanted = (screenWidth > screenHeight ? screenWidth : screenHeight) * percent / 100;
+    // In whole points, a row too: the rows' edges are sharp.
+    const int width = (int)(wanted < screenWidth ? wanted : screenWidth);
+    const int row = (int)(width * 4 * 0.9f / kTouchRowQuarters + 0.5f), most = (int)(screenHeight * 0.4f / kTouchRows);
+    const TouchSize size = {(float)width, (float)(kTouchRows * (row < most ? row : most))};
+    return size;
 }
 
 typedef struct {
