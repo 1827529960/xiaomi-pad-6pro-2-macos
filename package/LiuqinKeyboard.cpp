@@ -18,6 +18,7 @@
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IODeviceMemory.h>
 #include <IOKit/IOService.h>
+#include <IOKit/IOMessage.h>
 #include <libkern/c++/OSMetaClass.h>
 #include <kern/thread.h>
 #include <kern/clock.h>
@@ -346,6 +347,15 @@ void releaseInputs() {
     sheng_keyboard_cover_input(gKb->hid, touchpad, sizeof touchpad);
 }
 
+// Whether the cover is on, for user space: userland/osk shows the on-screen keyboard while it is off. The bridge tells of it at start too
+// when the cover is on, so no property means that it is off.
+void publishAttached(bool attached) {
+    static const char kKey[] = "keyboard-cover-attached";   // userland/osk/OskPolicy.h OSK_COVER_KEY
+    if (!gKb->hid) return;
+    gKb->hid->setProperty(kKey, attached);
+    gKb->hid->messageClients(kIOMessageServicePropertyChange, const_cast<char *>(kKey));
+}
+
 // A key, a button or a finger counts as the user being there, so it keeps the display on and wakes it.
 void noteUser(uint64_t now) {
     native_keyboard_input_count = native_keyboard_input_count + 1;
@@ -409,7 +419,10 @@ void handleReport(const lq_kb_report &r) {
         bump(15, 1 << 16);
         lq_kb_version(&r, kb->version);
         const int attached = lq_kb_attached(&r);
-        if (attached >= 0) IOLog("liuqin keyboard: cover %s\n", attached ? "attached" : "detached");
+        if (attached >= 0) {
+            IOLog("liuqin keyboard: cover %s\n", attached ? "attached" : "detached");
+            publishAttached(attached != 0);
+        }
         if (!attached) releaseInputs();    // what was held when the cover came off
         // The header of the first few (ID, sequence, source, target, message, length), to learn what this cover sends; never a payload.
         if (kb->vendorLogged < 8 && r.length >= 7) {

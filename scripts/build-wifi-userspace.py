@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Stage the supplicant and its launchd job for the Data addon: wpa_supplicant 2.12 with Ath12kWifi's driver for the control socket of the
+"""Stage the board's own programs and their launchd jobs for the Data addon (board.toml wifi_tool).
+
+The Wi-Fi supplicant: wpa_supplicant 2.12 with Ath12kWifi's driver for the control socket of the
 Wi-Fi stack in the kernel (build-liuqin-ath11k.py). It does the password handshakes, WPA3's among them; networks and passwords come from
 macOS over that socket, and none are written to a file.
 
-The job is a plist of /Library/LaunchDaemons (daemons_prefix in the report), which launchd loads itself; the supplicant runs from
-/private/var/ngpu/bin. The radio's firmware is the tablet's own, read from its modem partition, so nothing of it is staged here.
-From UniXNU-sheng's script of the same name."""
+The jobs are plists of /Library/LaunchDaemons and /Library/LaunchAgents (daemons_prefix in the report is their parent), which launchd
+loads itself; the programs run from /private/var/ngpu/bin. The radio's firmware is the tablet's own, read from its modem partition, so nothing of it is staged here.
+From UniXNU-sheng's script of the same name.
+
+The on-screen keyboard's job: liuqin_osk.py."""
 import argparse
 import hashlib
 import json
@@ -17,6 +21,7 @@ import shutil
 import subprocess
 import sys
 
+import liuqin_osk
 from liuqin_wifi_sources import prepare_shared, run_shared
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -31,7 +36,7 @@ out.mkdir(parents=True, exist_ok=True)
 shared = prepare_shared()
 run_shared(shared, sys.executable, 'tools/build-supplicant.py', '--target', 'macos')
 
-for name in ('bin', 'etc/wifi', 'daemons'):
+for name in ('bin', 'etc/wifi', 'daemons', 'daemons/LaunchDaemons', 'daemons/LaunchAgents'):
     shutil.rmtree(out / name, ignore_errors=True)
     (out / name).mkdir(parents=True)
 binary = out / 'bin/unixnu-wpa_supplicant'
@@ -52,10 +57,11 @@ job = {'Label': 'org.unixnu.wifi.supplicant',
        'ProgramArguments': ['/private/var/ngpu/bin/unixnu-wpa_supplicant', '-Dsheng', '-ien0',
                             '-c/private/var/ngpu/etc/wifi/wpa_supplicant.conf', '-q', '-s'],
        'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 3, 'UserName': 'root', 'Umask': 0o77, 'ProcessType': 'Interactive'}
-(out / 'daemons/org.unixnu.wifi.supplicant.plist').write_bytes(plistlib.dumps(job))
+(out / 'daemons/LaunchDaemons/org.unixnu.wifi.supplicant.plist').write_bytes(plistlib.dumps(job))
+liuqin_osk.stage(out, out / 'bin', out / 'daemons/LaunchAgents', args.page_size)
 files = [path for name in ('bin', 'etc/wifi', 'daemons') for path in sorted((out / name).rglob('*')) if path.is_file()]
 (out / 'report.json').write_text(json.dumps({
-    'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library/LaunchDaemons',
+    'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library',
     'files': {str(path.relative_to(out)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files},
     'supplicant': json.loads((shared / 'out/wpa-macos/report.json').read_text()),
 }, indent=2) + '\n')
