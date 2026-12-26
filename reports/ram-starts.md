@@ -376,3 +376,15 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 - 解锁后机主看到的仍是黑色键盘。解锁通知在 0.6 秒内到达，触屏键盘程序也启动了，但创建虚拟 HID 键盘被拒（`IOServiceOpen` 返回 `0xe00002e2`），程序随即退出，守护程序改开系统键盘。拒绝来自沙盒：`sandboxd` 向 `tccd` 查询 `kTCCServicePostEvent`，回答是需要弹窗征得同意，而这一步不弹窗。
 - 对策：在程序签名里声明 `com.apple.private.tcc.allow` = `kTCCServicePostEvent`，系统自己的屏幕键盘也是凭这项权限（日志里两次记录）。同一次启动里，`sandboxd` 的另外 4 次查询因签名声明获批。带这项改动的镜像 `boot-touchkb2-usblog.img`（SHA-256 `c16dc2d9…`）已构建并通过检查，与本次的镜像只差触屏键盘，还没有在平板上启动。
 - USB 日志口插拔后不会恢复：21:22:56 平板断开外接电源，21:23:24 恢复；Mac 在 21:23:32 报告“persistent enumeration failures”，串口没有再出现，macOS 本身照常运行（Wi-Fi 能通）。经 USB 发的 `fastboot` 命令因此送不到。以前没有在运行中拔插过这根线，原因未查。
+
+## 第 17 次：2026-12-26 21:29（+08）（触屏键盘能运行）
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `2df4447`（分支 `wifi-full-stack`），UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 build-tag=a` |
+| 启动镜像 SHA-256 | `c16dc2d9642a4d371b1418f59378a9774b255eeae3b2adc634c6664028c6be7d` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+- USB 日志口在上次运行中断开，机主关机后手动进入 fastboot 再启动。这次自动登录后没有锁屏，没有内核停止；Wi-Fi 在 70.4 秒自动加入原来的网络。
+- 触屏键盘 74.7 秒启动并留在运行：虚拟 HID 键盘创建成功（`IOHIDUserDevice`，由 `AppleUserHIDEventDriver` 接管），守护程序随后关掉了系统的黑色键盘。弹出、打字和收起待机主确认。
