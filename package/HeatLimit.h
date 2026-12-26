@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
-/* How much of its highest frequency a hot part may still use: pure rules, shared by ThermalProbe.cpp and scripts/check-heat-limit.py.
+/* How much of its highest frequency a hot part may still use, and any part in Low Power Mode: pure rules, shared by ThermalProbe.cpp and scripts/check-heat-limit.py.
  * Nothing on this tablet lowers a clock for heat by itself: on 2026-12-26 a music player's animation kept the processor at 94 to 96
  * degrees for minutes, cores 4 to 6 at their highest 2745 MHz and the GPU around 800 MHz. The temperature is looked at four times a
  * second. It is held at the processor's 85 and the GPU's 80 degrees, not at the 90 where Linux starts on this chip: the tablet has no
@@ -48,6 +48,13 @@ static inline unsigned heat_limit_top(const uint32_t *freq, unsigned low, unsign
     const uint64_t most = (uint64_t)freq[top] * pm;
     while (top > low && (uint64_t)freq[top] * HEAT_FULL > most) --top;
     return top;
+}
+
+/* The limits of macOS's Low Power Mode: 0 to 3 as native_heat_limit_pm. The small cores do the work for less, so they keep all they have; the
+ * others stop where their voltage starts to climb. yzddmr6/onepluspad-2pro-macos cuts its two clusters to 68 and 52 % and the GPU to 31 %. */
+static inline uint32_t heat_limit_saver(unsigned part)
+{
+    return part == 0 ? HEAT_FULL : part == 1 ? 650 : part == 2 ? 600 : 450;
 }
 
 #endif /* LIUQIN_HEAT_LIMIT_H */

@@ -45,6 +45,11 @@ volatile int32_t native_thermal_mc[THERMAL_CONTROLLERS][THERMAL_SENSORS];
 volatile uint32_t native_thermal_over[THERMAL_CONTROLLERS];
 // The hottest sensor of each group (ThermalProbe.h thermal_group_name) at the last sample, and since boot.
 volatile int32_t native_thermal_now[THERMAL_GROUPS], native_thermal_peak[THERMAL_GROUPS];
+// kern.unixnu_power_mode (BootDiagExport.c), where UniXNU's unixnu-power-bridge writes macOS's power mode: 1 is Low Power Mode.
+// Both are here: BootDiagExport.c calls the function when there is one, and the build makes an empty one where there is none.
+volatile uint32_t sheng_power_mode;
+void sheng_power_policy_set_mode(uint32_t mode, int from_userspace);
+void sheng_power_policy_set_mode(uint32_t mode, int) {__atomic_store_n(&sheng_power_mode, mode, __ATOMIC_RELEASE);}
 // HeatLimit.h: what the three domains (CpuFreqProbe.cpp) and the GPU (PongAdrenoPlatform.cpp) may use of their highest frequency
 volatile uint32_t native_heat_limit_pm[4] = {HEAT_FULL, HEAT_FULL, HEAT_FULL, HEAT_FULL};
 // Per frequency domain: [0] running kHz, [1] voted kHz, [2] enable register bit 0, [3] dcvs control, [4..6] the words at 0x300, 0x304
@@ -180,7 +185,7 @@ void sampleDomains() {
 void heatThread(void *, wait_result_t) {
     static const uint8_t group[4] = {THERMAL_GROUP_CPU_D0, THERMAL_GROUP_CPU_D1, THERMAL_GROUP_CPU_D2, THERMAL_GROUP_GPU};
     heat_limit limit[4] = {{HEAT_FULL, 0}, {HEAT_FULL, 0}, {HEAT_FULL, 0}, {HEAT_FULL, 0}};
-    bool limited = false;
+    bool limited = false, saver = false;
     unsigned looks = 0;
     for (;;) {
         IOSleep(HEAT_PERIOD_MS);
@@ -189,10 +194,14 @@ void heatThread(void *, wait_result_t) {
             sampleTemperatures();
             __atomic_clear(&gBusy, __ATOMIC_RELEASE);
         }
+        if (saver != (sheng_power_mode == 1)) {
+            saver = !saver;
+            IOLog("liuqin heat: Low Power Mode %s\n", saver ? "on" : "off");
+        }
         bool now = false;
         for (unsigned i = 0; i < 4; ++i) {
             heat_limit_next(&limit[i], i < 3 ? HEAT_CPU_MC : HEAT_GPU_MC, native_thermal_now[group[i]]);
-            native_heat_limit_pm[i] = limit[i].pm;
+            native_heat_limit_pm[i] = saver && heat_limit_saver(i) < limit[i].pm ? heat_limit_saver(i) : limit[i].pm;
             now |= limit[i].pm != HEAT_FULL;
         }
         // The first and the last, and one a minute between them.

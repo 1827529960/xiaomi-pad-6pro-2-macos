@@ -16,6 +16,7 @@
 #include <IOKit/IOPlatformExpert.h>
 #include <IOKit/pwr_mgt/IOPM.h>
 #include <IOKit/pwr_mgt/IOPMPowerSource.h>
+#include <IOKit/pwr_mgt/RootDomain.h>
 #include <libkern/c++/OSBoolean.h>
 #include <libkern/c++/OSDictionary.h>
 #include <libkern/c++/OSNumber.h>
@@ -29,6 +30,7 @@ extern "C" {
 #include "ShengChargeAuth.h"
 #include "LiuqinStatus.h"
 }
+#include "BatteryReserve.h"
 
 extern "C" void qcom_dwc3_vbus(int) __attribute__((weak_import));
 // The USB-C owner (32779) shares this channel: QcomDwc3 asks what is on the cable over UCSI.
@@ -78,8 +80,23 @@ void chargeHmac(const uint8_t *key, uint32_t keyBytes, const uint8_t *message, u
 const ShengChargeCrypto kChargeCrypto = {chargeRandom, chargeHmac};
 }
 
+// powerd (27.3) reads the battery by pack and by bank: the pack's BatteryData, then that of its AppleSmartBatteryBank. Without them it
+// writes eight errors at each change of the battery and at every fourth second. From yzddmr6/onepluspad-2pro-macos
+// drivers/soc/power/PowerSource.cpp (c5dee36), after UniXNU-xiaomipad8pro's Sm8750Battery.cpp by Leo Zhang. Apple's own classes of these
+// names are in a driver that this system does not have.
+class AppleSmartBatteryPack : public IOService {
+    OSDeclareDefaultStructors(AppleSmartBatteryPack)
+};
+class AppleSmartBatteryBank : public IOService {
+    OSDeclareDefaultStructors(AppleSmartBatteryBank)
+};
+
 class ShengBattery : public IOPMPowerSource {
     OSDeclareDefaultStructors(ShengBattery)
+    AppleSmartBatteryPack *pack = nullptr;
+    AppleSmartBatteryBank *bank = nullptr;
+    battery_reserve reserve = {};
+    bool toldExternal = true, toldCritical = false;
     IOWorkLoop *loop = nullptr;
     IOTimerEventSource *request = nullptr, *refresh = nullptr;
     IOInterruptEventSource *inbox = nullptr;
@@ -204,6 +221,56 @@ class ShengBattery : public IOPMPowerSource {
         if (values && key) setPSProperty(key, values);
         OSSafeReleaseNULL(values); OSSafeReleaseNULL(key);
     }
+    // What powerd keeps of a pack's health, under one name for the one pack there is: the firmware tells no serial number.
+    void packData(const ShengBatterySnapshot &s) {
+        const struct {const char *key; bool known; int64_t value;} rows[] = {
+            {"Temperature", s.temperature_valid != 0, s.temperature}, {"VirtualTemperature", s.temperature_valid != 0, s.temperature},
+            {"Voltage", true, s.voltage_mv}, {"StateOfCharge", true, s.percent}, {"DesignCapacity", s.design_mah > 0, s.design_mah},
+            {"FullChargeCapacity", s.full_mah > 0, s.full_mah}, {"MaxCapacity", s.full_mah > 0, s.full_mah},
+            {"NominalChargeCapacity", s.full_mah > 0, s.full_mah}, {"AppleRawMaxCapacity", s.full_mah > 0, s.full_mah},
+            {"RemainingCapacity", s.raw_mah > 0, s.raw_mah}, {"AppleRawCurrentCapacity", s.raw_mah > 0, s.raw_mah},
+            {"AverageCurrent", true, s.current_ma}, {"InstantAmperage", true, s.current_ma}, {"FullyCharged", true, s.fully_charged},
+            {"CycleCount", s.cycles > 0, s.cycles}};
+        OSDictionary *data = OSDictionary::withCapacity(16);
+        OSString *serial = OSString::withCString("LIUQIN-BATTERY-BUILTIN");   // 22 letters: no manufacture date is read out of it
+        if (data && serial) {
+            data->setObject("Serial", serial);
+            for (const auto &row : rows) {
+                OSNumber *n = row.known ? OSNumber::withNumber((unsigned long long)row.value, 64) : nullptr;
+                if (n) {data->setObject(row.key, n); n->release();}
+            }
+            const OSSymbol *key = OSSymbol::withCString("Serial");
+            if (key) setPSProperty(key, serial);
+            OSSafeReleaseNULL(key);
+            if (pack) {
+                pack->setProperty("BatteryData", data);
+                bank->setProperty("BatteryData", data);
+            } else if (s.design_mah > 0 && s.full_mah > 0 && s.cycles > 0) {
+                AppleSmartBatteryPack *newPack = OSTypeAlloc(AppleSmartBatteryPack);
+                AppleSmartBatteryBank *newBank = OSTypeAlloc(AppleSmartBatteryBank);
+                if (newPack && newPack->init() && newBank && newBank->init() && newPack->setProperty("ID", 0ull, 32) &&
+                    newPack->setProperty("BankCount", 1ull, 32) && newPack->setProperty("BatteryData", data) &&
+                    newBank->setProperty("ID", 0ull, 32) && newBank->setProperty("BatteryData", data) && newBank->attach(newPack) &&
+                    newPack->attach(this)) {
+                    pack = newPack;
+                    bank = newBank;
+                    pack->registerService(kIOServiceSynchronous);
+                    bank->registerService(kIOServiceSynchronous);
+                } else {
+                    OSSafeReleaseNULL(newBank);
+                    OSSafeReleaseNULL(newPack);
+                }
+            }
+        }
+        OSSafeReleaseNULL(serial);
+        OSSafeReleaseNULL(data);
+        // powerd wants a reason why the battery does not charge: none.
+        OSDictionary *charger = OSDictionary::withCapacity(1);
+        OSNumber *none = OSNumber::withNumber(0ull, 64);
+        const OSSymbol *key = OSSymbol::withCString("ChargerData");
+        if (charger && none && key) {charger->setObject("NotChargingReason", none); setPSProperty(key, charger);}
+        OSSafeReleaseNULL(key); OSSafeReleaseNULL(none); OSSafeReleaseNULL(charger);
+    }
     void recordRaw() {
         static const int fields[8] = {BmCapacity, BmGauge1Remaining, BmGauge1Full, BmGauge2Remaining, BmGauge2Full, BmTemperature, BmCurrent, -1};
         for (unsigned i = 0; i < 7; ++i) native_battery_raw[i] = (bm.valid >> fields[i]) & 1 ? bm.value[fields[i]] : -999999;
@@ -227,19 +294,24 @@ class ShengBattery : public IOPMPowerSource {
         ShengBatterySnapshot s;
         sheng_battmgr_snapshot(&bm, &s);
         setBatteryInstalled(s.present);
+        const battery_state state = {s.external != 0, s.charging != 0, s.fully_charged != 0, s.percent, s.voltage_mv, s.current_ma,
+                                     s.time_to_empty_min, s.time_to_full_min};
+        const bool known = s.present && s.charge_known && s.external_known && s.status_known;
+        battery_view view = {s.external != 0, s.charging != 0, false, false, BATTERY_UNKNOWN_MIN};
+        if (known) view = battery_reserve_next(&reserve, &state, chargeNowMs());
         if (s.external_known) {
-            setExternalConnected(s.external);
+            setExternalConnected(view.external);
             setExternalChargeCapable(s.external);
         }
-        if (s.external_known && s.status_known) setIsCharging(s.charging);
-        setAtCriticalLevel(s.critical);
+        if (s.external_known && s.status_known) setIsCharging(view.charging);
+        setAtWarnLevel(view.warn);
+        setAtCriticalLevel(view.critical);
         setCurrentCapacity((unsigned)s.percent);
         setMaxCapacity(100);
         setVoltage((unsigned)(s.voltage_mv > 0 ? s.voltage_mv : 0));
         setAmperage(s.current_ma);
         if (s.cycles > 0) setCycleCount((unsigned)s.cycles);
-        setTimeRemaining(s.charging ? (s.time_to_full_min >= 0 ? s.time_to_full_min : 0xffff)
-                                    : (s.time_to_empty_min >= 0 ? s.time_to_empty_min : 0xffff));
+        setTimeRemaining(view.remaining_min);
         if (s.external_known && s.status_known) flag("FullyCharged", s.fully_charged);
         number("InstantAmperage", s.current_ma);
         if (s.temperature_valid) number("Temperature", s.temperature);
@@ -276,7 +348,17 @@ class ShengBattery : public IOPMPowerSource {
             registerService();
             native_battery_stats[0] = 4;
         }
+        packData(s);
         updateStatus();
+        if (view.external != toldExternal || view.critical != toldCritical)
+            IOLog("liuqin battery: %d %%, %d mA, %d mV: %s%s\n", s.percent, s.current_ma, s.voltage_mv,
+                  view.external ? "external power" : s.external ? "on the battery, the source does not carry the load" : "on the battery",
+                  view.critical ? ", critical: emergency sleep" : "");
+        toldExternal = view.external;
+        toldCritical = view.critical;
+        // As Apple's driver does each time it reads the battery at the critical level: the root domain drops the repeats.
+        if (view.critical)
+            if (IOPMrootDomain *root = getPMRootDomain()) root->receivePowerNotification(kIOPMPowerEmergency);
     }
     void counters() {
         native_battery_stats[6] = (int32_t)bm.cycles_done;
@@ -453,6 +535,8 @@ public:
     }
 };
 OSDefineMetaClassAndStructors(ShengBattery, IOPMPowerSource)
+OSDefineMetaClassAndStructors(AppleSmartBatteryPack, IOService)
+OSDefineMetaClassAndStructors(AppleSmartBatteryBank, IOService)
 
 // The readings are a minute old at most. While someone looks (LiuqinStatus.cpp calls this with each look), they are at most three seconds
 // old: a refresh is asked for here and done on the work loop.
