@@ -177,6 +177,7 @@ evidence = [
   { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-gpufix-usblog2.img (sha256 3140f219, usb=4)", revision = "c7134b051468ca1cad0573280ced1c5581be5303", result = "liuqin touch: ready fw=csot ver=0x19 pid=0x5973 38x60 abs=18000x28800 bit16=1 irq=1; two touch frames counted (tch=4/2)." },
   { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-landscape-usblog.img (sha256 0794ea81, usb=4)", revision = "2e4b582b22721a17c685ea9fd6c1ad7ea24df2af", result = "Touch digitizer published with 10 contacts, taps and a drag reported with turned coordinates, every result 0. The owner reported that the keyboard cover does nothing; that image had no driver for it." },
   { kind = "device", reference = "reports/ram-starts.md", command = "fastboot boot boot-keyboard-usblog.img (sha256 0352a075, usb=4)", revision = "3646c90361f0af54816cff59cd5967febb6bd409", result = "The cover's bridge answered (XM2022-214-1503A, no I2C failure); macOS took the keyboard and the touchpad; 88 key and 20600 touchpad reports in 570 s." },
+  { kind = "host", reference = "scripts/check-keyboard.py", command = "scripts/check-keyboard.py and the image's checks", revision = "e1e8ffecaa2a6045b456d57237485c768f2896b8", result = "boot-touchkb-usblog.img (sha256 c7c419c8) carries the touch keyboard in /Library/Input Methods with its hash in the trust cache. Not started on the tablet." },
 ]
 
 [[area]]
