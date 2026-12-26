@@ -50,6 +50,14 @@ struct GpuJobList {
  * before it. mach_absolute_time. */
 struct GpuRun {uint32_t seq;uint64_t since,done;};
 
+/* liuqin: what a queue's jobs took of the GPU since describe() last looked. The ring runs one job after another, so a job's time is from the
+ * end of the one before it, or from when the GPU got work again, to its own end as the interrupt tells it. */
+struct GpuSpent {
+    uint64_t ticks=0,longest=0;
+    uint32_t jobs=0;
+    void add(uint64_t took) {ticks+=took;++jobs;if(took>longest)longest=took;}
+};
+
 /* A value that only grows: a queue's jobs done, or an event's signalled value. Counted by its handles, its queue, the jobs that name it
  * and the surfaces it wrote last. */
 struct GpuTimeline {
@@ -65,6 +73,7 @@ struct GpuTimeline {
     uint32_t on_ring=0;
     GpuView faults{};                                  /* where the newest job skipped shows; under the completion lock */
     GpuRun run{};                                      /* of the job that brought it to value; under the completion lock */
+    GpuSpent spent{};                                  /* under the completion lock */
 
     void retain() {__atomic_fetch_add(&references,1,__ATOMIC_RELAXED);}
     void release() {if(__atomic_sub_fetch(&references,1,__ATOMIC_ACQ_REL)==0)delete this;}

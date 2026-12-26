@@ -58,7 +58,7 @@ void watch(void *self,wait_result_t)
             recover(g,how&HangReported?"hang detected by the GPU":"the ring takes nothing any more",how&HangReported);
         else if(stuck)recover(g,stuck,true);
         if(look%DescribeLooks==0) {
-            static char text[4096];
+            static char text[8192];
             g->device.describe(text,sizeof text);
             for(char *line=text,*end;*line;line=end) {
                 for(end=line;*end && *end!='\n';)++end;

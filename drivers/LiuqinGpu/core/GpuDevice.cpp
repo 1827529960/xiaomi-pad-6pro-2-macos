@@ -571,9 +571,16 @@ size_t GpuDevice::describe(char *out,size_t size)
     times("submissions",submits_);
     line("  of that %u for its place in the line, %u for the surfaces' marks, %u for the ring\n",longest_[0],longest_[1],longest_[2]);
     longest_[0]=longest_[1]=longest_[2]=0;
-    for(const GpuConnection *c=connections_;c;c=c->next)
+    for(const GpuConnection *c=connections_;c;c=c->next) {
         line("%s[%d]%s %llu MiB, jobs %llu unfinished %llu\n",c->name,c->pid,c->closed?" closed":"",
             static_cast<unsigned long long>(c->bytes>>20),static_cast<unsigned long long>(c->submitted),
             static_cast<unsigned long long>(c->submitted-doneUpTo(c)));
+        for(size_t i=0;i<c->capacity;++i) {
+            if(c->handles[i].kind!=GpuHandleEntry::Queue)continue;
+            const GpuSpent s=scheduler_.spent(c->handles[i].timeline);
+            if(s.jobs)line("  queue %u: %llu ms of the GPU for %u jobs since the last look, the longest %llu us\n",unsigned(i),
+                static_cast<unsigned long long>(a830AbsToNs(s.ticks)/1000000),s.jobs,static_cast<unsigned long long>(a830AbsToNs(s.longest)/1000));
+        }
+    }
     return used;
 }

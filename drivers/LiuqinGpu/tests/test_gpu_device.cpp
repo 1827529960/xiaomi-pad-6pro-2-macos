@@ -898,12 +898,49 @@ static void clocks()
     CHECK(gpuPairClocks(rig.ring,slot,iova,1000,now,&pair)==kIOReturnTimeout);   /* a CP that stands still */
 }
 
+/* What describe() says of the GPU's time: by queue, once, and none for a queue that did nothing. */
+static void shares()
+{
+    Rig rig;
+    Client slow(rig,"slow"),quick(rig,"quick");
+    const auto sq=slow.queue(),other=slow.queue(),qq=quick.queue();
+    char text[4096];
+    unsigned index=0,jobs=0;
+    unsigned long long ms=0,us=0;
+    const auto of=[&](const char *name) {
+        const char *at=std::strstr(text,name);
+        const char *line=at?std::strchr(at,'\n'):nullptr;
+        return line && std::sscanf(line+1,"  queue %u: %llu ms of the GPU for %u jobs since the last look, the longest %llu us",&index,&ms,&jobs,&us)==4;
+    };
+    (void)other;
+    slow.submit(sq.handle,{{slow.ib(1)}});
+    quick.submit(qq.handle,{{quick.ib(2)}});           /* both on the ring at once: the second one's time begins with the first one's end */
+    rig.settle();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    rig.step();rig.device.completed();
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    rig.run();
+    rig.device.describe(text,sizeof text);
+    CHECK(of("slow") && jobs==1 && ms>=30 && us>=30000);
+    const unsigned long long first=us;
+    CHECK(of("quick") && jobs==1 && us>=5000 && us<first);
+    CHECK(!std::strstr(text,"0 jobs"));
+    rig.device.describe(text,sizeof text);
+    CHECK(!std::strstr(text,"queue "));
+    /* A pause of the GPU is nobody's. */
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    quick.submit(qq.handle,{{quick.ib(3)}});
+    rig.run();
+    rig.device.describe(text,sizeof text);
+    CHECK(of("quick") && jobs==1 && us<30000);
+}
+
 int main()
 {
     std::setvbuf(stdout,nullptr,_IONBF,0);
     memory();closing();imports();budget();purgeable();purgeRace();surfaces();presenting();notes();surfacePages();
     order();surfaceOrder();promises();governor();limits();fairness();fullRing();zeros();cpuLocks();surfacePurge();waiting();sharedEvents();dying();
-    recovery();lostWriters();asleep();recovering();refusals();clocks();
+    recovery();lostWriters();asleep();recovering();refusals();clocks();shares();
     a830HostShutdown();
     if(!failures)std::puts("gpu device: ok");
     return failures!=0;

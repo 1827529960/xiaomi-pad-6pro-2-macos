@@ -28,7 +28,7 @@ The panel shows one place in memory, so somebody has to turn and copy each frame
 
 ## What the log says
 
-With the kernel log on the cable (`usb=4`), lines that begin with `LIUQIN GPU`: who opened the GPU and what is unfinished, every minute; `NAME[PID] says:` what the Metal driver refused, once for each reason and 16 lines at most for each connection (`GpuMethodNote`); the panel's shape when WindowServer asks for it; the first frame the GPU put there, and the 1st, 10th, 100th it did not.
+With the kernel log on the cable (`usb=4`), lines that begin with `LIUQIN GPU`: who opened the GPU, what is unfinished, and what the jobs of each queue took of the GPU, every minute; `NAME[PID] says:` what the Metal driver refused, once for each reason and 16 lines at most for each connection (`GpuMethodNote`); the panel's shape when WindowServer asks for it; the first frame the GPU put there, and the 1st, 10th, 100th it did not.
 
 ## Hangs
 

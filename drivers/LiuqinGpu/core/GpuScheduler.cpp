@@ -73,7 +73,10 @@ void GpuScheduler::finish(GpuJob *job)
 {
     GpuTimeline &queue=*job->queue;
     if(job->skipped && queue.faults.slots)queue.faults.slots->store(queue.faults.slot,job->value);
-    queue.run={job->seq,busy_since_,a830Now()};
+    const uint64_t now=a830Now();
+    queue.run={job->seq,busy_since_,now};
+    queue.spent.add(now-(done_at_>busy_since_?done_at_:busy_since_));
+    done_at_=now;
     queue.advance(job->value);
     for(unsigned i=0;i<job->signals;++i)job->signal()[i].timeline->advance(job->signal()[i].value);
     __atomic_fetch_sub(&queue.on_ring,1,__ATOMIC_RELAXED);

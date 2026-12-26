@@ -57,6 +57,8 @@ public:
     GpuJob *takeDone();
     /* False when the timeline has moved on since. */
     bool ran(const GpuMoment &,GpuRun *);
+    /* What a queue's jobs took since the last call. */
+    GpuSpent spent(GpuTimeline *queue) {GpuHeld held(completion_);const GpuSpent s=queue->spent;queue->spent={};return s;}
     /* The GPU stopped for a recovery. The job it stood in is skipped when the hang can be a job's fault (or it stood there twice); the rest
      * go back to the front of the line. replayed: how many, without those of the same program. */
     GpuJob *rewind(bool blame,uint32_t *replayed);
@@ -70,6 +72,7 @@ private:
     GpuJobList pending_;                               /* the line */
     GpuJobList running_,done_;                         /* under completion_; running_ in ring order */
     uint64_t busy_since_=0;                            /* under completion_ */
+    uint64_t done_at_=0;                               /* when the newest job ended; under completion_ */
     bool halted_=false;
     uint32_t words_[MaxIbs*4]{};
     bool runnable(GpuJob *);
