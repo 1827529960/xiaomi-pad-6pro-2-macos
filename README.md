@@ -64,7 +64,7 @@
 | `feeds.toml`、`unixnu.lock`、`local.toml.example` | SoC 源声明、依赖锁文件与本地覆盖示例 |
 | `configs/` | `liuqin_macos_defconfig`（默认 16KiB）、`liuqin_macos_4k_defconfig`（4KiB 回退） |
 | `dts/`、`soc/sm8475/` | `liuqin.dts`；vendored SM8475 SoC 配置、`sm8475.dtsi` 及 XNU 补丁 |
-| `drivers/` | 设备侧驱动源码：`ShengUfs`、`ShengNovatekTouch`、`ShengHidInput`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES`（均同步自官方 main 并保留许可）、`QcomXnuUsbDebug`（USB 日志串口的控制器部分，MIT）、`LiuqinAdreno`、`LiuqinWifi`（QCA6490 上电和 ath11k 的接口部分）；`IONetworkingFamily` 是 Apple 公开的头文件（APSL），编译 en0 用 |
+| `drivers/` | 设备侧驱动源码：`ShengUfs`、`ShengNovatekTouch`、`ShengHidInput`、`QcomDwc3`、`QcaBluetooth`、`SoftwareAES`（均同步自官方 main 并保留许可）、`QcomXnuUsbDebug`（USB 日志串口的控制器部分，MIT）、`LiuqinAdreno`、`LiuqinGpu`（一加移植的显卡内核接口，还没进镜像）、`LiuqinWifi`（QCA6490 上电和 ath11k 的接口部分）；`IONetworkingFamily` 是 Apple 公开的头文件（APSL），编译 en0 用 |
 | `package/` | 内核侧板级源码：上游 main 同步的 `BootLog.c`、`BootDiagExport.c`、`BootWatchdogPolicy.c`、`BootReset.c`、`BootLatencyTrace.c`、`SourceStorage.cpp`、`SourceRootBinding.cpp`、`SourceRootPolicies.cpp`、`KeyStoreProbe.cpp` 等，以及保留的 liuqin 硬件探测/后端实现；`UsbLog.c` 是 `usb=4` 的 USB 日志串口 |
 | `firmware/` | `uefi-sheng` overlay（`Platforms/Xiaomi/liuqinPkg`、`Resources/Configs/liuqin.toml`）、Novatek 触控固件、蓝牙固件清单与 `README.md` |
 | `hal/` | macOS 音频服务插件 `ShengAudioPlugIn.c` 与 `Info.plist` |
