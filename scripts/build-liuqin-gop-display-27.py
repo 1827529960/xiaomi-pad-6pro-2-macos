@@ -989,7 +989,11 @@ if aes_abi_path.is_file() and aes_src.is_file():
     run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', '--globalize-symbol=__GLOBAL__sub_I_NativeAES.cpp',
          AES_OUT / 'NativeAES.o', aes_late])
     compile_cpp(KITS / 'SoftwareAesProbe.cpp', AES_OUT / 'SoftwareAesProbe.o', ())
-    input_objects += [aes_late, AES_OUT / 'aes-bindings.o', AES_OUT / 'aes-addresses.o', AES_OUT / 'SoftwareAesProbe.o']
+    # The serial number macOS, FairPlayIOKit and the Apple Account services read: this board has none, so it is made from the
+    # chip ID, through the XNU hook unixnu_dt_property_fallback (iokit-dt-property-miss-report.patch).
+    compile_cpp(KITS / 'FairPlayIdentity.cpp', AES_OUT / 'FairPlayIdentity.o', ())
+    input_objects += [aes_late, AES_OUT / 'aes-bindings.o', AES_OUT / 'aes-addresses.o', AES_OUT / 'SoftwareAesProbe.o',
+                      AES_OUT / 'FairPlayIdentity.o']
     print(f'SoftwareAES (24A446): {len(aes_used)} original bindings, {aes_vt} matches all {len(aes_slots)} diversities')
 
 # macOS: the board's Ethernet controller en0 (ShengEthernet.cpp), an IOEthernetController of the original IONetworkingFamily compiled with
@@ -1128,6 +1132,8 @@ sources = [
     KITS / 'ShengBattery.cpp',
     KITS / 'LiuqinStatus.cpp',
     KITS / 'LiuqinStatus.h',
+    KITS / 'SoftwareAesProbe.cpp',
+    KITS / 'FairPlayIdentity.cpp', KITS / 'FairPlayIdentity.h',
     KITS / 'AudioProbe.cpp',
     KITS / 'ShengAudioService.cpp',
     KITS / 'ShengAudioAbi.h',

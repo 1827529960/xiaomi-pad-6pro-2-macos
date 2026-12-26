@@ -36,6 +36,14 @@ static const uint8_t sheng_fp_product_id[SHENG_FP_PRODUCT_ID_BYTES] = {
 // 0-9 and A-Z without I and O.
 static const char sheng_fp_serial_alphabet[] = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
+// scripts/package.sh builds with chip ID 1 when none is passed. A serial number made from it would be the same on every tablet
+// built that way, so none is made: pass --unique-chip-id with a random number and keep it for the later builds.
+#define SHENG_FP_DEFAULT_CHIP 1ull
+static inline int sheng_fp_chip_is_own(uint64_t chip)
+{
+    return chip != 0 && chip != SHENG_FP_DEFAULT_CHIP;
+}
+
 static inline int sheng_fp_key_wanted(const char *key)
 {
     return key && (!strcmp(key, "serial-number") || !strcmp(key, "mlb-serial-number") ||

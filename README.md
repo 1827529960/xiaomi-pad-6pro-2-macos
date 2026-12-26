@@ -52,7 +52,7 @@
 - GPU 后端：`gpu_backend = "m2v"`（official `NativeMetal` 只支持 Adreno 740/750；liuqin 为 Adreno 730，保留审核过的 metal2vulkan/Turnip 路径）
 - payload：256 MiB `LIUQINESP` 卷；`root_policies` 指向 `build/sheng-source-storage/root-policies.bin`；Data seed 默认 `data_gib = 80`，使用打包 Data ramdisk 与持久化 Data（`data-persist=2`）
 - Data 卷 UUID：`F7F986C9-5BA6-4248-B29F-D978C43D4D25`
-- ADT：`Mac17,11` / `K114cAP`，`chip_id = "6050"`，`owned_memory_size = "0x180000000"`（12 GB 机型，与上表一致），`unique_chip_id = "required"`（构建时提供合成 8 位十六进制 ID）
+- ADT：`Mac17,11` / `K114cAP`，`chip_id = "6050"`，`owned_memory_size = "0x180000000"`（12 GB 机型，与上表一致），`unique_chip_id = "required"`（构建时提供合成十六进制 ID；默认 `00000001` 是公开值，硬件 UUID 由它算出，用默认值的机器都一样，也不会有序列号。要登录 Apple 账号，请自己生成一个随机值，用 `UNIXNU_UNIQUE_CHIP_ID` 传入，之后每次构建都用同一个，不要提交）
 - 内核参数共 955 字节（低于 1000 字节上限），默认包含 `native-source-storage=1`、`native-ufs-root=1`、`touch=4 touch-fw=1`、`dpu-scanout=0`、`fb-gpu=1`、`gpu-metal=1`、`gpu-dcvs=1`、`audio=5`、`wifi=1`、`bluetooth=1`、`data-persist=2`、`log=1`、`build-tag=lq-mac27`
 - 显示路径：默认走 GPU 呈现（`dpu-scanout=0`）；上游 SM8550 DPU 9.0 直扫路径不适用于 liuqin，SM8475 DPU 8.1 自动探测补丁在源码变化后暂未重新移植。共享 `GopFramebuffer` 的未选可选显示/DPU/standby 钩子由构建脚本提供 hidden weak 默认空实现。
 
