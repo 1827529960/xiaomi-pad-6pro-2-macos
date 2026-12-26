@@ -375,3 +375,4 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 - 上次重启前平板唤醒后没有解锁，macOS 自动登录后直接回到锁屏，所以开机就是锁屏，显示系统的黑色键盘（锁屏上不运行输入法，按设计如此）。机主用它输密码解锁成功。
 - 解锁后机主看到的仍是黑色键盘。解锁通知在 0.6 秒内到达，触屏键盘程序也启动了，但创建虚拟 HID 键盘被拒（`IOServiceOpen` 返回 `0xe00002e2`），程序随即退出，守护程序改开系统键盘。拒绝来自沙盒：`sandboxd` 向 `tccd` 查询 `kTCCServicePostEvent`，回答是需要弹窗征得同意，而这一步不弹窗。
 - 对策：在程序签名里声明 `com.apple.private.tcc.allow` = `kTCCServicePostEvent`，系统自己的屏幕键盘也是凭这项权限（日志里两次记录）。同一次启动里，`sandboxd` 的另外 4 次查询因签名声明获批。带这项改动的镜像 `boot-touchkb2-usblog.img`（SHA-256 `c16dc2d9…`）已构建并通过检查，与本次的镜像只差触屏键盘，还没有在平板上启动。
+- USB 日志口插拔后不会恢复：21:22:56 平板断开外接电源，21:23:24 恢复；Mac 在 21:23:32 报告“persistent enumeration failures”，串口没有再出现，macOS 本身照常运行（Wi-Fi 能通）。经 USB 发的 `fastboot` 命令因此送不到。以前没有在运行中拔插过这根线，原因未查。
