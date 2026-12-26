@@ -510,7 +510,7 @@ static LiuqinGpuBuffer shared_buffer(unsigned index)
     return {gpu->gpu_buffers[index].physical, gpu->gpu_buffers[index].bytes, gpu->gpu_buffers[index].iova};
 }
 /* The GPU to LiuqinGpu's core. back: it can still be given to the other driver. */
-static IOReturn start_shared(NativeAdrenoVm *vm, bool *back)
+static IOReturn start_shared(NativeAdrenoVm *vm, bool rehearsal, bool *back)
 {
     *back = true;
     if (!gpu->ops.smmu.read64 || !gpu->ops.smmu.write64 || !native_adreno_io_coherent) return kIOReturnUnsupported;
@@ -539,6 +539,7 @@ static IOReturn start_shared(NativeAdrenoVm *vm, bool *back)
     board.ubwc_swizzle = 6;
     board.ubwc_version = 4;
     board.macrotile_mode = 1;
+    board.rehearsal = rehearsal;
     board.wait = shared_wait;
     board.fault = shared_fault;
     board.cut = shared_cut;
@@ -735,12 +736,13 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
     note(coherence.proven ? "GPU sees CPU caches" : "GPU does not see CPU caches", unsigned(coherence.status),
          (uint64_t(coherence.attempts) << 32) | coherence.stale_lines,
          (uint64_t(coherence.read) << 32) | (coherence.written << 16) | coherence.written_memory);
-    /* gpu-turnip=1: the driver that compiles Metal itself (drivers/LiuqinGpu). What fails before the GPU is on its table leaves this one. */
+    /* gpu-turnip=1: the driver that compiles Metal itself (drivers/LiuqinGpu). What fails before the GPU is on its table leaves this one.
+     * 2 tries the change of tables and a job, then goes back. */
     unsigned turnip = 0;
     PE_parse_boot_argn("gpu-turnip", &turnip, sizeof(turnip));
     if (turnip) {
         bool back = true;
-        status = start_shared(vm, &back);
+        status = start_shared(vm, turnip == 2, &back);
         const uint32_t fatal = __atomic_load_n(&gpu->irq_fatal, __ATOMIC_ACQUIRE);
         note("GPU on the shared space", unsigned(status), back, fatal);
         if (fatal) {
@@ -749,6 +751,7 @@ IOReturn PongAdrenoCpStart(PongGpuGmuDevice *gmu)
             if (!status) status = gpu->irq.programMask(nullptr);
         }
         if (!status || !back) return status;
+        gpu->ring.setTimeline(timeline != 0);
     }
     openCpAperture();
     const uint64_t va_size = gpu->input_bits > 32 ? (UINT64_C(1) << gpu->input_bits) - GpuClientVaStart : 0;

@@ -56,10 +56,10 @@ IOReturn LiuqinGpuHandOver::take(GpuClockPair *clocks,bool *back)
 {
     const ArmSmmu4KIo &io=*board_.smmu;
     ArmSmmu4KProgramResult result{};
-    uint64_t before=0,address=0;
+    uint64_t address=0;
     *back=true;
     board_.fault(&address);
-    if(io.read64(io.cookie,size_t(board_.context_offset+Ttbr0),&before))return kIOReturnIOError;
+    if(io.read64(io.cookie,size_t(board_.context_offset+Ttbr0),&before_))return kIOReturnIOError;
     IOReturn status=ArmSmmu4KWriteContextTtbr0(&io,board_.context_offset,root_|uint64_t(Asid)<<48,&result)?kIOReturnIOError:kIOReturnSuccess;
     space_.attach({&io,board_.context_offset,Asid,board_.smmu->cookie,board_.cut});
     if(!status)status=check(clocks);
@@ -68,8 +68,13 @@ IOReturn LiuqinGpuHandOver::take(GpuClockPair *clocks,bool *back)
         if(!space_.dead()) {test_.release();return kIOReturnSuccess;}
         status=kIOReturnIOError;
     }
-    *back=!space_.dead() && !board_.ring->poisoned() && *board_.fence==board_.ring->lastSubmitted() &&
-        !ArmSmmu4KWriteContextTtbr0(&io,board_.context_offset,before,&result) &&
-        !ArmSmmu4KSyncContextTlb(&io,board_.context_offset,Asid,0,TlbPolls,&result);
+    *back=giveBack();
     return status;
+}
+bool LiuqinGpuHandOver::giveBack()
+{
+    ArmSmmu4KProgramResult result{};
+    return !space_.dead() && !board_.ring->poisoned() && *board_.fence==board_.ring->lastSubmitted() &&
+        !ArmSmmu4KWriteContextTtbr0(board_.smmu,board_.context_offset,before_,&result) &&
+        !ArmSmmu4KSyncContextTlb(board_.smmu,board_.context_offset,Asid,0,TlbPolls,&result);
 }

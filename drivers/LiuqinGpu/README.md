@@ -20,6 +20,8 @@ The kernel side of a Metal driver that compiles Metal straight to Adreno instruc
 
 When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table back and the `m2v` driver has the GPU as without the argument. The IOSurface functions the core calls are not exported to the kernel; `scripts/iosurface-26C5035r.json` has their places in the one kernel collection this port boots.
 
+`gpu-turnip=2` is a rehearsal: 1 to 3, then the first table again and the `m2v` driver. The kernel log has each step's result (`LIUQIN ADRENO`: "CP privileged write", "GPU shared space filled", "GPU shared space, first job", and "GPU on the shared space", which is `kIOReturnAborted`, 0xe00002eb, with 1 after it when all went well).
+
 A hang the GPU reports, or a job that gets nowhere for 10 s, ends every program's waits. Starting the GPU again after that is not written yet.
 
 What differs from the source:

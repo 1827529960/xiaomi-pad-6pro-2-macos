@@ -20,6 +20,7 @@ struct LiuqinGpuBoard {
 
     uint64_t gmem_base,uche_trap_base;
     uint32_t chip_id,gmem_bytes,highest_bank_bit,ubwc_swizzle,ubwc_version,macrotile_mode;
+    bool rehearsal;                                    /* only see whether it would work: the GPU goes back to the table it had */
 
     bool (*wait)(uint32_t fence);                      /* true once that submission is done, false when it does not end */
     /* The translation fault the bank latched, then cleared: its status, 0 for none. */
@@ -30,8 +31,8 @@ struct LiuqinGpuBoard {
     void (*note)(const char *what,unsigned status,uint64_t a,uint64_t b);
 };
 
-/* Puts the GPU on the one address space of all programs and offers it through the accelerator. After a failure back tells whether the GPU
- * is as it was before: idle, on the table it had. */
+/* Puts the GPU on the one address space of all programs and offers it through the accelerator. After a failure, and after a rehearsal, which
+ * ends with kIOReturnAborted when all went well, back tells whether the GPU is as it was before: idle, on the table it had. */
 IOReturn LiuqinGpuStart(const LiuqinGpuBoard &,IOService *accelerator,bool *back);
 /* It started: the interrupts are its own. */
 bool LiuqinGpuStarted();

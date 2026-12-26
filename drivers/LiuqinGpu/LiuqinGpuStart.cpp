@@ -95,6 +95,7 @@ IOReturn LiuqinGpuStart(const LiuqinGpuBoard &board,IOService *accelerator,bool 
 
     GpuClockPair clocks{};
     if((status=g->over.take(&clocks,back)))return status;
+    if(board.rehearsal) {*back=g->over.giveBack();return kIOReturnAborted;}
     *back=false;                                       /* the space has the GPU for good */
     if((status=GpuPublish(&g->device,config,accelerator)))return status;
     g->device.setClock(clocks.gpu,clocks.cpu);

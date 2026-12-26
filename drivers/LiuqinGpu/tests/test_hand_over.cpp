@@ -90,6 +90,8 @@ static void handedOver()
     CHECK(m.over.space().reserveAt(&taken,Machine::GmemBase,Granule)==kIOReturnBusy);
     CHECK(!m.over.space().reserve(&taken,Page) && taken.iova==GpuPoolStart);
     CHECK(!m.r.cut_off);
+    /* A rehearsal ends with the first table, and the CP still runs. */
+    CHECK(m.over.giveBack() && m.r.ttbr0==Machine::First);
 }
 
 /* A job in the new space faults, but the CP goes on: the bring-up's table again. */
