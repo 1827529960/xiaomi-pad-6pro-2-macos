@@ -271,6 +271,14 @@ static void refreshCoverAttached(void) {
     }
 }
 
+// Whether the setting reached the file: the keyboard's program reads it from there, and shows nothing without it.
+static const char *settingSaved(void) {
+    if (!CFPreferencesAppSynchronize(UA_DOMAIN)) return "refused";
+    Boolean valid = false;
+    const CFIndex type = CFPreferencesGetAppIntegerValue(CFSTR("AssistiveControlType"), UA_DOMAIN, &valid);
+    return !valid ? "without a type" : type == 2 ? "keyboard" : "another type";
+}
+
 static void reconcile(const char *trigger) {
     if (!gUa.ready) return;
     const bool enabled = gUa.isEnabled() != false;
@@ -280,9 +288,9 @@ static void reconcile(const char *trigger) {
     if (d.action == OSK_SHOW) {
         gUa.setEnabled(true, false, true, true);
         const bool after = gUa.isEnabled() != false;
-        note("trigger=%s cover=%d ext=%u -> SHOW (%s) enabled=%d->%d",
+        note("trigger=%s cover=%d ext=%u -> SHOW (%s) enabled=%d->%d saved: %s",
              trigger, gCoverAttached ? 1 : 0, gExternalCount, d.reason,
-             enabled ? 1 : 0, after ? 1 : 0);
+             enabled ? 1 : 0, after ? 1 : 0, settingSaved());
     } else if (d.action == OSK_HIDE) {
         gUa.setEnabled(false, false, true, true);
         const bool after = gUa.isEnabled() != false;
