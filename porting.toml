@@ -168,7 +168,7 @@ findings = [
   "KeyboardCover.cpp, Wn8030.c/.h and GeniI2c.c/.h come from UniXNU-sheng 5f4c6cc0; only the touchpad's range (2880x1800) and height differ. The touchpad's real size is not known: 93.5 mm wide is the sheng cover's value.",
 ]
 completion = ["Touch and button probes compile and link.", "scripts/check-keyboard.py passes: engine core, frames, touchpad conversion and the HID devices with stubs."]
-limits = ["The owner has not confirmed touch positions. Keys and touchpad of the cover report since the seventh start (2026-12-26); no report of its media keys was seen. Caps Lock LED, keyboard backlight and keys while the cover is folded back are not handled. Gestures and pen are not checked."]
+limits = ["The owner has not confirmed touch positions. Keys and touchpad of the cover report since the seventh start (2026-12-26); no report of its media keys was seen. Caps Lock LED, keyboard backlight and keys while the cover is folded back are not handled. The cover's touchpad reports three fingers at most (three contact records in its 21-byte report; none of 56303 reports announced more), so macOS gets no four-finger gesture. The pen is not checked."]
 next_action = ["Verify the cover's media keys, touch positions and button events in the desktop."]
 evidence = [
   { kind = "source", reference = "scripts/check-liuqin.py", result = "Checks both Novatek NT36532 firmware blob SHA-256 identities and touch-fw=0." },
