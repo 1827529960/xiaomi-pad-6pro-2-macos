@@ -29,7 +29,7 @@
 | 内核 / package / UEFI 固件 | 已在本地 macOS 27.3（arm64e）完成构建测试 |
 | userdata / payload / boot.img | 已按本地流程构建测试（产物未提交） |
 | 实机启动 | 临时启动 7 次（2026-12-25 至 26，`fastboot boot`），见 [reports/ram-starts.md](reports/ram-starts.md)：第 5 次显卡启动成功，账户自动登录，桌面程序（程序坞、访达、菜单栏）运行，`WindowServer` 不再中止；第 6 次桌面改为横屏，触摸坐标进入系统（方向和位置待机主确认）；第 7 次键盘保护套的按键和触控板可用 |
-| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、约 9.4 GB 可用内存、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，触摸、键盘保护套的按键和触控板上报被系统接受；侧面按键能唤醒变暗的屏幕。Wi-Fi 和亮度调节的代码已写好，**还没有在平板上运行**；声音**未验证**；Safari 和“照片”启动后中止，原因未知 |
+| 硬件功能 | UFS 读写、根卷和数据卷（重启后保留）、8 核、系统可用内存 9.62 GiB（低位 2 GiB 没有交给 macOS，见第 7 次记录）、电量计、USB 日志串口正常；GPU（Metal，经 metal2vulkan）启动并持续送出画面；触摸固件和蓝牙固件能启动，触摸、键盘保护套的按键和触控板上报被系统接受；侧面按键能唤醒变暗的屏幕。Wi-Fi 和亮度调节的代码已写好，**还没有在平板上运行**；声音**未验证**；Safari 和“照片”启动后中止，原因未知 |
 | 刷机 / 安装 | **禁止；本仓库源码未经实机验证，请勿刷入** |
 
 `porting.toml` 只记录当前源码实现状态与已知限制；`reports/` 中保留的是上游早期 iPadOS 27.0.1 / 12 GB + 512 GB 基准的历史记录，不代表当前 macOS 27.3 / 8 GB + 128 GB 配置已完成实机验证。
@@ -52,7 +52,7 @@
 - GPU 后端：`gpu_backend = "m2v"`（official `NativeMetal` 只支持 Adreno 740/750；liuqin 为 Adreno 730，保留审核过的 metal2vulkan/Turnip 路径）
 - payload：256 MiB `LIUQINESP` 卷；`root_policies` 指向 `build/sheng-source-storage/root-policies.bin`；Data seed 默认 `data_gib = 80`，使用打包 Data ramdisk 与持久化 Data（`data-persist=2`）
 - Data 卷 UUID：`F7F986C9-5BA6-4248-B29F-D978C43D4D25`
-- ADT：`Mac17,11` / `K114cAP`，`chip_id = "6050"`，`owned_memory_size = "0x100000000"`（为 8 GB 高内存区留出余量），`unique_chip_id = "required"`（构建时提供合成 8 位十六进制 ID）
+- ADT：`Mac17,11` / `K114cAP`，`chip_id = "6050"`，`owned_memory_size = "0x180000000"`（12 GB 机型，与上表一致），`unique_chip_id = "required"`（构建时提供合成 8 位十六进制 ID）
 - 内核参数共 971 字节（低于 1000 字节上限），默认包含 `native-source-storage=1`、`native-ufs-root=1`、`touch=4 touch-fw=1`、`dpu-scanout=0`、`fb-gpu=1`、`gpu-metal=1`、`gpu-dcvs=1`、`audio=5`、`wifi=1`、`bluetooth=1`、`data-persist=2`、`log=1`、`build-tag=lq-mac27`
 - 显示路径：默认走 GPU 呈现（`dpu-scanout=0`）；上游 SM8550 DPU 9.0 直扫路径不适用于 liuqin，SM8475 DPU 8.1 自动探测补丁在源码变化后暂未重新移植。共享 `GopFramebuffer` 的未选可选显示/DPU/standby 钩子由构建脚本提供 hidden weak 默认空实现。
 

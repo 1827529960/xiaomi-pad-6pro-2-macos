@@ -92,7 +92,7 @@ status = "implemented"
 components = []
 paths = ["board.toml", "dts/liuqin.dts", "soc/sm8475/dts/**"]
 inputs = ["8 GB liuqin SKU: low DRAM bank plus high bank; owned window 0x100000000 with 64 excluded/outside-range slots."]
-configuration = ["payload.adt owned_memory_size = 0x100000000 reserves headroom for firmware allocations inside the 8 GB high bank.", "Data uses packed ramdisk seed and persistent data-persist=2 with volume UUID F7F986C9-5BA6-4248-B29F-D978C43D4D25."]
+configuration = ["payload.adt owned_memory_size = 0x180000000 is the 6 GiB window of the 12 GB unit; the high DRAM below it is adopted through the outside table, and the low 2 GiB bank is left out, so macOS has 9.62 GiB.", "Data uses packed ramdisk seed and persistent data-persist=2 with volume UUID F7F986C9-5BA6-4248-B29F-D978C43D4D25."]
 procedure = ["Check kern.bootargs and the boot memory report when a hardware run is authorized."]
 findings = ["The owned window is sized for 8 GB hardware instead of the 12/16 GB sheng large window."]
 completion = ["Memory map adopted without holes or overlap on hardware."]
