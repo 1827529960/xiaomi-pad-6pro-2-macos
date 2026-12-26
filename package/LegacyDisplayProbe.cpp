@@ -525,6 +525,7 @@ extern void sheng_thermal_level_probe(void) __attribute__((weak_import));
 extern void sheng_bluetooth_probe(void) __attribute__((weak_import));
 extern void native_touch_probe(void);
 extern void sheng_buttons_probe(void);
+extern void liuqin_sleep_probe(void);
 extern void sheng_keyboard_probe(void);
 extern void sheng_backlight_probe(void);
 extern void sheng_dpu_probe(void);
@@ -683,6 +684,9 @@ void native_legacy_display_late_probe(void) {
     liuqin_crash_report_log_start();
     if (sheng_bluetooth_probe) sheng_bluetooth_probe();
     sheng_buttons_probe();
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+    liuqin_sleep_probe();
+#endif
     sheng_keyboard_probe();
     sheng_backlight_probe();
     native_hid_input_probe();

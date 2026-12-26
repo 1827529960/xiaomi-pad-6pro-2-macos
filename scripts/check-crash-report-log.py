@@ -37,7 +37,8 @@ def report(message, frames):
     lines = ['  "%s" : %s' % (k, json.dumps(v, separators=(',', ':'))) for k, v in body.items()]
     thread = {'triggered': True, 'id': 5, 'threadState': {'x': [{'value': i} for i in range(29)]},
               'frames': [{'imageOffset': i, 'symbol': s, 'imageIndex': 1} for i, s in enumerate(frames)]}
-    lines.append('  "threads" : [%s]' % json.dumps(thread, separators=(',', ':')))
+    other = {'id': 6, 'frames': [{'imageOffset': 0, 'symbol': 'mach_msg2_trap', 'imageIndex': 1}]}
+    lines.append('  "threads" : %s' % json.dumps([thread, other], separators=(',', ':')))
     return json.dumps(head) + '\n{\n' + ',\n'.join(lines) + '\n}\n'
 
 
@@ -63,6 +64,7 @@ def main():
                    'objc_exception_throw'):
         assert wanted in whole, wanted
     assert '"value"' not in whole, 'registers left out'
+    assert 'mach_msg2_trap' not in whole, 'the other threads left out'
     assert out.count('== ') == len(cases)
     print(f'crash report excerpt: PASS ({len(cases)} reports, {first.count(chr(10))} lines for a whole one)')
 

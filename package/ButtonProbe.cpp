@@ -23,9 +23,12 @@ extern "C" {
 #include "BootResetCore.h"
 #include "ShengSleep.h"
 }
+#include "LiuqinSleep.h"
+#include "LidClamshell.h"
 
 extern "C" int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, uint32_t *, uint64_t *) __attribute__((weak_import));
 extern "C" volatile int32_t native_backlight_stats[8] __attribute__((weak_import));
+extern "C" void sheng_backlight_lid(bool closed) __attribute__((weak_import));   // AppleARMBacklight.cpp
 // [0] stage (1 mapped, 2 configured, 3 armed, -9 masked after an interrupt storm, other negatives: the step that failed), [1] interrupts, [2] reports, [3] pressed mask,
 // [4] power APID, [5] GPIO APID, [6] interrupts of other APIDs cleared, [7] PDC version, [8] last error, [9] spurious interrupts
 extern "C" {volatile int32_t native_buttons_stats[10];}
@@ -213,6 +216,22 @@ bool setup() {
     return true;
 }
 
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+// macOS's power manager follows the lid: closed, WindowServer turns the display off and the system may sleep; open (as user input,
+// kIOPMSetValue), a sleeping display comes back. The panel has no power switch here, so its backlight goes with the lid.
+void publishLid(bool closed) {
+    static lid_clamshell told = LID_CLAMSHELL_INIT;   // the buttons thread's only
+    IOPMrootDomain *root = IOService::getPMRootDomain();
+    if (!root) return;
+    const lid_clamshell_message message = lid_clamshell_step(&told, closed);
+    if (message == LidClamshellNone) return;
+    constexpr uint32_t kSetValue = 1u << 16;   // kIOPMSetValue (IOPMPrivate.h)
+    root->receivePowerNotification(message == LidClamshellClosed ? kIOPMClamshellClosed : kIOPMClamshellOpened | kSetValue);
+    IOLog("liuqin buttons: lid %s\n", closed ? "closed" : "open");
+    if (sheng_backlight_lid) sheng_backlight_lid(closed);
+}
+#endif
+
 void buttonsThread(void *, wait_result_t) {
     thread_set_thread_name(current_thread(), "buttons");
     if (!setup()) return;
@@ -229,6 +248,10 @@ void buttonsThread(void *, wait_result_t) {
     uint64_t pollTicks = 0;
     nanoseconds_to_absolutetime(50000000ull, &pollTicks);   // 50 ms hybrid poll fallback (instant wake on IRQ)
     uint32_t seen = gEvents, last = 0;
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+    uint64_t powerHold = 0, powerUntil = 0;   // LiuqinSleep.h lq_power_key_hold
+    nanoseconds_to_absolutetime(420ull * NSEC_PER_MSEC, &powerHold);
+#endif
     for (;;) {
         uint32_t mask = pressed();
         if (hallOk) {
@@ -237,6 +260,7 @@ void buttonsThread(void *, wait_result_t) {
             else if (sample != lidState && ++lidStable >= 3) {   // 150 ms debounce (matches liuqin DTS)
                 lidState = sample;
                 __atomic_store_n(&native_keyboard_lid_closed, (uint32_t)lidState, __ATOMIC_RELEASE);
+#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
                 const bool blReady = (&native_backlight_stats && native_backlight_stats[0] >= 4);
                 const bool screenOn = blReady ? (native_backlight_stats[2] > 0) : true;
                 if ((lidState == 1 && screenOn) || (lidState == 0 && !screenOn)) {
@@ -248,9 +272,11 @@ void buttonsThread(void *, wait_result_t) {
                         native_buttons_stats[2] = native_buttons_stats[2] + 2;
                     }
                 }
+#endif
             }
         }
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        if (hallOk) publishLid(lidState == 1);
         if (__atomic_exchange_n(&gWakeUserActive, 0, __ATOMIC_ACQ_REL)) {
             if (IOPMrootDomain *root = IOService::getPMRootDomain()) root->requestUserActive(root, "sheng power key");
         }
@@ -260,6 +286,10 @@ void buttonsThread(void *, wait_result_t) {
             if (!sheng_sleep_swallow(&swallow, (mask & kReportPower) != 0)) mask &= ~kReportPower;
             __atomic_store_n(&gSwallowPower, swallow, __ATOMIC_RELEASE);
         }
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+        if (lq_power_key_hold(mask & kReportPower, last & kReportPower, mach_absolute_time(), powerHold, &powerUntil)) mask |= kReportPower;
+        if ((mask ^ last) & kReportPower) IOLog("liuqin buttons: power key %s\n", mask & kReportPower ? "down" : "up");
+#endif
         if (mask != last) {
             last = mask;
             native_buttons_stats[3] = (int32_t)mask;

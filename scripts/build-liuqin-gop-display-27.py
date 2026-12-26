@@ -736,7 +736,7 @@ board_dir.mkdir(exist_ok=True)
 KITS = ROOT / 'kits/sheng'
 board_objects = []
 for stem in ('CpuFreqProbe', 'ThermalProbe', 'BacklightProbe', 'DisplayTimingProbe', 'BoardClock', 'AdspProbe', 'BatteryProbe', 'AudioProbe',
-             'LiuqinKeyboard'):
+             'LiuqinKeyboard') + (('LiuqinSleep',) if MACOS else ()):
     compile_cpp(KITS / (stem + '.cpp'), board_dir / (stem + '.o'))
     board_objects.append(board_dir / (stem + '.o'))
 BLUETOOTH = Path(os.environ.get('QCA_BLUETOOTH_DIR') or

@@ -195,9 +195,9 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 | 问题 | 查到的原因 | 状态 |
 | --- | --- | --- |
 | 亮度不能调 | 驱动只允许 iPadOS 的 `backboardd` 设置背光，macOS 由 `WindowServer` 和 `corebrightnessd` 设置 | 已改，还没有在平板上运行 |
-| 提示 `WindowServer` 意外退出 | 这次启动里它没有退出过。提示很可能是第 4 次启动时留下的报告 | 待看报告日期确认 |
+| 提示 `WindowServer` 意外退出 | 这次启动里它没有退出过。第 8 次读到的报告全部是显卡修好之前留下的 | 不是新故障 |
 | Wi-Fi 打不开 | 镜像里没有启用 Wi-Fi（`wifi=0`） | 已移植，还没有在平板上运行 |
-| Safari 意外退出 | 启动约 1.7 秒后自己中止（SIGABRT），日志里没有原因；“照片”两次同样中止 | 原因未知 |
+| Safari 意外退出 | 启动约 1.7 秒后自己中止（SIGABRT），日志里没有原因；“照片”两次同样中止 | 原因在第 8 次查明 |
 | Win+Q 不能退出访达 | macOS 的访达本来就没有“退出”命令 | 不是故障 |
 
 针对这次结果的改动（还没有在平板上运行）：
@@ -206,3 +206,33 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 - 原来只提供网卡名和地址的 `LiuqinIdentityEthernet` 由上面的 en0 代替，地址不变。
 - `usb=4` 时，把 macOS 写的崩溃报告的摘要（异常、终止原因、进程留下的信息、调用栈）送进 USB 日志（`package/CrashReportLog.c`），用来查 Safari 和“照片”。
 - 音频处理器和 Wi-Fi 会同时读 modem 分区，读取代码加了锁。
+
+## 第 8 次：2026-12-26 15:43（+08），查明 Safari 中止的原因，Wi-Fi 停在内存检查
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `682f72a`，UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 vc-text=1 build-tag=a` |
+| 启动镜像 SHA-256 | `52053fc4f9576c65f6e3e3fa5b1f1d9afd8cb20e07e8f9d2c2342d1ac4c0f3e9` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+- 亮度：macOS 的请求被接受。118 秒时拖动滑块，在约一秒里连续收到 1834 到 0 再回到 102 的请求。看起来的效果待机主确认。
+- Wi-Fi：五路供电就绪，QCA6490 的 PCIe 链路和寄存器窗口建立（48.37 秒），随后停在“WiFi DMA page outside SM8475 output range”。原因是移植来的代码按 4 KB 一页计算内核页号，而这个内核一页是 16 KB。检查在改动任何内存属性之前就停下了，macOS 照常启动，en0 也已注册。
+- Safari 和“照片”：崩溃报告通过 USB 日志读出，这次新产生的两份与以前的停在同一处。它们启动时会查询 OpenGL 渲染器，`AppleMetalOpenGLRenderer` 只认 AMD、NVIDIA、Intel 的显卡，或支持 Apple5 系列的显卡；两者都不是时它直接中止进程（`GLDDeviceRec::initWithDisplayMask`）。`WallpaperLegacyExtension` 也停在这里。
+- `WindowServer` 的约 25 份报告都停在“没有 Metal 设备”，是显卡修好之前的启动循环留下的。平板的时钟每次启动都从同一天开始，所以报告上的日期不能用来判断是哪一次启动。
+- 触控板和触摸继续有上报，没有内核停止。
+
+机主报告的两个新问题：
+
+| 问题 | 查到的原因 |
+| --- | --- |
+| 合上键盘保护套不休眠 | 驱动合盖时只发一次 80 毫秒的电源键（iPadOS 的做法），macOS 的 `loginwindow` 忽略短于 350 毫秒的按压；也没有把盖子的状态告诉电源管理 |
+| 短按电源键没有反应 | 同样是按压太短被忽略。另外系统睡眠没有登记唤醒源，睡下去也会立刻返回 |
+
+针对这次结果的改动（还没有在平板上运行）：
+
+- Wi-Fi 的内存检查和属性设置改用内核自己的页大小。
+- 显卡不再声明 `IOGLBundleName`，macOS 改用自带的软件 OpenGL 渲染器（`GLRendererFloat`）。在 Mac 上只用这个渲染器试过“照片”要求的像素格式，能取得。
+- 电源键的短按延长到 420 毫秒（取自官方 UniXNU-sheng）；合盖和开盖直接告诉电源管理，背光随盖子熄灭和恢复。
+- 系统睡眠登记两个唤醒源：打开盖子和电源键（`package/LiuqinSleep.cpp`，取自官方 `ShengSleep.cpp`，引脚换成这台平板的）。睡眠时只停处理器，各芯片不断电；键盘、触控板和触摸不能唤醒。
+- 去掉与代码默认值相同的启动参数 `log-bluetooth=0`，给测试参数留出位置。

@@ -449,6 +449,7 @@ IOBufferMemoryDescriptor *buffer(size_t n,uint64_t *pa,bool uncached=false) {
  if(!*pa||(*pa&4095)||span<n||*pa+n>(1ull<<36)){d->release();return nullptr;}
  bzero(d->getBytesNoCopy(),n);return d;
 }
+ppnum_t kernelPage(uint64_t pa) {return static_cast<ppnum_t>(pa>>PAGE_SHIFT);}
 bool allocateArena() {
  // QCA6490 needs contiguous DMA addresses, not adjacent physical RAM.
  // Keep descriptor options separate from mapping options: in Darwin24
@@ -465,7 +466,7 @@ bool allocateArena() {
  if(!arena)return fail("WiFi wired DMA arena allocation failed");
  if(arena->prepare()!=kIOReturnSuccess){arena->release();arena=nullptr;return fail("WiFi DMA arena wiring failed");}
  arenaVa=static_cast<uint8_t *>(arena->getBytesNoCopy());
- if(!arenaVa||(reinterpret_cast<uintptr_t>(arenaVa)&4095)||arena->getLength()!=ArenaBytes)return fail("WiFi DMA arena mapping invalid");
+ if(!arenaVa||(reinterpret_cast<uintptr_t>(arenaVa)&PAGE_MASK)||arena->getLength()!=ArenaBytes)return fail("WiFi DMA arena mapping invalid");
  bzero(arenaVa,ArenaBytes);return true;
 }
 int smmuRead32(void *,size_t off,uint32_t *out) {
@@ -509,7 +510,7 @@ bool isolation() {
  size_t count=1;ranges[0]={Iova,msiPa,4096,3,0,2};
  for(size_t off=0;off<ArenaBytes;off+=4096) {
   IOByteCount span=0;const uint64_t pa=arena->getPhysicalSegment(off,&span,kIOMemoryMapperNone);
-  if(!pa||(pa&4095)||span<4096||pa>=(1ull<<36)||4096>(1ull<<36)-pa||!pmap_valid_page(ppnum_t(pa>>12))) {
+  if(!pa||(pa&4095)||span<4096||pa>=(1ull<<36)||4096>(1ull<<36)-pa||!pmap_valid_page(kernelPage(pa))) {
    IODeleteData(ranges,ArmSmmu4KRange,capacity);return fail("WiFi DMA page outside SM8475 output range");
   }
   auto &last=ranges[count-1];
@@ -519,11 +520,13 @@ bool isolation() {
  // All pages were validated before changing any attribute. No endpoint DMA
  // is enabled yet, the arena has no user mappings, and it stays owned until
  // reset. Clean its cacheable contents before making every CPU view WC.
+ // The SMMU's pages are 4 KiB, the kernel's 16 KiB in the default build: the attributes go by the kernel's pages, which the arena
+ // fills (its address and size are whole ones, and so are its spans).
  clean(arenaVa,ArenaBytes);
- for(size_t i=1;i<count;i++)for(uint64_t off=0;off<ranges[i].bytes;off+=4096)
-  pmap_set_cache_attributes(ppnum_t((ranges[i].physical+off)>>12),VM_WIMG_WCOMB);
- for(size_t i=1;i<count;i++)for(uint64_t off=0;off<ranges[i].bytes;off+=4096)
-  if((pmap_cache_attributes(ppnum_t((ranges[i].physical+off)>>12))&VM_WIMG_MASK)!=VM_WIMG_WCOMB) {
+ for(size_t i=1;i<count;i++)for(uint64_t off=0;off<ranges[i].bytes;off+=PAGE_SIZE)
+  pmap_set_cache_attributes(kernelPage(ranges[i].physical+off),VM_WIMG_WCOMB);
+ for(size_t i=1;i<count;i++)for(uint64_t off=0;off<ranges[i].bytes;off+=PAGE_SIZE)
+  if((pmap_cache_attributes(kernelPage(ranges[i].physical+off))&VM_WIMG_MASK)!=VM_WIMG_WCOMB) {
    IODeleteData(ranges,ArmSmmu4KRange,capacity);return fail("WiFi owned DMA cache policy not established");
   }
  __asm__ volatile("dsb sy":::"memory");

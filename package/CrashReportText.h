@@ -54,6 +54,9 @@ static inline void crash_report_excerpt(const char *text, size_t length, CrashRe
     // The thread that ended the process: its frames follow its registers.
     size_t at = crash_report_find(text, length, first, "\"triggered\":true");
     if (at < length) at = crash_report_find(text, length, at, "\"frames\":[");
-    if (at < length) crash_report_emit(text, length, at, 3600, "thread", line, context);
+    if (at < length) {
+        const size_t n = crash_report_find(text, length, at, "}]") - at;
+        crash_report_emit(text, length, at, n < 3600 ? n : 3600, "thread", line, context);
+    }
 }
 #endif

@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+// macOS's system sleep on liuqin (boot argument platform-sleep=1, a default of the macOS kernel). ArmCpu (drivers/ArmCpu) turns the other
+// cores off and waits on the boot core with interrupts masked; this file tells it what ends the wait: the lid opening and the power
+// key. The chips keep their power: only the processor stops. From UniXNU-sheng's ShengSleep.cpp, without its deeper processor state,
+// which reset that tablet when its lid opened.
+// - prepare: turns off every pin interrupt of this processor but the lid's.
+// - should_wake: the lid is open, or the power key was pressed (ButtonProbe.cpp).
+// - tick: feeds the hypervisor's 30 s watchdog, as BootReset.c's thread does while awake.
+// These four run on the boot core alone with interrupts masked: no locks, no logging, no allocation.
+// A wake by the lid or the power key asks the power manager for user activity, so that the display comes on.
+#include <IOKit/IOLib.h>
+#include <IOKit/IOService.h>
+#include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IODeviceMemory.h>
+#include <IOKit/IOMessage.h>
+#include <IOKit/pwr_mgt/RootDomain.h>
+#include <kern/thread.h>
+#include <pexpert/pexpert.h>
+extern "C" {
+#include "ShengSleep.h"
+#include "TouchBoard.h"
+}
+#include "LiuqinSleep.h"
+
+// ArmCpuSleep.h's layouts: the board does not build against the driver's headers.
+struct armcpu_sleep_board {
+    void (*prepare)(void);
+    int (*should_wake)(uint32_t intid);
+    void (*restore)(void);
+    const uint32_t *wake_spis;
+    uint32_t wake_spi_count;
+    void (*tick)(void);
+    uint32_t tick_s;
+};
+struct armcpu_sleep_stats {
+    uint32_t phase, entries, spurious, last_intid, last_reason, cpu_off_failures;
+    uint64_t asleep_ticks;
+    uint32_t masked, ticks, unarmed;
+};
+static_assert(sizeof(armcpu_sleep_board) == 56 && sizeof(armcpu_sleep_stats) == 48, "ArmCpuSleep.h's layouts changed");
+extern "C" int armcpu_sleep_register(const struct armcpu_sleep_board *);
+extern "C" volatile struct armcpu_sleep_stats armcpu_sleep_stats;
+extern "C" int sheng_buttons_sleep_check(void);
+extern "C" void boot_reset_watchdog_ping(void);
+extern "C" {
+// Read by BootLog.c and BootDiagExport.c: [0] stage (1 probing, 2 registered, negatives: the step that failed), [1] waits prepared,
+// [2] lid wakes, [3] power key wakes, [4] lid read closed while asleep, [5] registration answer, [6] will sleep, [7] powered on.
+volatile int32_t sheng_sleep_stats[8];
+// 1 from the notice of a sleep to that of its end (ArmCpu, HidInputProbe.cpp).
+volatile uint32_t sheng_system_sleeping;
+}
+
+namespace {
+constexpr uint32_t kIo = 0x4, kIntrCfg = 0x8, kIntrStatus = 0xc;
+constexpr IOOptionBits kWakeEventSource = 0x1;   // kIOPMWakeEventSource (IOPMPrivate.h)
+IOMemoryMap *gMap;
+uintptr_t gPins;
+uint32_t gSaved[LQ_SLEEP_PINS];
+volatile int gSource;   // sheng_wake_source of the last wake
+const uint32_t kWakeSpis[] = {LQ_SLEEP_PIN_INTID, LQ_SLEEP_POWER_INTID};
+
+volatile uint32_t &reg(uint32_t pin, uint32_t offset) {
+    return *reinterpret_cast<volatile uint32_t *>(gPins + static_cast<uintptr_t>(pin) * TB_GPIO_STRIDE + offset);
+}
+void barrier() {__asm__ volatile("dsb sy" ::: "memory");}
+bool lidClosed() {return !(reg(LQ_SLEEP_LID_PIN, kIo) & 1u);}
+void count(unsigned i) {sheng_sleep_stats[i] = sheng_sleep_stats[i] + 1;}
+
+void prepare() {
+    gSource = ShengWakeNone;
+    for (uint32_t i = 0; i < LQ_SLEEP_PINS; ++i) {
+        if (!lq_sleep_pin_usable(i)) continue;
+        gSaved[i] = reg(i, kIntrCfg);
+        if (lq_sleep_pin_masked(i, gSaved[i])) reg(i, kIntrCfg) = gSaved[i] & ~1u;
+    }
+    const uint32_t cfg = lq_sleep_lid_cfg(gSaved[LQ_SLEEP_LID_PIN], lidClosed());
+    reg(LQ_SLEEP_LID_PIN, kIntrCfg) = cfg;
+    reg(LQ_SLEEP_LID_PIN, kIntrStatus) = 0;
+    barrier();
+    reg(LQ_SLEEP_LID_PIN, kIntrCfg) = cfg | 1u;
+    barrier();
+    count(1);
+}
+
+int shouldWake(uint32_t intid) {
+    if (intid == LQ_SLEEP_PIN_INTID) {
+        if (!lidClosed()) {gSource = ShengWakeLid; return 1;}
+        reg(LQ_SLEEP_LID_PIN, kIntrStatus) = 0;
+        barrier();
+        count(4);
+        return 0;
+    }
+    if (intid == LQ_SLEEP_POWER_INTID && sheng_buttons_sleep_check()) {gSource = ShengWakePower; return 1;}
+    return 0;
+}
+
+// What the other pins latched meanwhile stays for their drivers, once interrupts are on again.
+void restore() {
+    for (uint32_t i = 0; i < LQ_SLEEP_PINS; ++i)
+        if (i == LQ_SLEEP_LID_PIN || lq_sleep_pin_masked(i, gSaved[i])) reg(i, kIntrCfg) = gSaved[i];
+    reg(LQ_SLEEP_LID_PIN, kIntrStatus) = 0;
+    barrier();
+    if (gSource == ShengWakeLid) count(2);
+    if (gSource == ShengWakePower) count(3);
+}
+
+const armcpu_sleep_board gBoard = {prepare, shouldWake, restore, kWakeSpis, sizeof kWakeSpis / sizeof kWakeSpis[0],
+                                   boot_reset_watchdog_ping, 10};
+
+uint64_t counterMs(uint64_t ticks) {
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz >= 1000 ? ticks / (hz / 1000) : 0;
+}
+
+IOReturn sleepWake(void *, void *, UInt32 message, IOService *, void *, vm_size_t) {
+    IOPMrootDomain *root = IOService::getPMRootDomain();
+    const char *source = gSource == ShengWakeLid ? "liuqin lid" : "liuqin power key";
+    switch (message) {
+    case kIOMessageSystemWillSleep:
+        __atomic_store_n(&sheng_system_sleeping, 1u, __ATOMIC_RELEASE);
+        count(6);
+        IOLog("liuqin sleep: going to sleep, lid %s\n", lidClosed() ? "closed" : "open");
+        break;
+    case kIOMessageSystemWillNotSleep:
+        __atomic_store_n(&sheng_system_sleeping, 0u, __ATOMIC_RELEASE);
+        break;
+    case kIOMessageSystemWillPowerOn:
+        if (root && gSource != ShengWakeNone) root->claimSystemWakeEvent(root, kWakeEventSource, source);
+        break;
+    case kIOMessageSystemHasPoweredOn: {
+        __atomic_store_n(&sheng_system_sleeping, 0u, __ATOMIC_RELEASE);
+        count(7);
+        const volatile struct armcpu_sleep_stats &st = armcpu_sleep_stats;
+        IOLog("liuqin sleep: woke by %s (intid %u) after %llu ms; sleeps %u, spurious %u, masked %u, ticks %u, unarmed %u, cpu_off "
+              "failures %u, phase %u\n", sheng_sleep_woke_by(st.last_reason, gSource), st.last_intid, counterMs(st.asleep_ticks),
+              st.entries, st.spurious, st.masked, st.ticks, st.unarmed, st.cpu_off_failures, st.phase);
+        if (root && gSource != ShengWakeNone) root->requestUserActive(root, source);
+        break;
+    }
+    default:
+        break;
+    }
+    return kIOReturnSuccess;
+}
+
+// ArmCpu takes the wake sources once its boot core has started, after this probe: asked for up to a minute.
+void sleepThread(void *, wait_result_t) {
+    thread_set_thread_name(current_thread(), "liuqin sleep");
+    int rc = -1;
+    for (unsigned tries = 0; tries <= 240 && (rc = armcpu_sleep_register(&gBoard)) != 0; ++tries) IOSleep(250);
+    sheng_sleep_stats[5] = rc;
+    if (rc) {sheng_sleep_stats[0] = -3; IOLog("liuqin sleep: ArmCpu refused the wake sources (%d)\n", rc); return;}
+    IONotifier *notifier = nullptr;
+    for (unsigned tries = 0; tries <= 240 && !notifier; ++tries) {
+        if (IOService::getPMRootDomain()) notifier = registerSleepWakeInterest(sleepWake, nullptr, nullptr);
+        if (!notifier) IOSleep(250);
+    }
+    if (!notifier) {sheng_sleep_stats[0] = -4; IOLog("liuqin sleep: no sleep/wake interest\n"); return;}
+    sheng_sleep_stats[0] = 2;
+    IOLog("liuqin sleep: wakes by the lid (now %s) and the power key\n", lidClosed() ? "closed" : "open");
+}
+}  // namespace
+
+extern "C" void liuqin_sleep_probe(void) {
+    unsigned enabled = 0;
+    if (!PE_parse_boot_argn("platform-sleep", &enabled, sizeof enabled) || enabled != 1 || sheng_sleep_stats[0]) return;
+    sheng_sleep_stats[0] = 1;
+    IODeviceMemory *memory = IODeviceMemory::withRange(TB_TLMM_BASE, static_cast<IOByteCount>(LQ_SLEEP_PINS) * TB_GPIO_STRIDE);
+    gMap = memory ? memory->map(kIOMapAnywhere | kIOMapInhibitCache) : nullptr;
+    if (memory) memory->release();
+    gPins = gMap ? static_cast<uintptr_t>(gMap->getVirtualAddress()) : 0;
+    if (!gPins) {sheng_sleep_stats[0] = -2; return;}
+    thread_t thread = nullptr;
+    if (kernel_thread_start(sleepThread, nullptr, &thread) == KERN_SUCCESS) thread_deallocate(thread);
+    else sheng_sleep_stats[0] = -5;
+}

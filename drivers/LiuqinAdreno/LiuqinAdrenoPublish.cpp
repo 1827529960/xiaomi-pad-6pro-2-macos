@@ -87,9 +87,9 @@ void publishMetalAccelerator()
     accelerator->setProperty("MetalPluginName", "NativeAdrenoMetal");
     accelerator->setProperty("NativeSandboxGrantProcess", "*");
     accelerator->setProperty("MetalPluginClassName", "NativeAdrenoMetalDevice");
-#if XNU_TARGET_OS_OSX
-    accelerator->setProperty("IOGLBundleName", "AppleMetalOpenGLRenderer");
-#endif
+    // No IOGLBundleName. Its only macOS value, AppleMetalOpenGLRenderer, aborts the process on a Metal device that is not from AMD, NVIDIA
+    // or Intel and does not support the Apple5 family (GLDDeviceRec::initWithDisplayMask), which this one does not. Safari and Photos ask
+    // for the OpenGL renderers when they start. Without the property macOS offers them its software renderer (GLRendererFloat).
     native_liuqin_gpu_stats[5] = 4;
     if (!accelerator->attach(IOService::getPlatform())) {
         accelerator->release();

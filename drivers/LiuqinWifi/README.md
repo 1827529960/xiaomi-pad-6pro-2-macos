@@ -14,8 +14,9 @@ The firmware is read from the tablet's own modem partition and is never written.
 en0 keeps the address it had before the radio came, so macOS keeps its settings.
 
 The driver starts with `wifi=1`, the default. It joins open and WPA2-PSK (CCMP)
-networks. It has no WPA3, no TKIP and no AWDL (AirDrop). Not yet run on hardware
-in this tree.
+networks. It has no WPA3, no TKIP and no AWDL (AirDrop). On the tablet the chip
+has its power and the PCIe link comes up (2026-12-26); the firmware has not been
+started yet.
 
 Licensed under BSD-2-Clause-Patent (see `LICENSE`). The Linux sources are
 BSD-3-Clause-Clear (ath11k) and GPL-2.0 (MHI and headers): an image built with
