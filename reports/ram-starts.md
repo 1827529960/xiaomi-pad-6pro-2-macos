@@ -312,6 +312,20 @@ NativeLegacyDisplay: scanout 1800x2880 shown as 2880x1800
 - 睡眠：合盖四次，其中两次在处理器睡下之前就开了盖，另两次睡了 1.0 秒和 8.8 秒，由开盖叫醒；开着盖子闲置后自己睡下两次，各睡满 300 秒，由测试用的定时器叫醒，之后 Wi-Fi 能重新连上。关核失败 0 次。下一个镜像去掉了这个定时器。
 - 状态服务 `LiuqinStatus` 的读数正常且随负载变化：三簇 300/650/787 MHz（最高 2016/2745/3187）、显卡 220 MHz（最高 900）、处理器 41 °C、显卡 38 °C。电池的 `PowerTelemetryData` 约每 3 秒更新，电量 5106 mAh（此前误报为 5）。
 - 熄屏时整机 3.5 至 3.8 W，USB 供 7.7 W，其余约 4 W 充进电池。亮屏时没有重新测。
-- 音量在启动后是一半，不再是最大。改过之后能不能在下次启动时保留，还没有验证。
-- “远程登录”仍被关掉，机主重新打开后读到了原因：launchd 重写开关文件时，把我们写的两条（`com.apple.watchdogd`、`com.apple.ReportMemoryException`）去掉了，所以下次启动认为策略不齐，又重写一遍。这两条在 macOS 27.3 上从来没有生效：第 4 至 12 次启动 `watchdogd` 都照常运行，第 5 至 12 次 `ReportMemoryException` 也是。已改为 macOS 上不再写这个文件（`BootWatchdogPolicy.c`），还没有在平板上运行。
+- 音量在启动后是一半，不再是最大。机主改过后存下了新值，第 13 次启动时保留了。
+- “远程登录”仍被关掉，机主重新打开后读到了原因：launchd 重写开关文件时，把我们写的两条（`com.apple.watchdogd`、`com.apple.ReportMemoryException`）去掉了，所以下次启动认为策略不齐，又重写一遍。这两条在 macOS 27.3 上从来没有生效：第 4 至 12 次启动 `watchdogd` 都照常运行，第 5 至 12 次 `ReportMemoryException` 也是。已改为 macOS 上不再写这个文件（`BootWatchdogPolicy.c`），第 13 次启动证明有效。
 - 锁屏界面亮着时显卡停在 900 MHz，忙 87 % 至 95 %；桌面静止时约 460 MHz，忙 1 %。锁屏为什么这么重还没有查。
+
+## 第 13 次：2026-12-26（远程登录和音量在重启后保留）
+
+| 项目 | 值 |
+| --- | --- |
+| 源码 | `c2c7d96`（与 `fa38354` 只差这份记录），UniXNU 核心 `733ec93` |
+| 附加参数 | `usb=4 exec-log=1 build-tag=a`（不再有 `platform-sleep-wake-after`） |
+| 启动镜像 SHA-256 | `408ebfbb8641815298df34210f9de9a73e9880a6effebfcea33d00b41dcc78d4` |
+| 写入 | 没有用 fastboot 写分区；macOS 照常写自己的数据卷和启动日志，都在 `userdata` 内 |
+
+- 桌面正常，没有内核停止。
+- 远程登录：重启后没有人动过设置，启动约 48 秒时已经能用 SSH 登录，`com.openssh.sshd` 仍是 enabled。
+- 音量：重启前机主调到 25 %，重启后还是 25 %。
+- `loginwindow` 的登记这次第一次就成功。
