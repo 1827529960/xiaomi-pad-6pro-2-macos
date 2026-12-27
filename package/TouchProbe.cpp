@@ -25,6 +25,7 @@ extern "C" {
 #include "NvtTouchCore.h"
 #include "TouchBoard.h"
 #include "TouchLid.h"
+#include "TouchReload.h"
 #include "TouchTrace.h"
 #include "SmmuBypass.h"
 extern const uint8_t native_touch_firmware[] __attribute__((weak_import));
@@ -744,6 +745,14 @@ static void touchIrq(void *) {
     __atomic_fetch_add(&gTouchIrqEvents, 1, __ATOMIC_RELEASE);
     thread_wakeup((event_t)&gTouchIrqEvents);
 }
+// ButtonProbe.cpp: the cover was opened or closed. Beneath it the thread may sleep without a frame to wake it.
+extern "C" void liuqin_touch_lid_changed(void) {
+    __atomic_fetch_add(&gTouchIrqEvents, 1, __ATOMIC_RELEASE);
+    thread_wakeup((event_t)&gTouchIrqEvents);
+}
+// The firmware loaded again (TouchReload.h): [0] after the lid, [1] after the controller's reset, [2] its watchdog, [3] frames without a finger;
+// [4] the last result; [5] the first four bytes of the last frame before it. kern.unixnu_disp_diag has them.
+extern "C" {volatile uint32_t native_touch_wake_diag[6];}
 static bool armTouchIrq(Session &s) {
     gTouchPin = reinterpret_cast<volatile uint32_t *>(s.tlmmIrq.va);
     uint32_t cfg = gTouchPin[0x8 / 4];
@@ -877,11 +886,11 @@ static void touchThread(void *, wait_result_t) {
         }
         if (!fwCount) {fail(8, -2); break;}
         struct nvt_fw_info info = {};
+        struct nvt_fw fw = {};           // the loop loads it again
         const char *chosenFw = fwNames[0];
         int dlResult = NVT_ERR_FW;
         for (unsigned fi = 0; fi < fwCount; ++fi) {
             mark(*s, 8);
-            struct nvt_fw fw;
             r = nvt_fw_parse(&fw, fwCandidates[fi], fwSizes[fi]);
             if (r) {dlResult = r; continue;}
             s->fwParts = fw.count; s->fwCasc = static_cast<unsigned>(fw.cascade_2nd_header);
@@ -936,7 +945,31 @@ static void touchThread(void *, wait_result_t) {
         // NT36532 hardware coordinate packet at event_buf: 65 bytes (10 fingers x 6 bytes + 5 trailer bytes).
         // nvt_read() strips the SPI address+dummy bytes, so slot i sits at pkt[6*i] (offset 0, not 1).
         constexpr size_t kCoordPacketLen = 65;
-        uint8_t pkt[kCoordPacketLen];
+        uint8_t pkt[kCoordPacketLen] = {};
+        struct touch_reload reload = {};
+        const auto loadAgain = [&](touch_reload_reason why) {
+            static const char *const names[] = {"", "the cover was opened", "it was reset", "its watchdog ran out", "frames without a finger"};
+            const nvt_contact none[1] = {};
+            if (prevCount) publish(0, none);
+            native_touch_contacts = prevCount = 0;
+            const bool sleeps = gSpiWait.armed;
+            gSpiWait.armed = false;      // every transfer polled, as at the first load
+            const uint64_t from = touchTicks();
+            int rc = 0;
+            for (unsigned tries = 0; tries < 3; ++tries) {
+                if (!(rc = nvt_download_firmware(&s->chip, &fw))) break;
+                IOSleep(200);
+            }
+            gSpiWait.armed = sleeps;
+            native_touch_wake_diag[why - 1] = native_touch_wake_diag[why - 1] + 1;
+            native_touch_wake_diag[4] = (uint32_t)rc;
+            native_touch_wake_diag[5] = (uint32_t)pkt[0] << 24 | (uint32_t)pkt[1] << 16 | (uint32_t)pkt[2] << 8 | pkt[3];
+            uint64_t ns = 0;
+            absolutetime_to_nanoseconds(touchTicks() - from, &ns);
+            IOLog("liuqin touch: firmware loaded again, %s: %d after %u ms; the last frame was %02x %02x %02x %02x %02x %02x %02x %02x .. "
+                  "%02x %02x %02x %02x %02x\n", names[why], rc, (unsigned)(ns / 1000000), pkt[0], pkt[1], pkt[2], pkt[3], pkt[4], pkt[5], pkt[6],
+                  pkt[7], pkt[60], pkt[61], pkt[62], pkt[63], pkt[64]);
+        };
         (void)touchUs;
         (void)recordPaths;
         for (;;) {
@@ -949,6 +982,12 @@ static void touchThread(void *, wait_result_t) {
             }
             native_touch_cost[0] = native_touch_cost[0] + 1;
             native_touch_loop_step = 1;
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+            if (&native_keyboard_lid_closed) {
+                const bool closed = touch_lid_closed_word(__atomic_load_n(&native_keyboard_lid_closed, __ATOMIC_ACQUIRE));
+                if (const auto why = touch_reload_lid(&reload, closed); why != TouchKeep) {loadAgain(why); continue;}
+            }
+#endif
             const uint64_t irq = __atomic_load_n(&lastTouchIrq, __ATOMIC_ACQUIRE);
             (void)irq;
             const bool high = (rd32(s->tlmmIrq.va, 4) & 1) != 0;
@@ -967,10 +1006,6 @@ static void touchThread(void *, wait_result_t) {
             ++s->reads;
             for (unsigned q = 0; q < 24; ++q) s->head[q] = pkt[q];
             if ((++rowTick & 255) == 0) rows(*s);
-            // ESD recovery pattern: first 6 bytes all 0x77 means controller reset/fault packet.
-            bool esd = true;
-            for (unsigned q = 0; q < 6; ++q) if (pkt[q] != 0x77) {esd = false; break;}
-            if (esd) {++s->bad; continue;}
             const uint64_t processAt = touchTicks();
             struct nvt_contact out[NVT_SLOTS];
             unsigned n = 0;
@@ -1012,6 +1047,7 @@ static void touchThread(void *, wait_result_t) {
                 out[n].weight = 100;
                 ++n;
             }
+            if (const auto why = touch_reload_frame(&reload, pkt, n); why != TouchKeep) {++s->bad; loadAgain(why); continue;}
             native_touch_valid = native_touch_valid + 1;
             native_touch_frames = native_touch_frames + 1;
             native_touch_loop_step = 7;

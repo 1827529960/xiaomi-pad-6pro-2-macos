@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Host tests of the keyboard cover: the I2C engine core, the bridge's frames, the touchpad conversion, the HID devices with stubs and when
-the on-screen keyboard shows."""
+"""Host tests of the keyboard cover: the I2C engine core, the bridge's frames, the touchpad conversion, the HID devices with stubs, when
+the on-screen keyboard shows and when the touch screen gets its firmware again."""
 import shutil
 import subprocess
 import sys
@@ -27,6 +27,7 @@ def main():
         c = ['clang', '-std=c11', *flags]
         test('geni', *c, TESTS / 'geni_i2c_host.c', PACKAGE / 'GeniI2c.c')
         test('frames', *c, TESTS / 'liuqin_keyboard_frame_host.c')
+        test('touch-reload', *c, TESTS / 'touch_reload_host.c')
         test('wn8030', *c, TESTS / 'wn8030_host.c', PACKAGE / 'Wn8030.c')
         test('on-screen-keyboard', 'clang++', '-std=c++17', *flags, PACKAGE.parent / 'userland/osk/tests/osk_policy.cpp')
         test('touch-keyboard-keys', 'clang++', '-std=c++17', *flags, PACKAGE.parent / 'userland/osk/tests/touch_keys.cpp')

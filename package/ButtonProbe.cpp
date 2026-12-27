@@ -38,6 +38,7 @@ extern "C" volatile uint32_t sheng_system_sleeping;
 extern "C" {volatile int32_t native_buttons_stats[10];}
 // 1 while the magnetic folio cover is closed over the screen (TLMM GPIO 10 active-low on liuqin).
 extern "C" {volatile uint32_t native_keyboard_lid_closed;}
+extern "C" void liuqin_touch_lid_changed(void) __attribute__((weak_import));   // TouchProbe.cpp
 
 namespace {
 constexpr uint64_t kCore = 0xc400000, kObsrvr = 0xc440000, kChnls = 0xc500000, kIntr = 0xc4c0000, kCnfg = 0xc42d000, kPdc = 0xb220000;
@@ -268,6 +269,7 @@ void buttonsThread(void *, wait_result_t) {
             else if (sample != lidState && ++lidStable >= 3) {   // 150 ms debounce (matches liuqin DTS)
                 lidState = sample;
                 __atomic_store_n(&native_keyboard_lid_closed, (uint32_t)lidState, __ATOMIC_RELEASE);
+                if (&liuqin_touch_lid_changed) liuqin_touch_lid_changed();
 #if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
                 const bool blReady = (&native_backlight_stats && native_backlight_stats[0] >= 4);
                 const bool screenOn = blReady ? (native_backlight_stats[2] > 0) : true;
