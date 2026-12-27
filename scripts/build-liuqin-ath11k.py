@@ -91,8 +91,9 @@ def generate_inputs_header(profile_path, out_header):
     out_header.write_text(header)
 
 
-def general_jobs(shared, mhi, out):
-    """(source, object, options) of everything in Ath12kWifi's tools/sources.txt that is not for the WCN7850."""
+def general_jobs(shared, mhi, out, changed):
+    """(source, object, options) of everything in Ath12kWifi's tools/sources.txt that is not for the WCN7850; CHANGED has the
+    files that take the place of Ath12kWifi's."""
     wcn7850 = {'src/nw_wifi.c', 'src/nw_debug.c', 'src/nw_mhi.c'}
     options = {name: ['-I', str(shared / 'out' / name)] for name in ('mac80211', 'cfg80211')}
     options.update({'': [], 'mhi': ['-I', str(mhi)], 'qmi': ['-I', str(shared / 'out/os-src')], 'generated': options['cfg80211'],
@@ -115,8 +116,20 @@ def general_jobs(shared, mhi, out):
             extra = options['crypto'] + options['mac80211']
         elif (tree, name) == ('crypto', 'aes-siv.c'):
             extra = [*extra, '-Daes_siv_encrypt=nw_aes_siv_encrypt', '-Daes_siv_decrypt=nw_aes_siv_decrypt']
-        jobs.append((directories.get(tree, shared / 'out' / tree) / name, out / f'{tree or "shared"}_{Path(name).stem}.o', extra))
+        directory = changed if (changed / name).is_file() else directories.get(tree, shared / 'out' / tree)
+        jobs.append((directory / name, out / f'{tree or "shared"}_{Path(name).stem}.o', extra))
     return jobs
+
+
+def patched(shared, patch, out):
+    """Copies of the files of Ath12kWifi's src that PATCH changes, with its changes, in OUT/src."""
+    source = out / 'src'
+    shutil.rmtree(out, ignore_errors=True)
+    source.mkdir(parents=True)
+    for name in re.findall(r'^\+\+\+ b/(\S+)$', patch.read_text(), re.M):
+        shutil.copyfile(shared / 'src' / name, source / name)
+    subprocess.run(['patch', '-s', '-p1', '-F', '0', '-i', str(patch)], cwd=source, check=True)
+    return out
 
 
 def main():
@@ -440,7 +453,8 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     jobs = [(gen / (n + '.c'), out / ('ath11k_' + n + '.o'), driver) for n in ath]
     jobs += [(device / 'drivers/LiuqinWifi/ath11k' / name, out / (Path(name).stem + '.o'), driver)
              for name in ('PongAth11k.c', 'recovery/PongRecovery.c')]
-    jobs += general_jobs(shared, mhi, out)
+    changed = patched(shared, device / 'drivers/LiuqinWifi/control/nw-control.patch', out / 'changed')
+    jobs += general_jobs(shared, mhi, out, changed)
 
     def compile_one(job):
         src, obj, extra = job

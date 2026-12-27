@@ -28,6 +28,7 @@ int armcpu_spi_attach(uint32_t, bool, void (*)(void *), void *, uint32_t *, uint
 void sheng_wifi_net_start(const uint8_t mac[6]);
 void native_wifi_net_static_init(void) __asm__("__GLOBAL__sub_I_WifiNet.cpp");
 int liuqin_wifi_control_start(void);   // WifiControlSocket.cpp
+void liuqin_wifi_control_check(void);
 void native_wifi_logf(int level, const char *fmt, ...) __printflike(2, 3);
 void _disable_preemption(void);
 void _enable_preemption(void);
@@ -744,7 +745,7 @@ void worker(void *,wait_result_t) {
   }
  }
  native_wifi_stats[0] = 6;
- {bool net=false,irqSeen=false;uint64_t sliceStarted=now(),nextReport=0,reportedCpu=thread_get_runtime_self();uint32_t rounds=0;for(;;){
+ {bool net=false,irqSeen=false;uint64_t sliceStarted=now(),nextReport=0,nextCheck=0,reportedCpu=thread_get_runtime_self();uint32_t rounds=0;for(;;){
    native_wifi_stats[4] = (int32_t)__atomic_load_n(&msiArrivals,__ATOMIC_RELAXED);
    native_wifi_stats[6] = (int32_t)nw_wifi_stats.stage;
    native_wifi_stats[7] = (int32_t)nw_wifi_stats.last_err;
@@ -780,14 +781,16 @@ void worker(void *,wait_result_t) {
     thread_yield_to_preemption();
     sliceStarted = now();
    }
+   if (now() >= nextCheck) {nextCheck = now() + 1000; liuqin_wifi_control_check();}
    if (now() >= nextReport) {
     // Every 30 s: is the supplicant connected, what the link is, and what this thread costs.
     nextReport = now() + 30000;
     nw_control_stats control{}; nw_wifi_control_stats_get(&control);
     char link[128]; nw_wifi_link_state(link, sizeof link);
     const uint64_t cpu = thread_get_runtime_self(); uint64_t cpuNs = 0; absolutetime_to_nanoseconds(cpu - reportedCpu, &cpuNs);
-    native_wifi_logf(6, "wifi: control session %llu (opened %llu, closed %llu, last %u status %u), link %s", control.active_session,
-                     control.connections, control.disconnections, control.last_operation, control.last_status, link[0] ? link : "down");
+    native_wifi_logf(6, "wifi: control session %llu (opened %llu, closed %llu, last %u status %u, %llu events, %llu without room), link %s",
+                     control.active_session, control.connections, control.disconnections, control.last_operation, control.last_status,
+                     control.events, control.tx_full, link[0] ? link : "down");
     native_wifi_logf(6, "wifi: %u interrupts, %u frames, %u rounds, %llu ms of processor time", msiArrivals, nw_wifi_stats.frames, rounds, cpuNs / 1000000);
     reportedCpu = cpu; rounds = 0;
    }

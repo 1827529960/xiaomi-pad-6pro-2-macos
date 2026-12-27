@@ -12,12 +12,15 @@
 
 extern "C" void sheng_wifi_wake(void);
 extern "C" int liuqin_wifi_control_start(void);
+extern "C" void liuqin_wifi_control_check(void);
+extern "C" void native_wifi_logf(int level, const char *fmt, ...) __printflike(2, 3);
 
 namespace {
 struct ControlClient {uint64_t session; uint32_t unit;};
 kern_ctl_ref gControlRef;
 IOLock *gControlLock;
 ControlClient *gControlClient;
+bool gControlRetry;
 errno_t controlError(int status) {
     switch (status) {
         case NW_CONTROL_OK: return 0;
@@ -78,6 +81,9 @@ int controlSend(void *, uint64_t session, const void *bytes, size_t length) {
     const errno_t result = ctl_enqueuedata(gControlRef, unit, const_cast<void *>(bytes), length, CTL_DATA_EOR);
     if (!result) return NW_CONTROL_SEND_OK;
     if (result == ENOBUFS || result == EWOULDBLOCK) return NW_CONTROL_SEND_AGAIN;
+    // No network buffer free at this moment, not a dead socket. Nobody calls when there is one: liuqin_wifi_control_check() tries again.
+    if (result == ENOMEM) {__atomic_store_n(&gControlRetry, true, __ATOMIC_RELEASE); return NW_CONTROL_SEND_AGAIN;}
+    native_wifi_logf(4, "wifi: the supplicant's socket refused %lu bytes: %d", static_cast<unsigned long>(length), result);
     return NW_CONTROL_SEND_CLOSED;
 }
 void controlWake(void *) {sheng_wifi_wake();}
@@ -100,4 +106,25 @@ extern "C" int liuqin_wifi_control_start(void) {
     const int status = nw_wifi_control_transport_set(&transport);
     if (status) {ctl_deregister(gControlRef); gControlRef = nullptr; return controlError(status);}
     return 0;
+}
+
+// From the Wi-Fi thread, about once a second. When nw_control.c ends a session of its own accord, the program at the other end has no way
+// to know: it waits for ever, and nobody can join a network (start 30). A message that is none makes it stop (nw_control_client.c);
+// launchd starts it again, with a new session.
+extern "C" void liuqin_wifi_control_check(void) {
+    if (!gControlRef) return;
+    nw_control_stats stats{}; nw_wifi_control_stats_get(&stats);
+    static uint64_t told;   // the session whose program has been told; one that has no room for it is told the next time
+    IOLockLock(gControlLock);
+    const uint64_t session = gControlClient ? gControlClient->session : 0;
+    const uint32_t unit = gControlClient ? gControlClient->unit : 0;
+    IOLockUnlock(gControlLock);
+    if (session && session != stats.active_session && session != told) {
+        uint8_t none = 0;
+        const errno_t result = ctl_enqueuedata(gControlRef, unit, &none, sizeof(none), CTL_DATA_EOR);
+        if (!result) told = session;
+        native_wifi_logf(4, "wifi: the supplicant's session was ended: %llu messages found no room, %llu waited, %u wait now; told it: %d",
+                         stats.tx_full, stats.send_retries, stats.tx_items, result);
+    }
+    if (__atomic_exchange_n(&gControlRetry, false, __ATOMIC_ACQ_REL)) nw_wifi_control_writable(stats.active_session);
 }

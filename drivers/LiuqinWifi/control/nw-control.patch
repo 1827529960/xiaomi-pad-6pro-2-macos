@@ -1,0 +1,45 @@
+--- a/nw_cfg80211_encoding.c
++++ b/nw_cfg80211_encoding.c
+@@ -69,7 +69,26 @@
+ void genlmsg_cancel(struct sk_buff *message, void *payload) {
+   skb_trim(message, (u8 *)payload - GENL_HDRLEN - NLMSG_HDRLEN - message->data);
+ }
++/* The commands userspace/nw_wireless_event.c acts on; nothing in the kernel listens to these messages. The rest stays here: AWDL makes
++ * one message for every stay on a channel and one, with the whole frame in it, for every frame sent. */
++static bool wanted(const struct sk_buff *message) {
++  if (message->len < NLMSG_HDRLEN + GENL_HDRLEN) return false;
++  switch (((const struct genlmsghdr *)(message->data + NLMSG_HDRLEN))->cmd) {
++  case NL80211_CMD_NOTIFY_CQM:
++  case NL80211_CMD_CH_SWITCH_NOTIFY:
++  case NL80211_CMD_CH_SWITCH_STARTED_NOTIFY:
++  case NL80211_CMD_FRAME:
++  case NL80211_CMD_UNPROT_DEAUTHENTICATE:
++  case NL80211_CMD_UNPROT_DISASSOCIATE:
++  case NL80211_CMD_MICHAEL_MIC_FAILURE:
++  case NL80211_CMD_SET_REKEY_OFFLOAD:
++    return true;
++  default:
++    return false;
++  }
++}
+ static int deliver(struct sk_buff *message) {
++  if (!wanted(message)) { nlmsg_free(message); return 0; }
+   size_t capacity = message->len + NW_CONTROL_HEADER_SIZE + 8;
+   u8 *bytes = kmalloc(capacity, GFP_ATOMIC);
+   if (!bytes) { nlmsg_free(message); return -ENOMEM; }
+--- a/nw_control.c
++++ b/nw_control.c
+@@ -56,7 +56,12 @@
+     lx_shared_spin_unlock(&control_lock); release_message(item); return NW_CONTROL_NOT_READY;
+   }
+   if (stats.tx_items >= ITEM_LIMIT || item->capacity > TX_LIMIT - stats.tx_bytes) {
+-    stats.tx_full++; detach_locked(item->session); lx_shared_spin_unlock(&control_lock);
++    /* Without a reply, a key or an EAPOL frame the supplicant is lost and has to start over. The general wireless events are
++     * hints: one of them that finds no room is left out, and the network stays. */
++    struct nw_control_view view;
++    bool hint = !nw_control_decode(item_bytes(item), item->length, &view) && view.header.operation == NW_CONTROL_WIRELESS_EVENT;
++    stats.tx_full++; if (!hint) detach_locked(item->session);
++    lx_shared_spin_unlock(&control_lock);
+     release_message(item); wake_worker(); return NW_CONTROL_NO_MEMORY;
+   }
+   push(&tx_head, &tx_tail, item); stats.tx_items++; stats.tx_bytes += item->capacity;
