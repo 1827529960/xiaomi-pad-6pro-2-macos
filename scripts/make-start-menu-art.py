@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Draw the start menu ("选择启动系统": macOS or Android) and write it as StartMenuArt.h for StartMenuDxe, which only copies pixels.
+"""Draw the start menu ("选择启动系统": macOS, Android, or the installer) and write it as
+StartMenuArt.h for the start stage, which only copies pixels.
 
-The words are drawn here with Noto Sans CJK (SIL OFL 1.1; Debian's fonts-noto-cjk), so the firmware needs no font. Everything is laid out
+The words are drawn here with Noto Sans CJK (SIL OFL 1.1; Debian's fonts-noto-cjk), so the stage needs no font. Everything is laid out
 for the panel held landscape, 2880 x 1800. Run it again after a change of the layout or the words and commit the header:
-  scripts/make-start-menu-art.py --fonts /usr/share/fonts/opentype/noto [--preview FOLDER]"""
+  scripts/make-start-menu-art.py --fonts /usr/share/fonts/opentype/noto"""
 import argparse
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADER = ROOT / 'firmware/Platforms/Xiaomi/liuqinPkg/Drivers/StartMenuDxe/StartMenuArt.h'
+HEADER = ROOT / 'firmware/StartStage/StartMenuArt.h'
 WIDTH, HEIGHT = 2880, 1800
 SECONDS = 8
 COLORS = 48
@@ -20,8 +21,9 @@ BACK = (9, 11, 15)
 WHITE, TEXT, SOFT, DIM = (255, 255, 255), (232, 238, 245), (158, 165, 176), (128, 134, 144)
 CARD, CARD_EDGE = (20, 22, 27), (38, 41, 48)
 CHOSEN, CHOSEN_EDGE = (31, 41, 50), (222, 230, 238)
-CARDS = {'macos': (650, 592, 1388, 1423), 'android': (1492, 592, 2230, 1423)}
-NOTE_Y = 1667
+CARDS = {'macos': (650, 560, 1388, 1391), 'android': (1492, 560, 2230, 1391)}
+SETUP = (1020, 1452, 1860, 1568)
+NOTE_Y = 1682
 
 
 class Page:
@@ -63,7 +65,7 @@ def robot(d, cx, cy, back):
         d.ellipse([(cx + side * 40 - 14) * f, (cy - 16) * f, (cx + side * 40 + 14) * f, (cy + 12) * f], fill=back)
 
 
-def card(page, name, chosen):
+def card(page, name, chosen, there=True):
     x0, y0, x1, y1 = CARDS[name]
     back, edge = (CHOSEN, CHOSEN_EDGE) if chosen else (CARD, CARD_EDGE)
     width, height, middle = x1 - x0, y1 - y0, (x1 - x0) // 2
@@ -74,26 +76,42 @@ def card(page, name, chosen):
         d.rounded_rectangle([0, 0, width * f - 1, height * f - 1], 58 * f, fill=back, outline=edge, width=6 * f)
         (monitor if name == 'macos' else robot)(d, middle, 285, back)
     page.shape((x0, y0, x1, y1), draw)
-    page.words(x0 + middle, y0 + 548, {'macos': 'macOS', 'android': 'Android'}[name], 72, WHITE if chosen else TEXT, bold=True)
-    page.words(x0 + middle, y0 + 698, {'macos': '音量上键  +', 'android': '音量下键  −'}[name], 48, SOFT)
+    page.words(x0 + middle, y0 + 548, {'macos': 'macOS', 'android': 'Android'}[name], 72, WHITE if chosen else TEXT if there else DIM, bold=True)
+    page.words(x0 + middle, y0 + 698, {'macos': '音量上键  +', 'android': '音量下键  −'}[name] if there else '没有安装', 48, SOFT if there else DIM)
+
+
+def setup(page, chosen):
+    x0, y0, x1, y1 = SETUP
+    back, edge = (CHOSEN, CHOSEN_EDGE) if chosen else (CARD, CARD_EDGE)
+
+    def draw(d):
+        f = FINE
+        d.rectangle([0, 0, (x1 - x0) * f, (y1 - y0) * f], fill=BACK)
+        d.rounded_rectangle([0, 0, (x1 - x0) * f - 1, (y1 - y0) * f - 1], (y1 - y0) // 2 * f, fill=back, outline=edge, width=5 * f)
+    page.shape(SETUP, draw)
+    middle = (y0 + y1) // 2
+    page.words(x0 + 84, middle, '安装与更新', 48, WHITE if chosen else TEXT, bold=True, anchor='lm')
+    page.words(x1 - 84, middle, '电源键', 48, SOFT, anchor='rm')
 
 
 def pages(fonts):
-    """The page without its cards, the cards for either choice, and the lines under them."""
+    """The page without its cards, every card the way it can look, and the lines under them."""
     first = Page(fonts)
     first.words(148, 130, 'UniXNU', 66, WHITE, bold=True, anchor='lm')
     first.words(WIDTH - 148, 130, 'Xiaomi Pad 6 Pro', 50, DIM, anchor='rm')
-    first.words(WIDTH // 2, 436, '选择启动系统', 86, WHITE, bold=True)
-    tiles = {}
-    for chosen in ('android', 'macos'):
-        for name in CARDS:
-            card(first, name, name == chosen)
-        box = (CARDS['macos'][0], CARDS['macos'][1], CARDS['android'][2], CARDS['android'][3])
-        tiles[f'Chosen{chosen.title()}'] = (box, first.image.crop(box))
-    first.image.paste(BACK, box)   # one of the two pictures of the cards always follows
-    tiles['Page'] = ((0, 0, WIDTH, HEIGHT), first.image.copy())
-    notes = {f'Note{n}': f'松开按键后长按音量键选择，{n} 秒后默认启动 macOS' for n in range(SECONDS, 0, -1)}
-    notes |= {'NoteMacos': '正在启动 macOS…', 'NoteAndroid': '正在启动 Android…', 'NoteFailed': '没有找到 Android，将启动 macOS'}
+    first.words(WIDTH // 2, 420, '选择启动系统', 86, WHITE, bold=True)
+    tiles = {'Page': ((0, 0, WIDTH, HEIGHT), first.image.copy())}
+    for name, box in CARDS.items():
+        for look, chosen, there in (('', False, True), ('Marked', True, True)) + ((('None', False, False),) if name == 'android' else ()):
+            card(first, name, chosen, there)
+            tiles[name.title() + look] = (box, first.image.crop(box))
+    tiles['SetupNone'] = (SETUP, first.image.crop(SETUP))
+    for look, chosen in (('', False), ('Marked', True)):
+        setup(first, chosen)
+        tiles['Setup' + look] = (SETUP, first.image.crop(SETUP))
+    notes = {f'Note{n}': f'松开按键后长按对应的键选择，{n} 秒后默认启动 macOS' for n in range(SECONDS, 0, -1)}
+    notes |= {'NoteMacos': '正在启动 macOS…', 'NoteAndroid': '正在启动 Android…', 'NoteSetup': '正在启动安装与更新…',
+              'NoteFailed': '打不开，将启动 macOS'}
     for name, words in notes.items():
         page = Page(fonts)
         page.words(WIDTH // 2, NOTE_Y, words, 48, SOFT)
@@ -146,18 +164,11 @@ def header(colors, tiles):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fonts', type=Path, required=True)
-    parser.add_argument('--preview', type=Path)
     args = parser.parse_args()
     tiles = pages(args.fonts)
     colors, runs = packed(tiles)
     HEADER.write_text(header(colors, runs))
     print(f'{HEADER.relative_to(ROOT)}: {sum(len(r) for _, r in runs.values())} bytes of pictures')
-    if args.preview:
-        for name in ('ChosenMacos', 'ChosenAndroid'):
-            page = tiles['Page'][1].copy()
-            page.paste(tiles[name][1], tiles[name][0][:2])
-            page.paste(tiles['Note8'][1], tiles['Note8'][0][:2])
-            page.save(args.preview / f'{name}.png')
 
 
 if __name__ == '__main__':
