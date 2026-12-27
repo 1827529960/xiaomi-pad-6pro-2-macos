@@ -1,107 +1,127 @@
-# 安装、升级与恢复
+# 安装、更新与恢复
 
 > 此源码仅经过构建测试，未经实机测试，请勿刷入设备。
 > Build-tested only; not tested on real hardware. Do not flash.
 >
-> 上面两行是上游的原话。本页的步骤来自**一台** 12 GB + 256 GB 平板的真实安装，构建脚本把当时手动做的事收在一起；还没有人在第二台 Mac 或第二台平板上从头走过一遍。
+> 上面两行是上游的原话。macOS 本身在**一台** 12 GB + 256 GB 的平板上启动过几十次；本页的安装程序是新写的，在虚拟机里走通过，**还没有在平板上完整装过一遍**。每一步试过没有，见[试过和没试过的](#试过和没试过的)。
 
-[准备](#准备) · [在 Mac 上构建](#在-mac-上构建) · [写入平板](#写入平板) · [第一次启动](#第一次启动) · [每次开机](#每次开机) · [账户和密码](#账户和密码) · [升级](#升级) · [出错时](#出错时) · [回到安卓](#回到安卓)
+安装在平板上完成：电脑只运行一条命令 `fastboot boot installer.img`，之后在平板的触屏界面上选空间、连 Wi‑Fi、确认，平板自己从 Apple 下载系统并写好。以后开机不用电脑。
+
+[准备](#准备) · [安装](#安装) · [开机选系统](#开机选系统) · [装好以后](#装好以后) · [账户和密码](#账户和密码) · [更新](#更新) · [恢复安卓](#恢复安卓) · [出错时](#出错时)
+
+> [!CAUTION]
+> 安装会清空平板上的全部数据：安卓里的照片、应用和文件，以及以前装过的 macOS。安装程序不备份你的文件，请先自己备份。
 
 ## 准备
 
-**平板**：小米平板 6 Pro（`liuqin`，23046RP50C），**12 GB 内存 + 256 GB 存储**，已解锁 Bootloader，电量 50% 以上。
+### 平板
 
-- 别的内存或容量现在不能用：内存布局和 `userdata` 分区的大小写在配置里（`board.toml`），写入前会核对。
-- 屏幕有两种。华星屏（`mdss_dsi_m81_42_02_0b`）是试过的；天马屏（`mdss_dsi_m81_36_02_0a`）要用另一份触摸固件，没有试过。有 root 时可以这样看：`adb shell su -c 'cat /proc/cmdline /proc/bootconfig' | tr ' ' '\n' | grep m81`。
-
-**电脑**：Apple 芯片的 Mac，装有完整的 Xcode（只有命令行工具不够），约 120 GB 可用空间，一根能传数据的 USB-C 线。以后每次开机都要用它。
-
-**下载量**：Apple 的系统文件约 14 GB，编译工具约 2 GB，另有源码。
-
-**会丢什么**：`userdata` 分区会被整个重写，平板上的照片、应用和文件全部消失。请先备份，并准备好机型对应的小米线刷包，以便回到安卓。其他分区都不写。
-
-## 在 Mac 上构建
-
-所有东西都放在一个文件夹里，下面用 `~/mipad`。先选好 Xcode（`xcode-select -p` 应显示 Xcode 里的路径，不是 `/Library/Developer/CommandLineTools`），然后：
-
-```sh
-mkdir -p ~/mipad && cd ~/mipad
-git clone -b wifi-full-stack https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos source
-cd source
-```
-
-一步一步运行，每一步最后都会显示 `STEP … DONE`；没有显示就是没成功，不要往下做。中断了可以重跑同一步。
-
-| 命令 | 做什么 |
+| 项目 | 要求 |
 | --- | --- |
-| `scripts/build-mac.sh tools` | 把编译工具装进 `~/mipad/tools`，不动系统里的东西 |
-| `scripts/build-mac.sh sources` | 取 UniXNU 和 uefi-sheng 的固定版本 |
-| `scripts/build-mac.sh images` | 从 Apple 下载 macOS 27.3（26C5035r）的系统文件并解密，约 14 GB |
-| `scripts/build-mac.sh account` | 做平板的账户，默认是 `admin` / `admin`；想自己定就用 `account custom`。会问**这台 Mac** 的管理员密码，请在“终端”里自己运行 |
-| `scripts/build-mac.sh driver` | 编译显卡驱动 |
-| `scripts/build-mac.sh boot first-install data-reset=1` | 做**首次安装镜像** `first-start/boot-first-install.img`，只能用一次 |
-| `scripts/build-mac.sh boot daily` | 做日常启动镜像 `first-start/boot-daily.img` |
-| `scripts/build-mac.sh system` | 做系统镜像 `first-start/userdata-root.simg`，约 17 GB |
+| 型号 | 小米平板 6 Pro，`liuqin`，23046RP50C。平板 6、6 Max、6S Pro 都不行 |
+| 内存 | **12 GB**。8 GB 的不支持，安装程序会拒绝 |
+| 存储 | 128 GB 以上。256 GB 的试过；别的容量只在虚拟机里试过分区 |
+| 屏幕 | 华星屏（`m81_42_02_0b`）。天马屏（`m81_36_02_0a`）进 macOS 后触摸会左右颠倒，现在的安装包不支持 |
+| Bootloader | 已解锁。解锁本身也会清空平板，方法见小米官方说明 |
+| 系统 | 原厂安卓，能正常开机。启动分区里是原厂的 `boot` 时，安装程序会把它收好，开机还能选安卓，也能从平板上恢复 |
+| 电量 | 30% 以上，最好一直接着充电器 |
 
-天马屏在两条 `boot` 命令后面都加上 `touch-fw=1`。
-
-> `seed-backup/` 里是账户和这台平板的编号，**请一直留着，以后升级要用同一份**。`first-start/` 和 `seed-backup/` 含有 Apple 的文件和你的密码，不要发给别人，也不要上传。
-
-## 写入平板
-
-关机后按住 **音量下 + 电源** 进入 fastboot，用数据线接上 Mac。以下命令都在 `~/mipad` 里运行。
-
-先只读不写，三项都对上才继续：
+屏幕是哪一种，有 root 时可以这样看：
 
 ```sh
-cd ~/mipad; F=tools/platform-tools/fastboot
-$F getvar product                    # product: liuqin
-$F getvar unlocked                   # unlocked: yes
-$F getvar partition-size:userdata    # partition-size:userdata: 0x383DDFB000
+adb shell su -c 'cat /proc/cmdline /proc/bootconfig' | tr ' ' '\n' | grep m81
 ```
 
-分区大小不一样，说明不是 256 GB 的版本，或者分区改过：**停下来，不要写**。
+没有 root 就先装：装好以后触摸左右颠倒，就是天马屏，见[出错时](#出错时)。
 
-确认已经备份后，写入系统。这一步会清除平板上的全部数据，分 20 多段写，试过的那次用了约 7 分钟，每一段都应该显示 `OKAY`：
+### 电脑和网络
+
+- 任何一台能运行 `fastboot` 的电脑：Windows、macOS 或 Linux。程序在 Google 的 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 里，解压就能用
+- 一根能传数据的 USB-C 线
+- 能上网的 Wi‑Fi（无密码、WPA2 或 WPA3 个人网络）。平板从 Apple 的服务器（`updates.cdn-apple.com`、`wkms-public.apple.com`）下载约 14 GB
+- 本仓库[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里的 `installer.img`，一百多 MB
+- 对应机型的小米线刷包，留着当退路
+
+## 安装
+
+### 1. 让平板进入 fastboot
+
+平板关机，同时按住 **音量下 + 电源**，看到 fastboot 字样后松手，用数据线接上电脑。在电脑上核对：
 
 ```sh
-$F flash userdata first-start/userdata-root.simg
+fastboot devices
 ```
-
-不要写 `boot`、`dtbo`、`vbmeta` 或任何别的分区，也不要切换 A/B 槽。
-
-## 第一次启动
-
-平板还在 fastboot 里，用首次安装镜像启动。它只在内存里运行，不写启动分区：
 
 ```sh
-$F boot first-start/boot-first-install.img
+fastboot getvar product
 ```
-
-屏幕先滚动文字，一两分钟后进入桌面。看到桌面并能操作以后，长按电源键关机，再进一次 fastboot，改用日常镜像：
 
 ```sh
-$F boot first-start/boot-daily.img
+fastboot getvar unlocked
 ```
 
-> `boot-first-install.img` 每启动一次就**重建一次用户数据**。第一次用完请删掉它：`rm first-start/boot-first-install.img`。
+应该看到一行序列号、`product: liuqin` 和 `unlocked: yes`。有一样不对就停下来。
 
-进桌面后先做三件事：
+Windows 上看不到序列号，多半是没有驱动：在设备管理器里给它装 Google USB Driver。
 
-1. 改掉默认密码，见[账户和密码](#账户和密码)。
-2. 系统设置 → 通用 → 软件更新，关掉自动更新。系统不能在线更新。
-3. 不要长时间大音量播放声音：扬声器没有保护。
+### 2. 启动安装程序
 
-## 每次开机
-
-macOS 不写启动分区，所以每次开机都要经过 Mac：平板进 fastboot（关机后按住音量下 + 电源），接上数据线，运行
+在放 `installer.img` 的文件夹里运行：
 
 ```sh
-cd ~/mipad && tools/platform-tools/fastboot boot first-start/boot-daily.img
+fastboot boot installer.img
 ```
 
-- 平时合上盖子或按电源键让它睡眠，不要关机。
-- 在 macOS 里选“重新启动”，或者系统崩溃，平板会进安卓的 recovery。那里会提示清除数据：**千万不要选清除数据**，macOS 就在那个分区里。选重启，再按住音量下进 fastboot。
+它只在内存里运行，这一步什么都不写。十几秒后平板出现“你想做什么？”。之后可以拔掉数据线，换上充电器。电脑的事到这里就做完了。
+
+### 3. 在平板上操作
+
+| 页面 | 做什么 |
+| --- | --- |
+| 你想做什么？ | 点“安装 macOS” |
+| 给安卓留多少空间？ | 拖动滑块或点按钮。默认给安卓 16 GB，剩下的全部给 macOS。以后要改只能重新安装 |
+| 连接 Wi‑Fi | 点一个网络，用屏幕键盘输入密码 |
+| 最后确认 | 看清楚会清空什么，点“清空并安装”。**在这之前平板上什么都没有改** |
+| 正在安装 macOS | 五步：划分存储、下载并写入系统、核对、制作启动部分、写入启动分区。时间主要看网速 |
+| 装好了 | 点“重新启动” |
+
+下载断了会自动重试。中途关机或没电也不要紧：再运行一次第 2 步，点“继续安装”，从断开的地方接着来。启动分区是最后一步才写的。
+
+### 会写哪些分区
+
+| 分区 | 写什么 |
+| --- | --- |
+| 分区表（`sda`） | `userdata` 缩小，后面多一个 `macos` 分区；两份分区表都改，改完读回核对，不对就写回原来的 |
+| `userdata`、`metadata` | 开头清零，安卓下次开机会重新格式化 |
+| `macos` | Apple 的系统和你的数据 |
+| 正在使用的 `boot_a` 或 `boot_b` | 启动页、macOS 的启动部分、原来的安卓启动镜像和安装程序。写完读回核对，不对就写回原来的 |
+
+其他分区都不写，不切换 A/B 槽，不锁 Bootloader。
+
+## 开机选系统
+
+开机先出现选择页：
+
+- 不碰它，8 秒后进 macOS
+- **音量上**：macOS；**音量下**：安卓；**电源键**：“安装与更新”
+
+选择页只认按键，不认触摸。关机充电时直接交给安卓显示充电画面。
+
+小米原来的“按住音量下 + 电源进 fastboot”不受影响，任何时候都能用。
+
+## 装好以后
+
+第一次进 macOS 要多等一两分钟，然后自动登录到桌面。先做三件事：
+
+1. 改掉默认密码，见[账户和密码](#账户和密码)
+2. 系统设置 → 通用 → 软件更新，关掉自动更新。系统自己的在线更新装不上
+3. 不要长时间大音量播放声音：扬声器没有保护
+
+**不要做的事**：
+
+- 不要在小米的 recovery 里清除数据。它清的是安卓的数据，不会动 macOS，但也没有必要
+- 不要接受安卓的系统更新。更新会写另一个槽并切过去，开机就没有选择页了
+- 不要用别的软件改分区表
 
 ## 账户和密码
 
@@ -119,45 +139,49 @@ cd ~/mipad && tools/platform-tools/fastboot boot first-start/boot-daily.img
 - 只改显示的名字：系统设置 → 用户与群组，按住 Control 点账户 → 高级选项 → 全名。
 - 换一个账户：先新建一个**管理员**，退出登录，确认新账户能登录，再删掉 `admin`。旧账户的个人文件夹会一起删掉，请先把文件移走；自动登录要重新设置。
 
-也可以在构建时就不用默认账户：第一次运行 `account` 时改成 `scripts/build-mac.sh account custom`。
+忘了密码只能重装，没有别的办法找回。更新不会把密码改回 `admin`。
 
-忘了密码只能重装，没有别的办法找回。升级镜像不会把密码改回 `admin`。
+## 更新
 
-## 升级
+更新只换启动部分，需要时也换系统；你的文件、软件、设置、账户和密码都不动，安卓也不动。两种方法：
 
-升级只换启动镜像，平板上的文件、设置、账户和密码都不动。
+**在平板上**：开机时按电源键选“安装与更新” → 检查更新 → 下载并更新。它从本仓库的 Release 下载。
 
-```sh
-cd ~/mipad/source && git pull
-scripts/build-mac.sh sources
-scripts/build-mac.sh driver
-scripts/build-mac.sh boot daily-2        # 换个新名字，旧镜像留着当退路
-```
+**用电脑**：下载新的 `installer.img`，平板进 fastboot，运行 `fastboot boot installer.img`，点“更新 macOS”。
 
-平板保存好文件、关机、进 fastboot，再启动 `first-start/boot-daily-2.img`。新镜像不好用，就用旧镜像再启动。
+更新中途断了，再打开安装程序点“继续安装”，数据还在。更新后开不了机，用旧版的 `installer.img` 再“更新”一次就回到旧版。
 
-- **不要**加 `data-reset=1`，**不要**再写 `userdata`：两样都会清空用户数据。
-- `seed-backup/` 必须是安装时的那一份。
-- 更新历史里写明换了 macOS 版本的，不能这样升级，要按说明重装。
+以前用 Mac 装的（系统在 `userdata` 里、每次用 `fastboot boot` 启动的），不能这样更新，只能重新安装，里面的文件要先移走。
+
+## 恢复安卓
+
+开机选“安装与更新”，或者用 `fastboot boot installer.img`，点“恢复安卓”。它把原来的启动分区写回去，删掉 `macos` 分区，把空间还给 `userdata`。macOS 和安卓里的数据都会清空，安卓像新买来一样从头设置。
+
+这个选项只有在安装时启动分区里是原厂安卓的情况下才有。没有的话用小米线刷包，线刷脚本请选**不重新上锁**的那个：分区改过的平板上锁会变砖。
 
 ## 出错时
 
 | 看到什么 | 怎么办 |
 | --- | --- |
-| `fastboot devices` 没有显示 | 换一根能传数据的线，直接插 Mac，确认平板停在 fastboot 画面 |
-| 一直滚动文字，不进桌面 | 拍下屏幕，长按电源键关机，换上一个能用的镜像启动 |
-| 触摸左右颠倒 | 触摸固件和屏幕不匹配，重新构建时加上或去掉 `touch-fw=1` |
-| 进了 recovery | 选重启并按住音量下进 fastboot；**不要清除数据** |
-| 某一步没有显示 `STEP … DONE` | 看它最后几行；重跑这一步。磁盘写满是常见原因 |
+| `fastboot devices` 没有显示 | 换一根能传数据的线，直接插电脑；Windows 装驱动；确认平板停在 fastboot 画面 |
+| `fastboot boot` 之后黑屏超过一分钟 | 长按电源键关机，再试一次；还是这样请提 Issue |
+| “没有完成” | 页面上写着改过什么、没改什么。点“回到开始”再试。最后一行英文请抄下来，提 Issue 时用得上 |
+| 搜不到或连不上 Wi‑Fi | 离路由器近一点；重新启动安装程序。密码长度不到 8 位的老式网络不支持 |
+| 安装时关机了 | 再运行 `fastboot boot installer.img`，点“继续安装” |
+| 开机停在 fastboot，没有选择页 | 启动分区没有写好，或者这台平板的 Bootloader 不认它。运行 `fastboot boot installer.img`，点“重新写入启动部分”；不行就点“恢复安卓” |
+| 进 macOS 时一直滚动文字或停住 | 等三分钟；还不行就长按电源键关机，开机时选安卓或“安装与更新” |
+| 触摸左右颠倒 | 是天马屏，现在不支持。用键盘保护套操作，或恢复安卓 |
+| 选安卓以后进了 recovery | 选清除数据，再重新启动。这里清的只是安卓自己的分区 |
 
-启动日志会经 USB 传到 Mac，报告问题前先开着它再启动：
+报告问题时写上内存、容量、屏幕型号和 `installer.img` 的版本（首页下面有）。
 
-```sh
-cd ~/mipad && tools/env/bin/python3 source/scripts/liuqin-usb-log.py --output start.log --seconds 600
-```
+## 试过和没试过的
 
-日志里有附近的网络名和蓝牙设备，公开之前请先删掉。
-
-## 回到安卓
-
-安卓的系统分区和启动分区都没有改过，只有用户数据没有了。按理在小米 recovery 里清除数据就能回到安卓，**这条路没有试过**；保险的做法是用对应机型的线刷包，并确认线刷脚本不会重新上锁 Bootloader。回到安卓以后，macOS 和里面的文件就都没有了。
+| 项目 | 情况 |
+| --- | --- |
+| 安装程序从头到尾（选空间、下载、写入、核对、恢复安卓） | 虚拟机里通过，用的是真的 `installer.img`、真的 Apple 内核和一个小的假系统 |
+| 14 GB 的真系统下载、解密、写入、核对 | 在电脑上用同一份程序通过 |
+| 断网、中途断开后接着下、文件损坏 | 用自动测试通过 |
+| 选择页 | 虚拟机里通过 |
+| 以上各项在平板上 | **还没有** |
+| macOS 本身 | 在平板上启动过几十次，见[首页的支持状态](../README.md#支持状态) |
