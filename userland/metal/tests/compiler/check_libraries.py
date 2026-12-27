@@ -93,7 +93,7 @@ def compiler(library, chip, work):
     plugin = lib.MTLCompilerCreate(c.byref(number), 4)
     while True:
         kind, code = work.recv()
-        key = struct.pack('<4B4B3HHQ', kind, kind == 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        key = struct.pack('<4B4B3HHQ32I', kind, kind == 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, *[0] * 32)
         reply, error, sizes = [c.c_void_p() for _ in range(3)], c.c_char_p(), [c.c_size_t() for _ in range(3)]
         failed = compiled(plugin, key, len(key), 0, code, len(code), reply[0], sizes[0], reply[1], sizes[1], reply[2], sizes[2], error)
         work.send(error.value.decode(errors='replace') if failed else sizes[0].value)
@@ -165,7 +165,7 @@ def main():
         print(f'{count:6} {reason[:150]}   ({"; ".join(named[:40 if reason == ENDED else 1])})')
     if arguments.report:
         arguments.report.write_text(json.dumps(results))
-    return 1 if ENDED in reasons else 0
+    return 1 if ENDED in reasons or not good else 0
 
 
 if __name__ == '__main__':
