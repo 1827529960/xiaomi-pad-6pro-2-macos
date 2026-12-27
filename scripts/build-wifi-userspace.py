@@ -13,7 +13,10 @@ The Metal driver for gpu-turnip=1, when LIUQIN_TURNIP_METAL names the TurnipMeta
 plug-in in /Library/GPUBundles, and the kernel names the one that is to be loaded.
 
 The on-screen keyboards, the job and the application in /Library/Input Methods: liuqin_osk.py. A job that turns off the one of the system's
-that cannot work here."""
+that cannot work here.
+
+MiPadTools, the menu bar's status app, when LIUQIN_STATUS_APP names the application of build-status-app.sh: in /Applications with its device
+profile, and a job that opens it at login. The kernel writes it with the rest at each start, so a deleted one is back after the next."""
 import argparse
 import hashlib
 import json
@@ -40,7 +43,7 @@ out.mkdir(parents=True, exist_ok=True)
 shared = prepare_shared()
 run_shared(shared, sys.executable, 'tools/build-supplicant.py', '--target', 'macos')
 
-for name in ('bin', 'etc/wifi', 'daemons', 'daemons/LaunchDaemons', 'daemons/LaunchAgents'):
+for name in ('bin', 'etc/wifi', 'daemons', 'daemons/LaunchDaemons', 'daemons/LaunchAgents', 'Applications'):
     shutil.rmtree(out / name, ignore_errors=True)
     (out / name).mkdir(parents=True)
 binary = out / 'bin/unixnu-wpa_supplicant'
@@ -76,13 +79,28 @@ airdrop = {'Label': 'org.unixnu.airdrop-codes', 'ProgramArguments': [
            'RunAtLoad': True, 'UserName': 'root'}
 (out / 'daemons/LaunchDaemons/org.unixnu.airdrop-codes.plist').write_bytes(plistlib.dumps(airdrop))
 liuqin_osk.stage(out, out / 'bin', out / 'daemons', args.page_size)
+status = os.environ.get('LIUQIN_STATUS_APP')
+if status:
+    folder = Path(__file__).resolve().parents[1] / 'status'
+    app = out / 'Applications' / Path(status).name
+    shutil.copytree(status, app)
+    subprocess.run(['codesign', '--force', '--sign', '-', '--pagesize', args.page_size, app], check=True)
+    subprocess.run(['codesign', '--verify', '--strict', app], check=True)
+    info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    agent = folder / f'{info["CFBundleIdentifier"]}.plist'
+    if plistlib.loads(agent.read_bytes())['ProgramArguments'] != [f'/Applications/{app.name}/Contents/MacOS/{info["CFBundleExecutable"]}']:
+        raise SystemExit(f'{agent}: does not open {app.name}')
+    shutil.copyfile(agent, out / 'daemons/LaunchAgents' / agent.name)
+    profile = out / 'daemons/Application Support' / info['CFBundleName'] / 'profile.json5'
+    profile.parent.mkdir(parents=True)
+    shutil.copyfile(folder / 'profile.json5', profile)
 turnip = os.environ.get('LIUQIN_TURNIP_METAL')
 shutil.rmtree(out / 'firmware', ignore_errors=True)
 if turnip:
     # The core's one directory of the report whose place in the addon the board chooses; this board has no firmware to put there.
     shutil.copytree(turnip, out / 'firmware')
     subprocess.run(['codesign', '--verify', '--strict', out / 'firmware'], check=True)
-files = [path for name in ('bin', 'etc/wifi', 'daemons', *(['firmware'] if turnip else [])) for path in sorted((out / name).rglob('*')) if path.is_file()]
+files = [path for name in ('bin', 'etc/wifi', 'daemons', 'Applications', *(['firmware'] if turnip else [])) for path in sorted((out / name).rglob('*')) if path.is_file()]
 (out / 'report.json').write_text(json.dumps({
     'built': True, 'target': args.target, 'cdhash': cdhash[1], 'daemons_prefix': 'Library',
     **({'firmware_prefix': 'GPUBundles/TurnipMetal.bundle'} if turnip else {}),

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The ErhaiStatus device profile of the Xiaomi Pad 6 Pro: ~/Library/Application Support/ErhaiStatus/profile.json5 on the tablet. The
-// format is docs/PROFILE.md of https://github.com/yzddmr6/ErhaiStatus. A driver that renames a property named here changes this file in
-// the same commit (scripts/check-status.py compares them).
+// The device profile of MiPadTools: /Library/Application Support/MiPadTools/profile.json5 on the tablet, written from the boot image
+// like the app itself. The format is docs/PROFILE.md of https://github.com/yzddmr6/ErhaiStatus. A driver that renames a property named
+// here changes this file in the same commit (scripts/check-status.py compares them).
 {
   schema: 1,
   // The device name is the device tree's /product product-name (board.toml).
   device: { symbol: "ipad.landscape" },
+  // A job of the image opens the app at login, and each image brings the app that belongs to it.
+  platform: { manages_app: true },
   hardware: {
     // The fastest first, whatever the order below.
     cluster_names: { en: ["1P Prime", "3P Perf", "4E Eff"], "zh-Hans": ["1P 超大", "3P 性能", "4E 能效"] },

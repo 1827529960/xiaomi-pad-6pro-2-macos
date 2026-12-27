@@ -1,0 +1,16 @@
+liuqin: applications among the files of the board's own programs
+
+The kernel writes the files below Applications/ of the Data addon to /Applications (macos-addon-applications.patch), but nothing in the
+core lets a board put any there. The board's wifi_tool stages MiPadTools, the menu bar's status app, in such a folder.
+
+--- a/scripts/build-boot-runtime.py
++++ b/scripts/build-boot-runtime.py
+@@ -548,6 +548,8 @@
+             wifi_report = json.loads((wifi / 'report.json').read_text())
+             if wifi_report.get('firmware_prefix'):
+                 extra += [wifi_report['firmware_prefix'], wifi / 'firmware']
++            if (wifi / 'Applications').is_dir():
++                extra += ['Applications', wifi / 'Applications']
+             # A Bluetooth runtime without job overrides (macOS: the system's own jobs start it) needs no merged cache.
+             if (request.get('wifi_launchd_cache') or
+                     (bluetooth_report is not None and bluetooth_report.get('launchd_job_overrides')) or

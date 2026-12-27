@@ -1,0 +1,46 @@
+liuqin: MiPadTools
+
+The owner's name for the app on this tablet, with an identifier, a folder for the device profile and an icon of its own
+(status/AppIcon.icns). Its author and the address of the original stay in the about box and in Info.plist.
+
+diff --git a/build.py b/build.py
+index 9847a86..d85b28c 100644
+--- a/build.py
++++ b/build.py
+@@ -17,8 +17,8 @@ import shutil
+ import subprocess
+ 
+ ROOT = Path(__file__).resolve().parent
+-NAME = 'ErhaiStatus'
+-IDENTIFIER = 'org.erhai.status'
++NAME = 'MiPadTools'
++IDENTIFIER = 'org.unixnu.mipadtools'
+ AUTHOR = 'yzddmr6'
+ REPOSITORY = 'yzddmr6/ErhaiStatus'
+ MIN_MACOS = '14.0'
+diff --git a/src/Profile.h b/src/Profile.h
+index a0da798..eb5ea82 100644
+--- a/src/Profile.h
++++ b/src/Profile.h
+@@ -76,7 +76,7 @@ extern NSString *const kErhaiSlotBrightness;
+ 
+ @interface ErhaiProfile : NSObject
+ 
+-// -ProfilePath alone if given; otherwise ~/Library/Application Support/ErhaiStatus/profile.json5, then the same under
++// -ProfilePath alone if given; otherwise ~/Library/Application Support/MiPadTools/profile.json5, then the same under
+ // /Library.
+ + (instancetype)load;
+ 
+diff --git a/src/Profile.m b/src/Profile.m
+index 51bd0b3..d6ff0cf 100644
+--- a/src/Profile.m
++++ b/src/Profile.m
+@@ -293,7 +293,7 @@ static NSArray<NSString *> *profileCandidates(void) {
+     if (argument) return @[argument.stringByExpandingTildeInPath];
+     NSMutableArray *paths = [NSMutableArray array];
+     for (NSString *base in @[NSHomeDirectory(), @"/"]) {
+-        [paths addObject:[base stringByAppendingPathComponent:@"Library/Application Support/ErhaiStatus/profile.json5"]];
++        [paths addObject:[base stringByAppendingPathComponent:@"Library/Application Support/MiPadTools/profile.json5"]];
+     }
+     return paths;
+ }
