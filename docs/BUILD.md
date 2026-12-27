@@ -11,7 +11,7 @@
 
 ```sh
 mkdir -p ~/mipad && cd ~/mipad
-git clone -b wifi-full-stack https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos source
+git clone https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos source
 cd source
 ```
 
