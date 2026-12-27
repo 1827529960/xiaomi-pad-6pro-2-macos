@@ -12,9 +12,11 @@ import hashlib
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.error
@@ -47,18 +49,21 @@ class Back(Exception):
 class Ui:
     def __init__(self, command):
         self.program = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-        self.status = ''
+        self.status, self.page = '', ''
 
     def show(self, page, **fields):
+        self.page = page
         self.program.stdin.write(json.dumps(dict(fields, page=page, status=self.status), ensure_ascii=False) + '\n')
         self.program.stdin.flush()
 
     def ask(self, page, **fields):
         self.show(page, **fields)
-        line = self.program.stdout.readline()
-        if not line:
-            raise SystemExit('the interface is gone')
-        answer = json.loads(line)
+        answer = {'id': 'stop'}
+        while answer.get('id') == 'stop':     # a tap that came after the last moment to stop
+            line = self.program.stdout.readline()
+            if not line:
+                raise SystemExit('the interface is gone')
+            answer = json.loads(line)
         if answer.get('id') == 'back':
             raise Back
         return answer
@@ -68,16 +73,29 @@ class Ui:
 
 
 class Work:
-    """The page that shows how far something is. SHARES: how much of the bar each step is."""
+    """The page that shows how far something is. SHARES: how much of the bar each step is. LOAD: the step that is a download, which can be
+    stopped; stop() then ends this program."""
 
-    def __init__(self, ui, title, steps, shares, note=KEEP_ON):
-        self.ui, self.title, self.steps, self.shares, self.note = ui, title, steps, shares, note
+    def __init__(self, ui, title, steps, shares, load, stop, note=KEEP_ON):
+        self.ui, self.title, self.steps, self.shares, self.load, self.stop, self.note = ui, title, steps, shares, load, stop, note
         self.at, self.last, self.began = -1, 0, None
 
     def next(self):
         self.at += 1
         self.began = None
         self.report(0, 1, force=True)
+        if self.at == self.load:
+            threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        def here():      # also a problem's own page takes the place of this one
+            return self.at == self.load and self.ui.page == 'work'
+        answers = self.ui.program.stdout
+        while here():
+            if select.select([answers], [], [], 0.5)[0] and here():
+                if json.loads(answers.readline() or '{}').get('id') == 'stop':
+                    self.stop()
+                return
 
     def report(self, done, total, force=False, unit=None):
         now = time.monotonic()
@@ -94,7 +112,8 @@ class Work:
                 left = (total - done) * passed / more
                 text += f'  ·  {more / passed / 1e6:.1f} MB/s  ·  还要约 ' + (f'{left / 60:.0f} 分钟' if left >= 90 else '1 分钟')
         percent = sum(self.shares[:self.at]) + self.shares[self.at] * done / max(total, 1)
-        self.ui.show('work', title=self.title, steps=self.steps, step=self.at, percent=int(100 * percent / sum(self.shares)), text=text, note=self.note)
+        self.ui.show('work', title=self.title, steps=self.steps, step=self.at, percent=int(100 * percent / sum(self.shares)), text=text, note=self.note,
+                     stop=self.at == self.load)
 
 
 def words():
@@ -149,12 +168,16 @@ class Tablet:
     def battery(self):
         """(percent, charging), or None where nothing tells."""
         level, power = None, False
+
+        def read(path):      # without buffers: at first the battery answers "ask again later", which is None here
+            with open(path, 'rb', buffering=0) as file:
+                return (file.read(64) or b'').decode().strip()
         for supply in Path('/sys/class/power_supply').glob('*'):
             try:
-                if (supply / 'type').read_text().strip() == 'Battery':
-                    level = int((supply / 'capacity').read_text())
-                    power |= (supply / 'status').read_text().strip() in ('Charging', 'Full')
-                elif (supply / 'online').read_text().strip() == '1':
+                if read(supply / 'type') == 'Battery':
+                    level = int(read(supply / 'capacity'))
+                    power |= read(supply / 'status') in ('Charging', 'Full')
+                elif read(supply / 'online') == '1':
                     power = True
             except (OSError, ValueError):
                 continue
@@ -283,15 +306,21 @@ class Installer:
         except (net.Failed, OSError, subprocess.SubprocessError):
             pass
         why = {'radio': '无线网卡没有准备好。重新启动平板再试一次。', 'scan': '搜索没有成功，再试一次。', 'password': '密码不对，或者路由器拒绝了连接。',
-               'timeout': '连不上这个网络。离路由器近一点再试。', 'address': '连上了，但是路由器没有分配地址。', 'names': '连上了，但是这个网络不能上网。'}
+               'timeout': '连不上这个网络。离路由器近一点再试。', 'address': '连上了，但是路由器没有分配地址。', 'internet': '连上了，但是这个网络不能上网。换一个网络。',
+               'page': '这个网络要先在网页上登录，安装程序里没有浏览器。换一个网络，或者用手机热点。'}
         error = ''
         while True:
             try:
                 self.wifi = self.wifi or net.Wifi()
                 if self.wifi.connected():
-                    self.online = True
-                    self.status()
-                    return
+                    try:
+                        net.reach()
+                        self.online = True
+                        self.status()
+                        return
+                    except net.Failed as problem:
+                        self.wifi.leave()
+                        error = why[problem.why]
                 self.ui.show('list', title='正在搜索 Wi-Fi…', text=error, items=[])
                 found = self.wifi.scan()
             except (net.Failed, OSError, subprocess.SubprocessError) as problem:
@@ -319,6 +348,15 @@ class Installer:
             except (net.Failed, OSError) as problem:
                 print('Wi-Fi:', getattr(problem, 'why', type(problem).__name__), flush=True)
                 error = why.get(getattr(problem, 'why', ''), why['timeout'])
+
+    def stop(self):
+        """The button on the page of a download: begin again at the first page, without the Wi-Fi. For the storage it is like switching the
+        tablet off, and what is written stays."""
+        print('stopped by the user', flush=True)
+        if self.wifi:
+            self.wifi.leave()
+        self.ui.program.kill()
+        os.execv(sys.executable, sys.orig_argv)
 
     # ---- what must hold before anything is written
 
@@ -434,7 +472,7 @@ class Installer:
         """ANDROID: GiB for Android, None to go on with the partitions as they are."""
         tablet, pack = self.tablet, self.pack
         steps = ['划分存储', '从苹果下载并写入系统', '核对写入的内容', '制作这台平板的启动部分', '写入启动分区']
-        work = Work(self.ui, '正在安装 macOS', steps, [1, 70, 12, 14, 3])
+        work = Work(self.ui, '正在安装 macOS', steps, [1, 70, 12, 14, 3], 1, self.stop)
         number = self.number()
         work.next()
         if android is not None:
@@ -494,7 +532,7 @@ class Installer:
 
     def do_update(self):
         tablet, pack = self.tablet, self.pack
-        work = Work(self.ui, '正在更新 macOS', ['从苹果下载并写入系统', '核对写入的内容', '制作这台平板的启动部分', '写入启动分区'], [70, 12, 15, 3])
+        work = Work(self.ui, '正在更新 macOS', ['从苹果下载并写入系统', '核对写入的内容', '制作这台平板的启动部分', '写入启动分区'], [70, 12, 15, 3], 0, self.stop)
         work.next()
         own = self.own_data()
         need(own, "the user's data on the storage do not belong to the macOS in the boot partition")
@@ -519,7 +557,7 @@ class Installer:
         self.ready(android=False)
         self.ui.choose('最后确认', 'macOS 和里面的全部文件会删除，安卓里的数据也会清空。\n之后平板只有安卓，和刚买来时一样从头设置。',
                        [dict(id='go', kind='danger', title='清空并恢复安卓')], back=True)
-        work = Work(self.ui, '正在恢复安卓', ['写回安卓的启动分区', '归还空间'], [60, 40], '不要关机，很快就好。')
+        work = Work(self.ui, '正在恢复安卓', ['写回安卓的启动分区', '归还空间'], [60, 40], None, None, '不要关机，很快就好。')
         original = start_image.android_boot(self.present_image())
         self.write_boot(original, work)
         work.next()
@@ -558,7 +596,7 @@ class Installer:
             self.message('已经是最新版本', f'现在是 {have}。', back=True)
             return
         self.ui.choose(f'有新版本 {version}', info.get('changes', ''), [dict(id='go', kind='main', title='下载并更新', text=f'下载 {size / 1e6:.0f} MB。')], back=True)
-        work = Work(self.ui, '正在下载新版本', ['下载安装程序'], [1], '断网会自动重试。')
+        work = Work(self.ui, '正在下载新版本', ['下载安装程序'], [1], 0, self.stop, '断网会自动重试。')
         work.next()
         path = Path('/run/installer.img')
         apple.persistent(lambda: self.download('installer.img', path, size, work))

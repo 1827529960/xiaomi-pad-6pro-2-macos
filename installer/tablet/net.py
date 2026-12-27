@@ -11,11 +11,12 @@ import time
 import urllib.request
 from pathlib import Path
 
+PROBE = 'http://captive.apple.com/hotspot-detect.html'
 CONTROL, CONFIG, NAMES = Path('/run/wpa_supplicant'), Path('/run/wpa_supplicant.conf'), Path('/run/resolv.conf')
 
 
 class Failed(Exception):
-    """`why` is one of: radio, scan, password, timeout, address, names."""
+    """`why` is one of: radio, scan, password, timeout, address, internet, page."""
 
     def __init__(self, why):
         super().__init__(why)
@@ -40,11 +41,20 @@ def readable(name):
     return raw.decode('utf-8', 'replace')
 
 
+def address(name):
+    """The radio's own files hold no address for it, and without one it does not start: give it a random one of the local kind."""
+    if not int((Path('/sys/class/net') / name / 'address').read_text().strip().replace(':', ''), 16):
+        raw = bytearray(os.urandom(6))
+        raw[0] = raw[0] & 0xfc | 2
+        subprocess.run(['ip', 'link', 'set', name, 'address', raw.hex(':')], check=True)
+
+
 class Wifi:
     def __init__(self):
         self.name = interface()
         if not (CONTROL / self.name).exists():
             CONFIG.write_text(f'ctrl_interface={CONTROL}\nupdate_config=0\n')
+            address(self.name)
             subprocess.run(['ip', 'link', 'set', self.name, 'up'], check=True)
             subprocess.run(['wpa_supplicant', '-B', '-i', self.name, '-c', CONFIG], check=True, stdout=subprocess.DEVNULL)
             for _ in range(50):
@@ -122,7 +132,14 @@ class Wifi:
             if time.monotonic() > end:
                 self.request(f'DISABLE_NETWORK {network}')
                 raise Failed('timeout')
-        lease(self.name)
+        try:
+            lease(self.name)
+        except Failed:
+            self.leave()
+            raise
+
+    def leave(self):
+        self.request('REMOVE_NETWORK all')
 
 
 def lease(name):
@@ -130,8 +147,8 @@ def lease(name):
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         raise Failed('address')
     if not re.search(r'^nameserver\s', NAMES.read_text() if NAMES.is_file() else '', re.M):
-        raise Failed('names')
-    set_clock()
+        raise Failed('internet')
+    reach()
 
 
 def cable():
@@ -147,14 +164,21 @@ def cable():
     return False
 
 
-def set_clock():
-    """TLS needs the date, and the tablet's clock counts from its own zero: take it from the answer of a web server. Everything that is
-    downloaded is still checked by TLS and by its checksum."""
-    request = urllib.request.Request('http://captive.apple.com/hotspot-detect.html', method='HEAD')
+def reach():
+    """Whether Apple answers through this network: one that wants a sign-in on a web page answers in its place. The same answer has the
+    date, which TLS needs and the tablet's clock, counting from its own zero, does not know. Everything that is downloaded is still checked
+    by TLS and by its checksum."""
     try:
-        with urllib.request.urlopen(request, timeout=10) as reply:
-            now = email.utils.parsedate_to_datetime(reply.headers['Date']).timestamp() + int(reply.headers.get('Age', 0))
+        with urllib.request.urlopen(PROBE, timeout=10) as reply:
+            text, date, age = reply.read(4096), reply.headers['Date'], reply.headers.get('Age', 0)
+    except (OSError, http.client.HTTPException) as error:
+        print('no answer from the internet:', type(error).__name__, flush=True)
+        raise Failed('internet') from error
+    if b'Success' not in text:
+        raise Failed('page')
+    try:
+        now = email.utils.parsedate_to_datetime(date).timestamp() + int(age)
         if abs(now - time.time()) > 60:
             time.clock_settime(time.CLOCK_REALTIME, now)
-    except (OSError, TypeError, ValueError, http.client.HTTPException) as error:
+    except (TypeError, ValueError) as error:
         print('no date from the network:', type(error).__name__, flush=True)

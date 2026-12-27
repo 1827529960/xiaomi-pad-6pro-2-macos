@@ -26,6 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'installer/tablet'))
 import apple  # noqa: E402
 import disk   # noqa: E402
+import net  # noqa: E402
 import payload  # noqa: E402
 import seed   # noqa: E402
 import system  # noqa: E402
@@ -399,6 +400,37 @@ def volumes(folder):
         print('PASS: the payload is compressed, found and unpacked')
 
 
+def networks():
+    """A network with the internet behind it, one that shows its own sign-in page first, and one with nothing."""
+    class Answer(http.server.BaseHTTPRequestHandler):
+        page = b''
+
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(self.page)
+
+        def log_message(self, *_):
+            pass
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    net.PROBE = f'http://127.0.0.1:{server.server_port}/'
+
+    def why():
+        try:
+            net.reach()
+        except net.Failed as problem:
+            return problem.why
+    Answer.page = b'<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>'
+    expect(why() is None, 'a network with the internet was refused')
+    Answer.page = b'<html><title>Sign in</title></html>'
+    expect(why() == 'page', 'a sign-in page was taken for the internet')
+    server.shutdown()
+    server.server_close()
+    expect(why() == 'internet', 'a network without the internet was accepted')
+    print('PASS: a network is accepted only when Apple answers through it')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--seed', type=Path)
@@ -406,6 +438,7 @@ def main():
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='check-installer-') as folder:
         folder = Path(folder)
+        networks()
         partitions(folder)
         volumes(folder)
         systems(folder, args.core, args.seed)

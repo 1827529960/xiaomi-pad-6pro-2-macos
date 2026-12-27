@@ -58,14 +58,17 @@ sys.path[:0] = ['/opt/installer/installer/tablet', '/opt/installer/scripts']
 line = open('/dev/ttyAMA0', 'r+b', buffering=0)
 import tty; tty.setraw(line.fileno())
 def say(kind, value): line.write((json.dumps({kind: value}, ensure_ascii=False) + '\n').encode())
-# a touch panel like the tablet's: portrait, 1800 x 2880
-ui = os.open('/dev/uinput', os.O_WRONLY)
-for request, value in ((0x40045564, 1), (0x40045564, 3), (0x40045565, 330), (0x4004556e, 1), (0x40045567, 0x2f), (0x40045567, 0x35), (0x40045567, 0x36), (0x40045567, 0x39)):
-    fcntl.ioctl(ui, request, value)
-for code, most in ((0x2f, 9), (0x35, WIDTH - 1), (0x36, HEIGHT - 1), (0x39, 65535)):
-    fcntl.ioctl(ui, 0x401c5504, struct.pack('<Hxxiiiiii', code, 0, 0, most, 0, 0, 0))
-fcntl.ioctl(ui, 0x405c5503, struct.pack('<HHHH80sI', 0x18, 1, 1, 1, b'finger', 0))
-fcntl.ioctl(ui, 0x5501)
+def panel(name, width, height, kind):
+    ui = os.open('/dev/uinput', os.O_WRONLY)
+    for request, value in ((0x40045564, 1), (0x40045564, 3), (0x40045565, 330), (0x4004556e, kind), (0x40045567, 0x2f), (0x40045567, 0x35), (0x40045567, 0x36), (0x40045567, 0x39)):
+        fcntl.ioctl(ui, request, value)
+    for code, most in ((0x2f, 9), (0x35, width - 1), (0x36, height - 1), (0x39, 65535)):
+        fcntl.ioctl(ui, 0x401c5504, struct.pack('<Hxxiiiiii', code, 0, 0, most, 0, 0, 0))
+    fcntl.ioctl(ui, 0x405c5503, struct.pack('<HHHH80sI', 0x18, 1, 1, 1, name, 0))
+    fcntl.ioctl(ui, 0x5501)
+    return ui
+cover = panel(b'trackpad', 1200, 700, 0)      # the keyboard cover's, which comes first and is not the screen
+ui = panel(b'finger', WIDTH, HEIGHT, 1)       # a touch panel like the tablet's: portrait, 1800 x 2880
 def event(*all_):
     os.write(ui, b''.join(struct.pack('<qqHHi', 0, 0, *one) for one in (*all_, (0, 0, 0))))
 def finger():
@@ -83,7 +86,7 @@ apple.official = lambda url: url
 if os.path.exists('/latest'): setup.LATEST = open('/latest').read()
 archive = apple.Archive.__init__
 apple.Archive.__init__ = lambda self, stream, total, key=None, workers=4: archive(self, stream, total, bytes(range(32)), workers)
-net.set_clock = lambda: None
+net.reach = lambda: None
 show = setup.Ui.show
 def shown(self, page, **fields):
     show(self, page, **fields)
@@ -371,6 +374,14 @@ def install(args, work):
             expect(tablet.page.get('step', 0) < 2, 'the download was over too soon to switch the tablet off in it')
             time.sleep(0.1)
         tablet.picture('4-work')
+        tablet.tap('停下')
+        page = tablet.wait('你想做什么', 60)
+        expect(page['items'][0]['id'] == 'continue', f'after the download was stopped the choices are {page["items"]}')
+        tablet.tap('继续安装')
+        tablet.wait('正在安装 macOS')
+        while not (tablet.page.get('step') == 1 and tablet.page['percent'] > 30):
+            expect(tablet.page.get('step', 0) < 2, 'the download was over too soon to switch the tablet off in it')
+            time.sleep(0.1)
     finally:
         tablet.stop()
     print('  (switched off in the middle of the download)')

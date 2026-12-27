@@ -28,8 +28,9 @@ import start_image  # noqa: E402
 
 CROSS = 'aarch64-linux-gnu-'
 # From the Ubuntu port's own command line, without its debugging: the clocks the bootloader left on stay on, the sensors' processor stays off.
+# That kernel gives the screen to its log unless it is told otherwise; the installer draws on /dev/fb0.
 LINE = ('console=tty0 quiet loglevel=3 vt.global_cursor_default=0 consoleblank=0 retain_initrd panic=20 clk_ignore_unused '
-        'qcom_q6v5_pas.slpi_auto_boot=0 mem_sleep_default=s2idle initcall_blacklist=simplefb_driver_init')
+        'qcom_q6v5_pas.slpi_auto_boot=0 mem_sleep_default=s2idle initcall_blacklist=simplefb_driver_init drm_client_lib.active=fbdev')
 # updates/ is where the kernel looks first; it has the radio's files with this tablet's calibration.
 FIRMWARE = ('updates/ath11k', 'ath11k/WCN6855/hw2.0/board.bin', 'ath11k/WCN6855/hw2.1/board.bin', 'novatek', 'regulatory.db', 'regulatory.db.p7s', 'qcom/sm8475/liuqin/adsp')
 EDK2 = ['TianoCompress/TianoCompress.c', *('Common/' + name + '.c' for name in (

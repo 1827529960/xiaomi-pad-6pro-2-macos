@@ -179,7 +179,8 @@ static void touch_setup(lv_indev_t *indev, const struct input_absinfo *ax, const
     lv_evdev_set_calibration(indev, x0, y0, x1, y1);
 }
 
-/* The touch controller's module may load after the installer starts: look once a second. */
+/* The touch controller's module may load after the installer starts: look once a second. The keyboard cover's trackpad reports fingers
+ * too; only a device whose fingers are on the picture itself is the touchscreen. */
 static void touch_scan(lv_timer_t *timer)
 {
     for (int i = 0; i < 32; i++) {
@@ -188,9 +189,10 @@ static void touch_scan(lv_timer_t *timer)
         int fd = open(path, O_RDONLY | O_CLOEXEC);
         if (fd < 0)
             continue;
-        unsigned long abs[(ABS_MAX + 1) / (8 * sizeof(long)) + 1] = { 0 };
+        unsigned long abs[(ABS_MAX + 1) / (8 * sizeof(long)) + 1] = { 0 }, properties = 0;
         struct input_absinfo ax, ay;
-        int ok = ioctl(fd, EVIOCGBIT(EV_ABS, sizeof abs), abs) >= 0 &&
+        int ok = ioctl(fd, EVIOCGPROP(sizeof properties), &properties) >= 0 && (properties >> INPUT_PROP_DIRECT & 1) &&
+                 ioctl(fd, EVIOCGBIT(EV_ABS, sizeof abs), abs) >= 0 &&
                  (abs[ABS_MT_POSITION_X / (8 * sizeof(long))] >> (ABS_MT_POSITION_X % (8 * sizeof(long))) & 1) &&
                  ioctl(fd, EVIOCGABS(ABS_MT_POSITION_X), &ax) == 0 && ioctl(fd, EVIOCGABS(ABS_MT_POSITION_Y), &ay) == 0;
         close(fd);

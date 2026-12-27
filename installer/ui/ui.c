@@ -3,8 +3,8 @@
  *   {"page":"list","title","text","note","status","back":true,"items":[{"id","title","text","kind":"main|danger|plain","bars":0-4,"lock":true}]}
  *   {"page":"share","title","text","button","total","value","least","most","taken"}     how Android and macOS share the storage, in GB
  *   {"page":"type","title","text","button","least"}                                     a password
- *   {"page":"work","title","text","percent","steps":[...],"step":n}                     what is being done
- * The answer is one line: {"id":...}, {"value":...}, {"text":...} or {"id":"back"}. */
+ *   {"page":"work","title","text","percent","steps":[...],"step":n,"stop":true}         what is being done
+ * The answer is one line: {"id":...}, {"value":...}, {"text":...}, {"id":"back"} or {"id":"stop"}. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,11 +104,11 @@ static lv_obj_t *frame(const cJSON *j)
     lv_obj_set_pos(head, 120, 84);
     lv_obj_t *state = label(page, str(j, "status"), small_font, MUTED);
     lv_obj_align(state, LV_ALIGN_TOP_RIGHT, -120, 84);
-    if (yes(j, "back")) {
+    if (yes(j, "back") || yes(j, "stop")) {
         lv_obj_t *b = box(page, 240, 112, CARD, 56);
         lv_obj_set_pos(b, 120, SCREEN_H - 112 - 100);
-        lv_obj_center(label(b, "返回", text_font, FG));
-        on_tap(b, "back");
+        lv_obj_center(label(b, yes(j, "back") ? "返回" : "停下", text_font, FG));
+        on_tap(b, yes(j, "back") ? "back" : "stop");
     }
     lv_obj_t *column = box(page, COLUMN, SCREEN_H - 200 - 60, BG, 0);
     lv_obj_set_style_bg_opa(column, LV_OPA_TRANSP, 0);
