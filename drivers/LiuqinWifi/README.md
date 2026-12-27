@@ -29,7 +29,8 @@ On the tablet it joined a WPA2 network in 0.3 s (2026-12-26, start 15): 5 GHz,
 
 ## AWDL (AirDrop)
 
-On by default, off with `awdl=0`. Not tried on the tablet yet.
+On by default, off with `awdl=0`. In start 28 `awdl0` came up but nothing used it: the kernel ran a stand-in for macOS's `wifip2pd`,
+because it takes `awdl=1` from the boot arguments and only our driver had the default. It is a built-in argument now; not tried yet.
 
 Its peers are in no network, and the chip hands frames of a foreign BSSID to the
 host only in the ring its receive errors go to. With AWDL on,

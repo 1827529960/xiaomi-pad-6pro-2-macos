@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// The tablet's own readings for a status display (ErhaiStatus in the menu bar, status/profile.json5), which macOS has no interface
+// The tablet's own readings for a status display (MiPadTools in the menu bar, status/profile.json5), which macOS has no interface
 // for on this board: an IOService without hardware of its own. Nothing here runs on a timer: a read of a property brings all of them
 // up to date first, at most twice a second, so that it costs nothing while nobody looks.
 //
