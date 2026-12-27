@@ -44,9 +44,11 @@ adb shell su -c 'cat /proc/cmdline /proc/bootconfig' | tr ' ' '\n' | grep m81
 
 ## 安装
 
-### 1. 让平板进入 fastboot
+### 1. 准备好电脑，让平板进入 fastboot
 
-平板关机，同时按住 **音量下 + 电源**，看到 fastboot 字样后松手，用数据线接上电脑。在电脑上核对：
+把 Platform-Tools 解压，把 `installer.img` 放进解压出来的 `platform-tools` 文件夹，在这个文件夹里打开终端：Windows 在文件夹的地址栏输入 `powershell` 按回车；macOS 和 Linux 在终端里 `cd` 过去。下面的命令都在这里运行，Windows PowerShell 把 `fastboot` 写成 `.\fastboot`，macOS 和 Linux 写成 `./fastboot`。
+
+平板关机，同时按住 **音量下 + 电源**，看到 fastboot 字样后松手，用数据线接上电脑。核对：
 
 ```sh
 fastboot devices
@@ -66,15 +68,15 @@ Windows 上看不到序列号，多半是没有驱动：在设备管理器里给
 
 ### 2. 启动安装程序
 
-在放 `installer.img` 的文件夹里运行：
-
 ```sh
 fastboot boot installer.img
 ```
 
-它只在内存里运行，这一步什么都不写。十几秒后平板出现“你想做什么？”。之后可以拔掉数据线，换上充电器。电脑的事到这里就做完了。
+它只在内存里运行，这一步什么都不写。半分钟左右平板出现“你想做什么？”。之后可以拔掉数据线，换上充电器。电脑的事到这里就做完了。
 
 ### 3. 在平板上操作
+
+<img src="images/installer.png" alt="安装程序的四个页面：你想做什么、给安卓留多少空间、连接 Wi-Fi、正在安装" width="100%">
 
 | 页面 | 做什么 |
 | --- | --- |
@@ -102,10 +104,12 @@ fastboot boot installer.img
 
 开机先出现选择页：
 
-- 不碰它，8 秒后进 macOS
-- **音量上**：macOS；**音量下**：安卓；**电源键**：“安装与更新”
+<img src="images/start-page.png" alt="开机选择页：macOS、Android、安装与更新" width="70%">
 
-选择页只认按键，不认触摸。关机充电时直接交给安卓显示充电画面。
+- 不碰它，8 秒后进 macOS
+- 长按约 1 秒：**音量上**进 macOS，**音量下**进安卓，**电源键**进“安装与更新”
+
+选择页只认按键，不认触摸。开机时一直按着的键不算，先松开再按。关机充电时直接交给安卓显示充电画面。
 
 小米原来的“按住音量下 + 电源进 fastboot”不受影响，任何时候都能用。
 
@@ -145,7 +149,7 @@ fastboot boot installer.img
 
 更新只换启动部分，需要时也换系统；你的文件、软件、设置、账户和密码都不动，安卓也不动。两种方法：
 
-**在平板上**：开机时按电源键选“安装与更新” → 检查更新 → 下载并更新。它从本仓库的 Release 下载。
+**在平板上**：在开机的选择页长按电源键进“安装与更新” → 检查更新 → 下载并更新。它从本仓库的 Release 下载。
 
 **用电脑**：下载新的 `installer.img`，平板进 fastboot，运行 `fastboot boot installer.img`，点“更新 macOS”。
 
