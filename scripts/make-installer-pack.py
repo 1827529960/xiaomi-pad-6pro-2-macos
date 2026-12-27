@@ -85,13 +85,13 @@ def main():
     url = args.ipsw
     if not url.startswith('https://updates.cdn-apple.com/'):
         raise SystemExit(f'not an address of Apple: {url}')
-    web = Web(url)
-    archive = zipfile.ZipFile(io.BufferedReader(web, 1 << 20))
+    other = Web(url)     # the archive's reader keeps its own place
+    archive = zipfile.ZipFile(io.BufferedReader(Web(url), 1 << 20))
 
     def member(name):
         info = archive.getinfo(name)
-        web.seek(info.header_offset)
-        head = web.read(30)
+        other.seek(info.header_offset)
+        head = other.read(30)
         return dict(member=name, start=info.header_offset + 30 + sum(struct.unpack_from('<HH', head, 26)), size=info.compress_size, method=info.compress_type)
 
     names = archive.namelist()

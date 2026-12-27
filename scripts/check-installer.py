@@ -317,7 +317,8 @@ def systems(folder, core, seeds):
     one.close()
     good = Apple.image
     for window in pack['windows']:
-        for where in (60, 200, window['source']['size'] // 2, window['source']['size'] - 5):
+        # not the end of the packed one: there it is zeros, and a damaged length or distance between zeros gives the same zeros
+        for where in (60, 200, *([] if window['name'] == 'App' else [window['source']['size'] // 2, window['source']['size'] - 5])):
             bad = bytearray(good)
             bad[window['source']['start'] + where] ^= 4
             Apple.image = bytes(bad)
