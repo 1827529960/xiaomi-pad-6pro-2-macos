@@ -26,3 +26,4 @@
 0025-nir-deref-Read-a-word-of-a-vector-of-three-halves.patch
 0026-tu-Draw-with-packets-from-memory.patch
 0027-tu-Draw-with-packets-from-memory-on-A7XX.patch
+0028-ir3-Go-on-after-a-block-that-is-jumped-over-went.patch
