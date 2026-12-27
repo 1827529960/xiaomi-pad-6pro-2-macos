@@ -3,6 +3,7 @@
 // accelerator and gives Metal the device its initializer returns.
 #import "Device.h"
 
+#include <dlfcn.h>
 #include <os/log.h>
 #include <stdlib.h>
 
@@ -20,6 +21,19 @@ void keepSurfacesPlain() {
     CFPreferencesSetAppValue(CFSTR("CAEnableIOSurfaceCompression"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
 }
 
+// While Core Animation compiles the shader a layer needs, it draws with a general one that serves all layers. Apple's libraries have that one
+// compiled for Apple's GPUs. Here it is half a megabyte of code that takes ten seconds, in which the window system or the program stands
+// still, and a special one takes 20 ms: Core Animation is told to wait for those. Asked by name, since the numbers change with the system.
+void drawWithSpecialShaders() {
+    auto *nameOf = reinterpret_cast<const char *(*)(uint32_t)>(dlsym(RTLD_DEFAULT, "CAGetDebugOptionEnvVariableName"));
+    auto *set = reinterpret_cast<void (*)(uint32_t, bool)>(dlsym(RTLD_DEFAULT, "CASetDebugOption"));
+    if (!nameOf || !set) return;                           // a program without Core Animation
+    const char *name;
+    for (uint32_t option = 0; (name = nameOf(option)); ++option)
+        if (!strcmp(name, "CA_DISABLE_GENERIC_SHADERS")) return set(option, true);
+    os_log_error(OS_LOG_DEFAULT, "Adreno Metal: Core Animation has no switch for its general shaders");
+}
+
 }  // namespace
 
 @implementation TurnipMetalDevice
@@ -30,6 +44,7 @@ void keepSurfacesPlain() {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         keepSurfacesPlain();
+        drawWithSpecialShaders();
         device = [[AdrenoDevice alloc] initWithAccelerator:port];
         if (!device) os_log_error(OS_LOG_DEFAULT, "Adreno Metal: no device in %{public}s", getprogname());
         else if (!strcmp(getprogname(), "WindowServer")) startThread("adreno-screen", [gpu = device->_gpu] { 
