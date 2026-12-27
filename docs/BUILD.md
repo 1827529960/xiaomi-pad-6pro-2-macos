@@ -21,7 +21,7 @@ cd source
 | `scripts/build-mac.sh images` | 从 Apple 下载 macOS 27.3（26C5035r）的系统文件并解密，约 14 GB |
 | `scripts/build-mac.sh driver` | 编译显卡驱动 |
 | `scripts/build-mac.sh system` | 做系统镜像 `first-start/userdata-root.simg` 和它的校验表，约 17 GB |
-| `scripts/build-mac.sh pack 0.1.0` | 做安装包里和 macOS 有关的部分 `pack/0.1.0` |
+| `scripts/build-mac.sh pack 0.1.2` | 做安装包里和 macOS 有关的部分 `pack/0.1.2` |
 | `scripts/build-mac.sh account` | 只有从 Mac 启动才要：平板的账户，默认 `admin` / `admin`，想自己定就用 `account custom` |
 | `scripts/build-mac.sh boot 名字` | 只有从 Mac 启动才要：启动镜像 `first-start/boot-名字.img` |
 
@@ -36,7 +36,7 @@ cd source
 第二步在 Linux 上（x86-64 或 arm64），把它和安装环境放到一起。需要 Python 3.11 以上和 `fontTools`、`gcc-aarch64-linux-gnu`、`clang`、`lld`、`llvm`、`device-tree-compiler`、`zstd`、`dpkg`：
 
 ```sh
-python3 scripts/build-installer.py --pack pack/0.1.0 --edk2 UniXNU/out/feeds/mu_basecore-8f10084c installer.img
+python3 scripts/build-installer.py --pack pack/0.1.2 --edk2 UniXNU/out/feeds/mu_basecore-8f10084c installer.img
 ```
 
 它下载 `installer/inputs.toml` 里固定的文件并核对 SHA-256：Linux 内核、设备树和固件来自 [小米平板 6 Pro 的 Ubuntu 项目](https://github.com/yzddmr6/xiaomipad-6pro-mainline)的 `installer.img`，Python、OpenSSL 和 Wi‑Fi 工具来自 Ubuntu，界面用 LVGL。得到 `installer.img` 和 `installer.json`，两个文件一起放进 Release，平板上的“检查更新”找的就是它们。
@@ -55,7 +55,7 @@ python3 scripts/build-installer.py --pack pack/0.1.0 --edk2 UniXNU/out/feeds/mu_
 
 | 命令 | 查什么 |
 | --- | --- |
-| `scripts/check-installer.py --core UniXNU --seed pack/0.1.0/seed` | 分区表（含损坏的和不认识的）、断线续传、文件损坏、每一种大小的数据卷；用内核自己的代码读结果 |
+| `scripts/check-installer.py --core UniXNU --seed pack/0.1.2/seed` | 分区表（含损坏的和不认识的）、断线续传、文件损坏、每一种大小的数据卷；用内核自己的代码读结果 |
 | `scripts/check-start-stage.py`、`scripts/check-start-menu.py` | 选择页在 QEMU 里启动三种系统，按键的各种顺序 |
 | `scripts/check-installer-vm.py installer.img …` | 整个 `installer.img` 在一台虚拟平板里：点触屏安装、中途断电、继续、从选择页进安装程序、联网更新、恢复安卓。约 8 分钟 |
 
