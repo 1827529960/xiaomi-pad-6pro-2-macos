@@ -180,7 +180,7 @@ def pack_of(image, plains, key):
     """The installer's description of a system with these windows, laid out like UniXNU's userdata step does."""
     windows, at, ipsw, objects = [], MIB, bytearray(os.urandom(777)), []
     for name, (plain, kind) in plains.items():
-        source = archive_of(plain, key, 256 * 1024, 16) if kind == 'aea' else plain
+        source = archive_of(plain, key, 256 * 1024, 16) if kind == 'aea' else zlib.compress(plain, 6, -15) if kind == 'deflate' else plain
         windows.append(dict(name=name, offset=at, size=len(plain), sha256=hashlib.sha256(plain).hexdigest(),
                             source=dict(kind=kind, start=len(ipsw), size=len(source))))
         ipsw += source + os.urandom(333)
@@ -258,7 +258,7 @@ def systems(folder, core, seeds):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     rng, key = random.Random(5), os.urandom(32)
     plains = {'OS': (b''.join(rng.randbytes(3000) + bytes(5192) for _ in range(6000)) + rng.randbytes(1024), 'aea'),
-              'SystemOS': (rng.randbytes(9 * MIB), 'aea'), 'App': (rng.randbytes(5 * MIB + 512), 'raw')}
+              'SystemOS': (rng.randbytes(9 * MIB), 'aea'), 'App': (rng.randbytes(3 * MIB) + bytes(2 * MIB + 512), 'deflate')}
     pack, manifest, Apple.image = pack_of(f'http://127.0.0.1:{server.server_port}/ipsw', plains, key)
     path = folder / 'disk.img'
     factory(path)
@@ -316,7 +316,7 @@ def systems(folder, core, seeds):
     refused(one.check, 'a block that changed on the storage was not found')
     one.close()
     good = Apple.image
-    for window in pack['windows'][:2]:
+    for window in pack['windows']:
         for where in (60, 200, window['source']['size'] // 2, window['source']['size'] - 5):
             bad = bytearray(good)
             bad[window['source']['start'] + where] ^= 4

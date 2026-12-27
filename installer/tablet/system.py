@@ -97,8 +97,8 @@ class System:
                 self.fetched += count
                 self.report('download', min(self.fetched, total), total)
             table = bytearray(window['table']['size'])
-            if source['kind'] == 'raw':
-                self._raw(window, table, progress)
+            if source['kind'] in ('raw', 'deflate'):
+                self._plain(window, table, progress)
             else:
                 self._archive(window, table, begun, done_windows, progress)
             need(hashlib.sha256(table).hexdigest() == window['table']['sha256'], f'the system image {window["name"]} is not the expected one')
@@ -115,16 +115,23 @@ class System:
                 hashlib.sha256(view[at:at + BLOCK]).digest() for at in range(0, len(plain), BLOCK))
         return put
 
-    def _raw(self, window, table, progress):
-        source, put, at = window['source'], self._put(window, table), 0
-        need(source['size'] == window['size'], 'a system image has the wrong size')
+    def _plain(self, window, table, progress):
+        source, put, at, rest = window['source'], self._put(window, table), 0, bytearray()
+        unpack = zlib.decompressobj(-15).decompress if source['kind'] == 'deflate' else bytes
         stream = self.stream(source['start'], source['size'], progress)
         try:
-            while data := stream.read(4 * MIB):
-                put(at, data)
-                at += len(data)
+            while data := stream.read(MIB):
+                rest += unpack(data)
+                whole = len(rest) // BLOCK * BLOCK
+                put(at, bytes(rest[:whole]))
+                at += whole
+                del rest[:whole]
+            put(at, bytes(rest))
+        except zlib.error as error:
+            raise apple.Invalid('a system image is damaged') from error
         finally:
             stream.close()
+        need(at + len(rest) == window['size'], 'a system image has the wrong size')
 
     def _archive(self, window, table, begun, done_windows, progress):
         source, put = window['source'], self._put(window, table)

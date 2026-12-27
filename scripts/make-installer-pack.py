@@ -116,9 +116,10 @@ def main():
         raise SystemExit(f'none of the {len(paths)} sets of system images in the IPSW is the one of this build')
     for name in ('OS', 'SystemOS', 'App'):
         window, table, source = layout[name], tables[name], member(chosen[name])
-        if source.pop('method') != 0:
-            raise SystemExit(f'{name} is compressed in the IPSW')
-        source['kind'] = 'aea' if chosen[name].endswith('.aea') else 'raw'
+        archived, packed = chosen[name].endswith('.aea'), source.pop('method')
+        if packed not in ((0,) if archived else (0, 8)):
+            raise SystemExit(f'{name} is packed in the IPSW in a way the installer does not know')
+        source['kind'] = 'aea' if archived else 'deflate' if packed else 'raw'
         windows.append(dict(name=name, offset=window['offset'], size=window['size'], source=source,
                             table=dict(offset=table['offset'], size=table['size'], sha256=table['sha256'])))
     if sha(manifest) != root['manifest_sha256']:
