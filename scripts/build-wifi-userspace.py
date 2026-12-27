@@ -68,6 +68,13 @@ job = {'Label': 'org.unixnu.wifi.supplicant',
 quiet = {'Label': 'org.unixnu.disabled-jobs', 'ProgramArguments': ['/bin/launchctl', 'disable', 'system/com.apple.prngseedd'],
          'RunAtLoad': True, 'UserName': 'root'}
 (out / 'daemons/LaunchDaemons/org.unixnu.disabled-jobs.plist').write_bytes(plistlib.dumps(quiet))
+# With pairing codes on, macOS 27 lists a device of the same Apple Account in AirDrop only through Apple's registration of devices. Off,
+# unless the owner has set it: from yzddmr6/onepluspad-2pro-macos (image/project-links.sh).
+codes = '/Library/Preferences/com.apple.Sharing PINPairingAirDrop'
+airdrop = {'Label': 'org.unixnu.airdrop-codes', 'ProgramArguments': [
+               '/bin/sh', '-c', f'/usr/bin/defaults read {codes} >/dev/null 2>&1 || /usr/bin/defaults write {codes} -bool false'],
+           'RunAtLoad': True, 'UserName': 'root'}
+(out / 'daemons/LaunchDaemons/org.unixnu.airdrop-codes.plist').write_bytes(plistlib.dumps(airdrop))
 liuqin_osk.stage(out, out / 'bin', out / 'daemons', args.page_size)
 turnip = os.environ.get('LIUQIN_TURNIP_METAL')
 shutil.rmtree(out / 'firmware', ignore_errors=True)
