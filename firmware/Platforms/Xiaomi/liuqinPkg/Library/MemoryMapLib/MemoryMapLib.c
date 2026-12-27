@@ -22,7 +22,12 @@ gMemoryDescriptor[] = {
   {"AOP",                 0x80800000,  0x000A0000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
   {"SMEM",                0x80900000,  0x00200000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
   {"CUCP FW",             0x80B00000,  0x00100000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
-  {"PIL Reserved",        0x85200000,  0x1C200000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
+  // The regions marked "HLOS" are the ones this tablet's Android lists as System RAM in /proc/iomem: memory that
+  // the hypervisor and the secure world leave to the operating system. The one at 0x8BC00000 is the modem's, which a Wi-Fi tablet
+  // has none of. Everything that a processor of the chip runs from, the firmware and the panel's picture stay reserved.
+  {"PIL Reserved",        0x85200000,  0x06A00000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
+  {"HLOS Modem",          0x8BC00000,  0x13200000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  {"PIL Reserved 2",      0x9EE00000,  0x02600000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
   {"Display Demura",      0xA1400000,  0x02B00000,  AddMem,    MEM_RES,      SYS_MEM_CAP,       Reserv,     WRITE_THROUGH_XN},
   {"DBI Dump",            0xA6000000,  0x00F00000,  NoHob,     MMAP_IO,      INITIALIZED,       Conv,       UNCACHED_UNBUFFERED_XN},
   {"FD Reserved",         0xA7000000,  0x00100000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       BsData,     WRITE_BACK},
@@ -38,22 +43,23 @@ gMemoryDescriptor[] = {
   {"UEFI RESV",           0xA7ED9000,  0x00127000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       BsData,     WRITE_BACK_XN},
   {"Kernel",              0xA8000000,  0x10000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
   {"Display Reserved",    0xB8000000,  0x02B00000,  AddMem,    MEM_RES,      SYS_MEM_CAP,       Reserv,     WRITE_THROUGH_XN},
-  {"OEM VM",              0xBB000000,  0x05000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
-  {"MTE Reserved",        0xC0000000,  0x20000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
-  {"VM PIL",              0xE0000000,  0x05700000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
+  {"HLOS Middle",         0xBB000000,  0x25000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  {"VM PIL",              0xE0000000,  0x00B00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
+  {"HLOS Trusted UI",     0xE0B00000,  0x04A00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  {"VM Rings",            0xE5500000,  0x00200000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
+  {"HLOS Low",            0xE5700000,  0x03100000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
   {"TZ STATS",            0xE8800000,  0x01000000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
   {"QTEE",                0xE9B00000,  0x00500000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
   {"TZApps Reserved",     0xEA000000,  0x07400000,  AddMem,    MEM_RES,      UNCACHEABLE,       Reserv,     UNCACHED_UNBUFFERED_XN},
+  {"HLOS High",           0xF1400000,  0x06C00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
   {"Audio DMA",           0xF8000000,  0x00100000,  AddMem,    MEM_RES,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
   {"DXE Heap",            0xF8100000,  0x07B00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
 
-  // High DRAM Regions (12GB Xiaomi Pad 6 Pro full high bank 0x800000000..0xA80000000 = 10.00 GiB):
-  // Place the 6.0 GiB managed window at the top (0x8E8000000..0xA80000000, +384 MiB headroom for
-  // UEFI top-down temp buffers during DarwinBoot) so DarwinWindowStart selects gPhysBase=0x8E8004000
-  // and all remaining high DRAM below gPhysBase (768 MiB + 2,686 MiB, span 3.62 GiB <= 4 GiB)
-  // is safely probed and adopted via darwinboot-memory-outside (~9.37 GiB / ~10.06 GB total).
-  {"DRAM High Low",       0x800000000, 0x30000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
-  {"HYP Reserved",        0x830000000, 0x10000000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
+  // High DRAM Regions (12GB Xiaomi Pad 6 Pro full high bank 0x800000000..0xA80000000 = 10.00 GiB): the kernel's window is this whole
+  // bank, with what is reserved in it as an excluded range. Android's System RAM ends at 0x8398FFFFF here and begins again at
+  // 0x840000000, but for 30 MiB at 0x839F00000 that stay with the reserved part.
+  {"DRAM High Low",       0x800000000, 0x39800000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  {"HYP Reserved",        0x839800000, 0x06800000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
   {"DRAM High Outside",   0x840000000, 0xA7E00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
   {"Window Split Guard",  0x8E7E00000, 0x00200000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
   {"DRAM High Main",      0x8E8000000, 0x198000000, AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},

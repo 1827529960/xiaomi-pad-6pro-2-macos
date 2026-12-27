@@ -44,3 +44,4 @@ liuqin-macos-inner-shareable.patch
 liuqin-macos-shared-auth-cache.patch
 liuqin-macos-kernel-options.patch
 liuqin-macos-swap-budget.patch
+liuqin-macos-outside-probe.patch
