@@ -22,7 +22,7 @@ extern "C" {volatile uint32_t native_dpu_stats[20];}
 extern "C" {volatile uint32_t native_dpu_pipes[54];}
 // dpu=2: VIG 0 and 1 at [10 * k]: source x/y, output size, output x/y, source address 1, unpack pattern, operation mode, UBWC control,
 // fetch configuration, address status; CTL 0 at [20]: top, start, fetch pipes active, interface flush, pipes active, layers active, interface
-// master; interfaces 1 and 2 at [27 + 2 * i]: tear check enable, autorefresh configuration.
+// master; interfaces 1 and 2 at [27 + 2 * i]: tear check enable, autorefresh configuration. It also logs whole blocks (dumpBlocks).
 // dpu=3 also writes each VIG pipe's current address back and flushes the two pipes on CTL 0 (the picture cannot change), to time the
 // latch: [31] flush before, [32] right after the write, [33] microseconds until the pipe bits clear (all ones: still set after 100 ms),
 // [34] flush at the end, [35] interface 1 frame count before, [36] after. Every level: [37] and [38] the horizontal sync control of interfaces
@@ -68,6 +68,31 @@ uint32_t framePeriodUs(volatile uint32_t *mdp, uint32_t intf) {
         IODelay(10);
     }
     return best;
+}
+
+// dpu=2: every register of the blocks this display goes through that is not zero, four to a line, so that a later driver starts from
+// what the boot loader set. Blocks and lengths are those Linux reads for its own dump (dpu_8_1_sm8450.h).
+constexpr struct {const char *name; uint32_t base, bytes;} kBlocks[] = {
+    {"top", 0x0, 0x494}, {"ctl0", 0x15000, 0x204}, {"ctl1", 0x16000, 0x204}, {"vig0", 0x4000, 0x32c}, {"vig1", 0x6000, 0x32c},
+    {"vig2", 0x8000, 0x32c}, {"vig3", 0xa000, 0x32c}, {"dma0", 0x24000, 0x32c}, {"dma1", 0x26000, 0x32c}, {"dma2", 0x28000, 0x32c},
+    {"dma3", 0x2a000, 0x32c}, {"lm0", 0x44000, 0x400}, {"lm1", 0x45000, 0x400}, {"dspp0", 0x54000, 0x1800}, {"dspp1", 0x56000, 0x1800},
+    {"merge0", 0x4e000, 0x8}, {"pp0", 0x69000, 0xe4}, {"pp1", 0x6a000, 0xe4}, {"dsc0", 0x80100, 0x9c}, {"dsc1", 0x80200, 0x9c},
+    {"intf1", 0x35000, 0x300}, {"intf2", 0x36000, 0x300},
+};
+void dumpBlocks(volatile uint32_t *mdp) {
+    for (const auto &block : kBlocks) {
+        unsigned lines = 0;
+        for (uint32_t at = 0; at < block.bytes; at += 16) {
+            uint32_t v[4] = {};
+            for (unsigned i = 0; i < 4 && at + 4 * i < block.bytes; ++i) v[i] = mdp[(block.base + at + 4 * i) / 4];
+            if (!(v[0] | v[1] | v[2] | v[3])) continue;
+            IOLog("sheng-dpu: %s+%03x %08x %08x %08x %08x\n", block.name, at, v[0], v[1], v[2], v[3]);
+            // The log over USB is slower than these reads.
+            if (++lines % 16 == 0) IOSleep(20);
+        }
+        IOSleep(20);
+    }
+    IOLog("sheng-dpu: blocks done\n");
 }
 
 void dpuThread(void *, wait_result_t) {
@@ -124,6 +149,7 @@ void dpuThread(void *, wait_result_t) {
         for (unsigned i = 0; i < 2; ++i) {
             native_dpu_more[27 + 2 * i] = rd(kIntf[i] + kTearCheck); native_dpu_more[28 + 2 * i] = rd(kIntf[i] + kAutorefresh);
         }
+        dumpBlocks(mdp);
     }
     if (gLevel >= 3) {
         native_dpu_more[35] = rd(kIntf[0] + kFrameCount);
