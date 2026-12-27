@@ -85,6 +85,21 @@ static const char d_awdl_rxcfg[] BDE_DC = "AWDL receive-ring test variant";
 SYSCTL_PROC(_kern, OID_AUTO, unixnu_awdl_rxcfg, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_ANYBODY | CTLFLAG_LOCKED,
             NULL, 0, unixnu_awdl_rxcfg, "I", d_awdl_rxcfg);
 
+// 1 makes the WiFi firmware stop as it does by itself, to see its reason read and the radio return (PongRecovery.c): the "wifi: firmware"
+// lines of kern.unixnu_wifi_log. Root only: `sudo sysctl kern.unixnu_wifi_crash_test=1`.
+extern int nw_wifi_crash_test(void) __attribute__((weak_import));
+static int unixnu_wifi_crash_test SYSCTL_HANDLER_ARGS {
+#pragma unused(arg1, arg2)
+  if (!&nw_wifi_crash_test) return ENOTSUP;
+  int value = 0;
+  const int result = sysctl_handle_int(oidp, &value, 0, req);
+  if (result || !req->newptr) return result;
+  return value == 1 ? nw_wifi_crash_test() : EINVAL;
+}
+static const char d_wifi_crash_test[] BDE_DC = "1 stops the WiFi firmware, as a test";
+SYSCTL_PROC(_kern, OID_AUTO, unixnu_wifi_crash_test, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED, NULL, 0, unixnu_wifi_crash_test, "I",
+            d_wifi_crash_test);
+
 // One frame of the touch thread (TouchProbe.cpp) as text: its counters, the fingers it tracks and the frame's difference from the
 // reference at every node (TouchDiagExport.h). The read asks for a snapshot and waits up to two seconds for the next frame; idle, the
 // controller sends one about every 1.5 s. Without one in that time the previous snapshot is returned with fresh=0, or ENOENT when

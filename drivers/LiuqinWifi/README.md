@@ -9,6 +9,7 @@ Wi-Fi of the Xiaomi Pad 6 Pro: a QCA6490 on the SM8475's PCIe port 0.
 | `ath11k/compat/`: what ath11k needs of Linux's headers | jcs66's port |
 | `WifiControlSocket.cpp`: the socket between the kernel and the supplicant | official UniXNU-sheng (`package/WifiProbe.cpp`) |
 | `ath11k/awdl/`: AWDL on this chip, as hooks into ath11k (`ath11k-awdl.patch`) and what they call | after Ath12kWifi's `tools/patches/ath12k-awdl-*.patch` |
+| `ath11k/recovery/`: the radio's restart after its firmware died, and the firmware's reason | this repository; the layout of the memory dump as yzddmr6/onepluspad-2pro-macos documents it |
 | AWDL itself | UniXNU/Ath12kWifi (`src/nw_awdl_*.c`) |
 | its interface awdl0 | `package/WifiAwdl.cpp` (official UniXNU-sheng) |
 | ath11k, MHI, mac80211, cfg80211 | Linux v7.0.14, pinned in `scripts/liuqin_wifi_sources.py`; not in this repository |
@@ -29,8 +30,11 @@ On the tablet it joined a WPA2 network in 0.3 s (2026-12-26, start 15): 5 GHz,
 
 ## AWDL (AirDrop)
 
-On by default, off with `awdl=0`. In start 28 `awdl0` came up but nothing used it: the kernel ran a stand-in for macOS's `wifip2pd`,
-because it takes `awdl=1` from the boot arguments and only our driver had the default. It is a built-in argument now; not tried yet.
+On by default, off with `awdl=0`. In start 29 AirDrop found the tablet and opened its connection: 1907 data frames came in and
+630 went out within 2.5 s, then the chip's firmware died. The bridge keeps at most 3 to 12 frames in the firmware's hands, by the
+completions it is told of. It was told of none: the hook read the frame's interface after ath11k had cleared that memory for the
+status, and without completions the bridge does not limit anything. The hook comes first now. Whether that was what killed the
+firmware is not known; its own reason will be in the log if it happens again (below).
 
 Its peers are in no network, and the chip hands frames of a foreign BSSID to the
 host only in the ring its receive errors go to. With AWDL on,
@@ -42,6 +46,16 @@ from its own access point only.
 `sysctl kern.unixnu_wifi_log` has the counters ("awdl: md" and the lines around
 it), `kern.unixnu_awdl_rxcfg` picks other ways to receive without a new image:
 its bits are explained in `package/BootDiagExport.c`.
+
+## When the firmware dies
+
+ath11k's own reset needs two threads that wait for each other, and Ath12kWifi has one: in start 29 Wi-Fi was gone until the next
+start. `PongRecovery.c` does it in one: every command fails at once from the moment of the crash, the firmware's reason is read
+from its memory dump into the log, the chip is switched off and on, and mac80211 is restarted when the new firmware runs. Three
+deaths in a row are answered at once, further ones after a pause of 30 s. Not run on the tablet yet.
+
+`sudo sysctl kern.unixnu_wifi_crash_test=1` makes the firmware stop, to see all of that happen.
+`scripts/check-wifi-recovery.py` checks the reading of the dump and the order of the steps on the host.
 
 Licensed under BSD-2-Clause-Patent (see `LICENSE`). The Linux sources are
 BSD-3-Clause-Clear (ath11k) and GPL-2.0 (MHI, mac80211, cfg80211 and headers): an image built with

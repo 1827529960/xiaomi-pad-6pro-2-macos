@@ -1,0 +1,43 @@
+--- a/mac.c
++++ b/mac.c
+@@ -8683,7 +8683,8 @@
+ 	int ret = 0;
+ 
+ 	time_left = wait_event_timeout(ar->dp.tx_empty_waitq,
+-				       (atomic_read(&ar->dp.num_tx_pending) == 0),
++				       (atomic_read(&ar->dp.num_tx_pending) == 0) ||
++				       test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags),
+ 				       ATH11K_FLUSH_TIMEOUT);
+ 	if (time_left == 0) {
+ 		ath11k_warn(ar->ab, "failed to flush transmit queue, data pkts pending %d\n",
+@@ -8692,7 +8693,8 @@
+ 	}
+ 
+ 	time_left = wait_event_timeout(ar->txmgmt_empty_waitq,
+-				       (atomic_read(&ar->num_pending_mgmt_tx) == 0),
++				       (atomic_read(&ar->num_pending_mgmt_tx) == 0) ||
++				       test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags),
+ 				       ATH11K_FLUSH_TIMEOUT);
+ 	if (time_left == 0) {
+ 		ath11k_warn(ar->ab, "failed to flush mgmt transmit queue, mgmt pkts pending %d\n",
+--- a/mhi.c
++++ b/mhi.c
+@@ -16,6 +16,7 @@
+ #include "mhi.h"
+ #include "pci.h"
+ #include "pcic.h"
++#include "pong_recovery.h"
+ 
+ #define MHI_TIMEOUT_DEFAULT_MS	20000
+ #define RDDM_DUMP_SIZE	0x420000
+@@ -282,8 +283,9 @@
+ 			break;
+ 		}
+ 
++		/* Not ath11k_core_reset(), which needs a second thread. */
+ 		if (!(test_bit(ATH11K_FLAG_UNREGISTERING, &ab->dev_flags)))
+-			queue_work(ab->workqueue_aux, &ab->reset_work);
++			pong_recovery_firmware_died(ab);
+ 
+ 		break;
+ 	default:

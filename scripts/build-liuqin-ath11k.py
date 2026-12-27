@@ -394,14 +394,15 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     (gen / 'wmi.c').unlink()
     (gen / 'wmi.c').write_text(wmi_src)
 
-    # AWDL, the peer-to-peer link of AirDrop: hooks into the sources as prepared above, and what they call (*.inc).
-    awdl = device / 'drivers/LiuqinWifi/ath11k/awdl'
-    hooks = awdl / 'ath11k-awdl.patch'
-    for name in re.findall(r'^\+\+\+ b/(\S+)$', hooks.read_text(), re.M):
-        content = (gen / name).read_text()
-        (gen / name).unlink()
-        (gen / name).write_text(content)
-    subprocess.run(['patch', '-s', '-p1', '-F', '0', '-i', str(hooks)], cwd=gen, check=True)
+    # Hooks into the sources as prepared above, and what they call: AWDL, the peer-to-peer link of AirDrop (*.inc), then the radio's
+    # restart after its firmware died (PongRecovery.c).
+    additions = [device / 'drivers/LiuqinWifi/ath11k' / name for name in ('awdl', 'recovery')]
+    for hooks in (additions[0] / 'ath11k-awdl.patch', additions[1] / 'ath11k-recovery.patch'):
+        for name in re.findall(r'^\+\+\+ b/(\S+)$', hooks.read_text(), re.M):
+            content = (gen / name).read_text()
+            (gen / name).unlink()
+            (gen / name).write_text(content)
+        subprocess.run(['patch', '-s', '-p1', '-F', '0', '-i', str(hooks)], cwd=gen, check=True)
 
     mhi = out / 'mhi'
     mhi.mkdir(exist_ok=True)
@@ -433,11 +434,12 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     ]
     includes = ['-I', str(shared / 'shim/include'), '-I', str(shared / 'include'), '-I', str(shared / 'out/pinned'),
                 '-I', str(shared / 'src'), '-I', str(shared / 'out')]
-    driver = ['-DCONFIG_ATH11K_PCI=1', '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(gen), '-I', str(awdl), '-I', str(out),
-              '-I', str(source.parent)]
+    driver = ['-DCONFIG_ATH11K_PCI=1', '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(gen),
+              *[option for directory in additions for option in ('-I', str(directory))], '-I', str(out), '-I', str(source.parent)]
     ath = 'core hal hal_tx hal_rx wmi mac reg htc qmi dp dp_tx dp_rx ce peer dbring hw pcic fw p2p mhi pci'.split()
     jobs = [(gen / (n + '.c'), out / ('ath11k_' + n + '.o'), driver) for n in ath]
-    jobs += [(device / 'drivers/LiuqinWifi/ath11k/PongAth11k.c', out / 'PongAth11k.o', driver)]
+    jobs += [(device / 'drivers/LiuqinWifi/ath11k' / name, out / (Path(name).stem + '.o'), driver)
+             for name in ('PongAth11k.c', 'recovery/PongRecovery.c')]
     jobs += general_jobs(shared, mhi, out)
 
     def compile_one(job):

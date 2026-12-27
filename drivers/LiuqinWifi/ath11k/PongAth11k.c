@@ -13,6 +13,7 @@
 #include "core.h"
 #include "debug.h"
 #include "peer.h"
+#include "pong_recovery.h"
 #include <linux/mhi.h>
 
 int pong_ath11k_pci_init(void);
@@ -174,7 +175,9 @@ int nw_wifi_step(void)
 {
     static unsigned last_frames;
     static u64 next_look;
-    nw_wifi_control_poll(); lx_pump(); nw_mainline_run();
+    nw_wifi_control_poll(); lx_pump();
+    pong_recovery_step(g_hw ? ((struct ath11k *)g_hw->priv)->ab : NULL);
+    nw_mainline_run();
     if (g_hw && lx_now_ms() >= next_look) {
         next_look = lx_now_ms() + 1000;
         char link[128]; nw_wifi_link_state(link, sizeof link);

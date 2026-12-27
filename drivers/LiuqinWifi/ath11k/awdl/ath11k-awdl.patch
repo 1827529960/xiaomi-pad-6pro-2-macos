@@ -300,17 +300,18 @@
  	if (ret) {
  		ath11k_warn(ar->ab,
  			    "failed to submit WMI_MGMT_TX_SEND_CMDID cmd\n");
-@@ -6030,6 +6059,9 @@
- 			info->status.ack_signal = tx_compl_param->ack_rssi;
- 	}
+@@ -6018,6 +6047,10 @@
+ 	skb_cb = ATH11K_SKB_CB(msdu);
+ 	dma_unmap_single(ar->ab->dev, skb_cb->paddr, msdu->len, DMA_TO_DEVICE);
  
++	/* Before the status takes the place of skb_cb. */
 +	if (skb_cb->vif && skb_cb->vif->type == NL80211_IFTYPE_P2P_DEVICE)
 +		nw_awdl_mgmt_tx_compl_hook(tx_compl_param->status, msdu->data, msdu->len);
 +
- 	ieee80211_tx_status_irqsafe(ar->hw, msdu);
- 
- 	num_mgmt = atomic_dec_if_positive(&ar->num_pending_mgmt_tx);
-@@ -6112,11 +6144,16 @@
+ 	info = IEEE80211_SKB_CB(msdu);
+ 	memset(&info->status, 0, sizeof(info->status));
+ 	info->status.rates[0].idx = -1;
+@@ -6112,11 +6145,16 @@
  			    ath11k_scan_state_str(ar->scan.state),
  			    ar->scan.state);
  		break;
@@ -328,7 +329,7 @@
  }
  
  static void ath11k_wmi_event_scan_completed(struct ath11k *ar)
-@@ -6139,10 +6176,15 @@
+@@ -6139,10 +6177,15 @@
  			    ar->scan.state);
  		break;
  	case ATH11K_SCAN_RUNNING:
@@ -345,7 +346,7 @@
  }
  
  static void ath11k_wmi_event_scan_bss_chan(struct ath11k *ar)
-@@ -6177,8 +6219,10 @@
+@@ -6177,8 +6220,10 @@
  	case ATH11K_SCAN_RUNNING:
  	case ATH11K_SCAN_ABORTING:
  		ar->scan_channel = ieee80211_get_channel(ar->hw->wiphy, freq);
@@ -357,7 +358,7 @@
  		break;
  	}
  }
-@@ -7710,6 +7754,12 @@
+@@ -7710,6 +7755,12 @@
  		   status->freq, status->band, status->signal,
  		   status->rate_idx);
  
@@ -370,7 +371,7 @@
  	ieee80211_rx_ni(ar->hw, skb);
  
  exit:
-@@ -7745,6 +7795,38 @@
+@@ -7745,6 +7796,38 @@
  	rcu_read_unlock();
  }
  
@@ -409,7 +410,7 @@
  static struct ath11k *ath11k_get_ar_on_scan_state(struct ath11k_base *ab,
  						  u32 vdev_id,
  						  enum ath11k_scan_state state)
-@@ -8943,6 +9025,9 @@
+@@ -8943,6 +9026,9 @@
  	case WMI_MGMT_TX_COMPLETION_EVENTID:
  		ath11k_mgmt_tx_compl_event(ab, skb);
  		break;
