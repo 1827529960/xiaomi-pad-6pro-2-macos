@@ -1,0 +1,40 @@
+## SPDX-License-Identifier: BSD-2-Clause-Patent
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = BootScreenDxe
+  FILE_GUID                      = 5E0B7A44-0C3D-4B7F-9C52-6D1F3A8E2B17
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = BootScreenDxeEntry
+
+[Sources]
+  BootScreen.h
+  BootScreenArt.h
+  BootScreenDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  SiliciumPkg/SiliciumPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  FrameBufferBltLib
+  MemoryAllocationLib
+  MemoryMapHelperLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[FixedPcd]
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferWidth
+  gSiliciumPkgTokenSpaceGuid.PcdFrameBufferHeight
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid                ## CONSUMES
+
+[Depex]
+  TRUE

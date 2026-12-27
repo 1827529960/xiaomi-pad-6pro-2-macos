@@ -184,6 +184,16 @@ if [ "$DRY_RUN" = 0 ]; then
       exit 1
     fi
   done
+  # The kernel's loader, a submodule as well.
+  for patch in "$DEVICE"/patches/darwinboot/*.patch; do
+    [ -f "$patch" ] || continue
+    if git -C "$ROOT/drivers/DarwinBoot" apply --check "$patch" >/dev/null 2>&1; then
+      git -C "$ROOT/drivers/DarwinBoot" apply "$patch"
+    elif ! git -C "$ROOT/drivers/DarwinBoot" apply --reverse --check "$patch" >/dev/null 2>&1; then
+      echo "error: DarwinBoot patch does not apply cleanly: $patch" >&2
+      exit 1
+    fi
+  done
 fi
 
 RELEASE_ARGS=(release -D "$DEVICE" --os "$OS_ARG" --gpu-backend "$GPU_BACKEND")

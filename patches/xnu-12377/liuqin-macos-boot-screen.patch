@@ -1,0 +1,16 @@
+The kernel's progress bar is drawn along the panel's short side, which is the side of the picture on a tablet held landscape, and without
+a logo. With boot-screen=1 the display driver draws both (package/BootScreen.c), and the kernel's bar stays away.
+diff --git a/osfmk/console/video_console.c b/osfmk/console/video_console.c
+--- a/osfmk/console/video_console.c
++++ b/osfmk/console/video_console.c
+@@ -2486,6 +2486,10 @@
+ 	if (!vc_progress) {
+ 		return;
+ 	}
++	uint32_t own_screen = 0;
++	if (enable && PE_parse_boot_argn("boot-screen", &own_screen, sizeof(own_screen)) && own_screen) {
++		return;
++	}
+ 
+ #if defined(CONFIG_VC_PROGRESS_METER_SUPPORT)
+ 

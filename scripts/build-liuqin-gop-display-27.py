@@ -757,6 +757,10 @@ for stem in ('GeniI2c', 'Wn8030', 'QcomMdt', 'FatVolume', 'QcomSmem', 'QcomSmp2p
              'ShengBattmgr', 'ShengChargeAuth', 'ShengGpr', 'ShengAudioReach', 'LiuqinCs35l41', 'LiuqinScmLock'):
     compile_c(KITS / (stem + '.c'), board_dir / (stem + '.o'))
     board_objects.append(board_dir / (stem + '.o'))
+# The start screen, drawn by the same code in the firmware.
+BOOT_SCREEN = DEVICE / 'firmware/Platforms/Xiaomi/liuqinPkg/Drivers/BootScreenDxe'
+compile_c(KITS / 'BootScreen.c', board_dir / 'BootScreen.o', extra=('-I', str(BOOT_SCREEN)))
+board_objects.append(board_dir / 'BootScreen.o')
 # Hidden weak defaults for optional sheng diagnostic providers that liuqin does not select.
 # BootLog.c and BootDiagExport.c are built with different include contexts (osfmk vs BSD),
 # so each gets its own defaults object compiled with its matching kernel recipe.
@@ -1130,6 +1134,7 @@ sources = [
     KITS / 'DisplayTimingProbe.cpp',
     KITS / 'BoardClock.cpp',
     KITS / 'BoardClock.h',
+    KITS / 'BootScreen.c', BOOT_SCREEN / 'BootScreen.h', BOOT_SCREEN / 'BootScreenArt.h',
     KITS / 'AdspProbe.cpp',
     KITS / 'AdspFirmware.c',
     KITS / 'CrashReportLog.c',
