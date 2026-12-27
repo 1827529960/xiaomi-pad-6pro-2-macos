@@ -2,7 +2,7 @@
 
 The kernel side of a Metal driver that compiles Metal straight to Adreno instructions (the OnePlus Pad 2 Pro port's TurnipMetal), for `liuqin`'s Adreno 730.
 
-**Off by default; ran the desktop for the first time on 2026-12-27** (starts 20 and 21 in `reports/ram-starts.md`). `board.toml` still builds the `m2v` backend, and its driver gets the GPU unless the kernel has `gpu-turnip=1`. The user-space half is `userland/metal`; with that argument and an image packed without it, nothing draws.
+**It has drawn the desktop since start 21** (2026-12-27, `reports/ram-starts.md`), and the installer's image has it on: `scripts/build-mac.sh` adds `gpu-turnip=1` to every image it packs with TurnipMetal. Without that argument the `m2v` backend, which `board.toml` still builds, gets the GPU. The user-space half is `userland/metal`; with that argument and an image packed without it, nothing draws.
 
 - `core/`: buffers, surfaces, queues, events and recovery behind the calls of `gpu_abi.h`, from `drivers/soc/gpu/Sm8750Gpu/core` of [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) first at `c5dee36` (0.15.0), MIT. File names are kept, so a later version can be compared. From 0.17.0 (`8ba1bacd`): the windows OpenGL draws in (`GpuWindows.cpp`), and a hang that costs the program only the queue it was on. Not taken: two hardware rings with a switch between them, and each program's share of the GPU's time, which are written for the Adreno 830's command processor.
 - `kit/`: its page tables that take a table page when a map first needs one (`ArmSmmu4KPaged`), MIT.
@@ -38,7 +38,7 @@ The GPU says so itself when it stands still; a job that stopped halfway with not
 2. the program whose job the GPU stood in loses what that job's queue has, and is told; its other queues go on; the third time within a minute each it gets no more of the GPU, WindowServer excepted;
 3. registers, ring and CP are set up as at the start, the clocks compared again, and everybody else's jobs go back on the ring.
 
-GX stays powered all the while: the source and Linux turn it off with the GMU. The reset beneath the running GMU is the one of UniXNU's sheng (Adreno 740), which allows it with IFPC and ACD off, as they are here. If the bus does not get empty or the CP does not come back, every program's waits end, and only a restart helps. `gpu-turnip=2` tries the reset, with no job lost, between two runs of its test job ("GPU reset" with result 0 and step 7); start 20 passed it. **A job that really hangs has not been seen on this tablet.**
+GX stays powered all the while: the source and Linux turn it off with the GMU. The reset beneath the running GMU is the one of UniXNU's sheng (Adreno 740), which allows it with IFPC and ACD off, as they are here. If the bus does not get empty or the CP does not come back, every program's waits end, and only a restart helps. `gpu-turnip=2` tries the reset, with no job lost, between two runs of its test job ("GPU reset" with result 0 and step 7); start 20 passed it. In start 23 jobs really hung, 59 times in 51 s, at a packet the Adreno 730 does not know: each time the GPU was back within 1 ms, only the queue at fault lost its job and WindowServer went on. The packet is gone, and no hang was logged in starts 24 to 30.
 
 What differs from the source:
 

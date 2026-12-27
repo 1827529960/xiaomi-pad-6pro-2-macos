@@ -64,7 +64,7 @@ while [ $# -gt 0 ]; do
     --gpu-backend=*)
       GPU_BACKEND="${1#*=}"; shift ;;
     --ram)
-      [ $# -ge 2 ] || { echo "error: --ram requires 8gb" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "error: --ram requires 12gb" >&2; exit 2; }
       RAM_RAW="$2"; shift 2 ;;
     --ram=*)
       RAM_RAW="${1#*=}"; shift ;;

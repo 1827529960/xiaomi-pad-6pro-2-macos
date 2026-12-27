@@ -30,11 +30,12 @@ On the tablet it joined a WPA2 network in 0.3 s (2026-12-26, start 15): 5 GHz,
 
 ## AWDL (AirDrop)
 
-On by default, off with `awdl=0`. In start 29 AirDrop found the tablet and opened its connection: 1907 data frames came in and
-630 went out within 2.5 s, then the chip's firmware died. The bridge keeps at most 3 to 12 frames in the firmware's hands, by the
-completions it is told of. It was told of none: the hook read the frame's interface after ath11k had cleared that memory for the
-status, and without completions the bridge does not limit anything. The hook comes first now. Whether that was what killed the
-firmware is not known; its own reason will be in the log if it happens again (below).
+On by default, off with `awdl=0`. **Receiving works since start 32** (2026-12-27): photos and videos arrive whole, 89 MB in 34.8 s,
+and since start 33 they open in Photos at once. Sending from the tablet has not been confirmed.
+
+What stood in the way, one start after the other: the bridge was told of no completed frame and so put no limit on them, and the
+chip's firmware died (29); the control socket was closed when its queue was full, and the tablet left its network (30); receive
+buffers were put back under a radio that does not exist, and the kernel read address 0x70 (31). None of the three has come back.
 
 Its peers are in no network, and the chip hands frames of a foreign BSSID to the
 host only in the ring its receive errors go to. With AWDL on,
@@ -52,7 +53,8 @@ its bits are explained in `package/BootDiagExport.c`.
 ath11k's own reset needs two threads that wait for each other, and Ath12kWifi has one: in start 29 Wi-Fi was gone until the next
 start. `PongRecovery.c` does it in one: every command fails at once from the moment of the crash, the firmware's reason is read
 from its memory dump into the log, the chip is switched off and on, and mac80211 is restarted when the new firmware runs. Three
-deaths in a row are answered at once, further ones after a pause of 30 s. Not run on the tablet yet.
+deaths in a row are answered at once, further ones after a pause of 30 s. The firmware has not died since start 29, so this has not run on the
+tablet yet.
 
 `sudo sysctl kern.unixnu_wifi_crash_test=1` makes the firmware stop, to see all of that happen.
 `scripts/check-wifi-recovery.py` checks the reading of the dump and the order of the steps on the host.

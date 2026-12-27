@@ -2,7 +2,7 @@
 
 A Metal driver that compiles Metal straight to Adreno instructions, for `liuqin`'s Adreno 730: the user-space half of what `drivers/LiuqinGpu` is in the kernel.
 
-**Off by default; ran the desktop for the first time on 2026-12-27** (start 21 in `reports/ram-starts.md`). `board.toml` builds the `m2v` backend. This driver is loaded only with `gpu-turnip=1`, from an image that was packed with it (below).
+**It has drawn the desktop since start 21** (2026-12-27, `reports/ram-starts.md`) and is in the installer's image. It is loaded with `gpu-turnip=1`, which `scripts/build-mac.sh` adds, from an image that was packed with it (below); otherwise the `m2v` backend of `board.toml` draws.
 
 From [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos), `userland/metal` and `tests/metal`, first at `c5dee36` (0.15.0). Its [docs/METAL.en.md](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/c5dee36/docs/METAL.en.md) explains the design. File names are kept, so a later version can be compared.
 
@@ -46,7 +46,7 @@ python3 scripts/build-turnip-metal.py WORK
 - `tests/compiler/check_libraries.py`, on the Mac that built the driver: compiles every function of Metal libraries for the tablet's GPU. Of the 25,570 vertex, fragment and compute functions in macOS 27.3's libraries (`26C5035r`) 21,423 compile, all 33 of SkyLight's among them. The rest want tiles, ray tracing, instructions of newer Apple GPUs, or something the compiler service puts in before. For the libraries of macOS 26.5 the Adreno 830 gives the same answers but for 16 functions that build ray tracing structures. One function (`MIBox_Transpose` of MPSImage) fails Mesa's own check of its registers, on both GPUs.
 - `tests/driver_contract.py`, with the shared cache of macOS 27.3 (`26C5035r`) and the linked `TurnipMetal`: every method the system's Metal requires of the driver's objects is there, inherited, or refused by name, with the argument types the system uses, and everything the driver imports exists.
 - The rest of `tests/compiler` came along and was not run here.
-- `tests/conformance`: 201 cases for the tablet. Not run here.
+- `tests/conformance`: run on the tablet in start 29. Of 232 results 227 passed. One failure, a draw that reads what the draw before it wrote, was the missing blocks in the touch keyboard and in web icons; Mesa patch 0029 mends it, and the owner saw both drawn right in start 31. Of four in the SIMD-group operations three are real faults and not mended yet. Not run again since. Of 21 pictures compared with a Mac's, 20 were the same.
 
 ## Licences
 
