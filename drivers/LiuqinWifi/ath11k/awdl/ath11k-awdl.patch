@@ -1,0 +1,421 @@
+--- a/core.c
++++ b/core.c
+@@ -17,6 +17,7 @@
+ #include "debug.h"
+ #include "hif.h"
+ #include "wow.h"
++#include "pong_awdl.h"
+ #include "fw.h"
+ 
+ unsigned int ath11k_debug_mask;
+@@ -2379,6 +2380,7 @@
+ 
+ 	ar->num_created_vdevs = 0;
+ 	ar->allocated_vdev_map = 0;
++	pong_awdl_halt(ar);
+ 
+ 	ath11k_mac_scan_finish(ar);
+ 	ath11k_mac_peer_cleanup_all(ar);
+--- a/dp.c
++++ b/dp.c
+@@ -14,6 +14,7 @@
+ #include "debug.h"
+ #include "dp_rx.h"
+ #include "peer.h"
++#include "pong_awdl.h"
+ 
+ static void ath11k_dp_htt_htc_tx_complete(struct ath11k_base *ab,
+ 					  struct sk_buff *skb)
+@@ -846,7 +847,9 @@
+ 			int id = i * ab->hw_params.num_rxdma_per_pdev + j;
+ 
+ 			if (ab->hw_params.ring_mask->rxdma2host[grp_id] & BIT(id)) {
+-				work_done = ath11k_dp_process_rxdma_err(ab, id, budget);
++				work_done = nw_awdl_bridge_is_active() ?
++					pong_awdl_process_rxdma(ab, id, napi, budget) :
++					ath11k_dp_process_rxdma_err(ab, id, budget);
+ 				budget -= work_done;
+ 				tot_work_done += work_done;
+ 			}
+--- a/dp_rx.c
++++ b/dp_rx.c
+@@ -2422,6 +2422,9 @@
+ 	ath11k_dp_rx_h_rate(ar, rx_desc, rx_status);
+ }
+ 
++#include "pong_awdl.h"
++#include "awdl_rx.inc"
++
+ static void ath11k_dp_rx_deliver_msdu(struct ath11k *ar, struct napi_struct *napi,
+ 				      struct sk_buff *msdu,
+ 				      struct ieee80211_rx_status *status)
+@@ -2498,6 +2501,14 @@
+ 	    !(is_mcbc && rx_status->flag & RX_FLAG_DECRYPTED))
+ 		rx_status->flag |= RX_FLAG_8023;
+ 
++	if (nw_awdl_bridge_is_active() &&
++	    (decap == DP_RX_DECAP_TYPE_NATIVE_WIFI || decap == DP_RX_DECAP_TYPE_RAW) &&
++	    pong_awdl_take(msdu->data, msdu->len, status->freq,
++			   rxcb->rx_desc ? pong_awdl_rssi(ar->ab, rxcb->rx_desc) : PONG_AWDL_DEFAULT_RSSI)) {
++		dev_kfree_skb_any(msdu);
++		return;
++	}
++
+ 	ieee80211_rx_napi(ar->hw, pubsta, msdu, napi);
+ }
+ 
+@@ -4084,6 +4095,8 @@
+ 		/* TODO: Review other rxdma error code to check if anything is
+ 		 * worth reporting to mac80211
+ 		 */
++		if (nw_awdl_bridge_is_active())
++			pong_awdl_rx_msdu(ar, &msdu, 1, (struct hal_rx_desc *)msdu->data, true);
+ 		drop = true;
+ 		break;
+ 	}
+@@ -5276,6 +5289,9 @@
+ 		memset(ppdu_info, 0, sizeof(*ppdu_info));
+ 		ppdu_info->peer_id = HAL_INVALID_PEERID;
+ 		hal_status = ath11k_hal_rx_parse_mon_status(ab, ppdu_info, skb);
++		nw_awdl_mon_dbg(16, 1);
++		if (hal_status == HAL_RX_MON_STATUS_PPDU_DONE)
++			nw_awdl_mon_stat_hook(1, 0);
+ 
+ 		if (test_bit(ATH11K_FLAG_MONITOR_STARTED, &ar->monitor_flags) &&
+ 		    pmon->mon_ppdu_status == DP_PPDU_STATUS_START &&
+--- a/mac.c
++++ b/mac.c
+@@ -23,6 +23,7 @@
+ #include "peer.h"
+ #include "debugfs_sta.h"
+ #include "hif.h"
++#include "pong_awdl.h"
+ #include "wow.h"
+ 
+ #define CHAN2G(_channel, _freq, _flags) { \
+@@ -1058,6 +1059,10 @@
+ 	param.type = WMI_VDEV_TYPE_MONITOR;
+ 	param.subtype = WMI_VDEV_SUBTYPE_NONE;
+ 	param.pdev_id = pdev->pdev_id;
++	/* An address of its own, as Ath12kWifi gives its monitor (ath12k-awdl-monitor-vdev.patch). */
++	ether_addr_copy(tmp_addr, ar->mac_addr);
++	tmp_addr[0] |= 0x02;
++	tmp_addr[5] ^= 0x6d;
+ 
+ 	if (pdev->cap.supported_bands & WMI_HOST_WLAN_2G_CAP) {
+ 		param.chains[NL80211_BAND_2GHZ].tx = ar->num_tx_chains;
+@@ -3929,7 +3934,8 @@
+ 		goto out;
+ 	}
+ 
+-	ret = wait_for_completion_timeout(&ar->scan.completed, 3 * HZ);
++	ret = wait_for_completion_timeout(&ar->scan.completed,
++					  ar->scan.is_roc ? msecs_to_jiffies(150) : 3 * HZ);
+ 	if (ret == 0) {
+ 		ath11k_warn(ar->ab,
+ 			    "failed to receive scan abort comple: timed out\n");
+@@ -4013,7 +4019,7 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	timeout = 3 * HZ;
++	timeout = ar->scan.is_roc ? msecs_to_jiffies(150) : 3 * HZ;
+ 
+ 	ret = wait_for_completion_timeout(&ar->scan.started, timeout);
+ 	if (ret == 0) {
+@@ -6487,10 +6493,14 @@
+ 	}
+ }
+ 
++#include "awdl_mac.inc"
++
+ static int ath11k_mac_mgmt_tx(struct ath11k *ar, struct sk_buff *skb,
+ 			      bool is_prb_rsp)
+ {
+ 	struct sk_buff_head *q = &ar->wmi_mgmt_tx_queue;
++	const bool awdl = ATH11K_SKB_CB(skb)->vif->type == NL80211_IFTYPE_P2P_DEVICE &&
++			  nw_awdl_bridge_is_active();
+ 
+ 	if (test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags))
+ 		return -ESHUTDOWN;
+@@ -6514,7 +6524,10 @@
+ 
+ 	skb_queue_tail(q, skb);
+ 	atomic_inc(&ar->num_pending_mgmt_tx);
+-	queue_work(ar->ab->workqueue_aux, &ar->wmi_mgmt_tx_work);
++	if (awdl)
++		wiphy_work_queue(ar->hw->wiphy, &pong_awdl_send_work);
++	else
++		queue_work(ar->ab->workqueue_aux, &ar->wmi_mgmt_tx_work);
+ 
+ 	return 0;
+ }
+@@ -6571,7 +6584,14 @@
+ 
+ 	if (info_flags & IEEE80211_TX_CTL_HW_80211_ENCAP) {
+ 		skb_cb->flags |= ATH11K_SKB_HW_80211_ENCAP;
+-	} else if (ieee80211_is_mgmt(hdr->frame_control)) {
++	} else if (ieee80211_is_mgmt(hdr->frame_control) ||
++		   vif->type == NL80211_IFTYPE_P2P_DEVICE) {
++		/* No other data leaves a P2P device: it has no peer to send to. */
++		if (!ieee80211_is_mgmt(hdr->frame_control) &&
++		    !nw_awdl_is_data_frame(skb->data, skb->len)) {
++			ieee80211_free_txskb(ar->hw, skb);
++			return;
++		}
+ 		is_prb_rsp = ieee80211_is_probe_resp(hdr->frame_control);
+ 		ret = ath11k_mac_mgmt_tx(ar, skb, is_prb_rsp);
+ 		if (ret) {
+@@ -9744,8 +9764,11 @@
+ 	struct ath11k *ar = hw->priv;
+ 	struct ath11k_vif *arvif = ath11k_vif_to_arvif(vif);
+ 	struct scan_req_params *arg;
++	const bool awdl = vif->type == NL80211_IFTYPE_P2P_DEVICE &&
++			  nw_awdl_bridge_is_active();
+ 	int ret;
+ 	u32 scan_time_msec;
++	u32 stay = 0;
+ 
+ 	mutex_lock(&ar->conf_mutex);
+ 
+@@ -9797,6 +9820,8 @@
+ 	arg->max_scan_time = scan_time_msec;
+ 	arg->scan_f_passive = 1;
+ 	arg->burst_duration = duration;
++	if (awdl)
++		stay = pong_awdl_stay(arg, duration, scan_time_msec);
+ 
+ 	if (!ar->ab->hw_params.single_pdev_only)
+ 		arg->scan_f_filter_prb_req = 1;
+@@ -9811,6 +9836,16 @@
+ 		goto free_chan_list;
+ 	}
+ 
++	if (awdl) {
++		/* The one thread that would wait here also keeps AWDL's time. nw_awdl_scan_event_hook()
++		 * tells the bridge when the radio is there.
++		 */
++		ieee80211_queue_delayed_work(ar->hw, &ar->scan.timeout,
++					     msecs_to_jiffies(stay + 40));
++		ret = 0;
++		goto free_chan_list;
++	}
++
+ 	ret = wait_for_completion_timeout(&ar->scan.on_channel, 3 * HZ);
+ 	if (ret == 0) {
+ 		ath11k_warn(ar->ab, "failed to switch to channel for roc scan\n");
+@@ -10485,6 +10520,9 @@
+ 	struct ath11k_pdev *pdev;
+ 	int i;
+ 
++	if (ab->pdevs[0].ar)
++		pong_awdl_unregister(ab->pdevs[0].ar);
++
+ 	for (i = 0; i < ab->num_radios; i++) {
+ 		pdev = &ab->pdevs[i];
+ 		ar = pdev->ar;
+@@ -10791,6 +10829,7 @@
+ 
+ 		init_waitqueue_head(&ar->txmgmt_empty_waitq);
+ 	}
++	pong_awdl_register(ab->pdevs[0].ar);
+ 
+ 	return 0;
+ 
+--- a/wmi.c
++++ b/wmi.c
+@@ -21,6 +21,7 @@
+ #include "peer.h"
+ #include "testmode.h"
+ #include "p2p.h"
++#include "pong_awdl.h"
+ 
+ struct wmi_tlv_policy {
+ 	size_t min_len;
+@@ -119,6 +120,8 @@
+ 		= { .min_len = sizeof(struct wmi_mgmt_rx_hdr) },
+ 	[WMI_TAG_MGMT_TX_COMPL_EVENT]
+ 		= { .min_len = sizeof(struct wmi_mgmt_tx_compl_event) },
++	[WMI_TAG_OFFCHAN_DATA_TX_COMPL_EVENT]
++		= { .min_len = 3 * sizeof(u32) },
+ 	[WMI_TAG_SCAN_EVENT]
+ 		= { .min_len = sizeof(struct wmi_scan_event) },
+ 	[WMI_TAG_PEER_STA_KICKOUT_EVENT]
+@@ -658,10 +661,29 @@
+ 	struct wmi_mgmt_send_cmd *cmd;
+ 	struct wmi_mgmt_send_params *params;
+ 	struct wmi_tlv *frame_tlv;
++	struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)frame->data;
+ 	struct sk_buff *skb;
++	u32 awdl_params[2] = {};
++	bool offchan_data = false;
+ 	u32 buf_len;
+ 	int ret, len;
+ 
++	/* The firmware wants a peer for data to one address and never completes it otherwise. The command
++	 * for data off the channel, with the same parameters, does without.
++	 */
++	if (ATH11K_SKB_CB(frame)->vif->type == NL80211_IFTYPE_P2P_DEVICE &&
++	    ieee80211_is_data(hdr->frame_control) && !is_multicast_ether_addr(hdr->addr1)) {
++		const u32 services = !!test_bit(WMI_TLV_SERVICE_OFFCHAN_TX_WMI, ar->ab->wmi_ab.svc_map) |
++			!!test_bit(WMI_TLV_SERVICE_OFFCHAN_DATA_TID_SUPPORT, ar->ab->wmi_ab.svc_map) << 1;
++
++		nw_awdl_mon_dbg(31, 0x100 | services);
++		offchan_data = services != 0;
++		nw_awdl_mon_dbg(offchan_data ? 38 : 39, 1);
++		if (offchan_data &&
++		    nw_awdl_get_offchan_tx_params(&awdl_params[0], &awdl_params[1]))
++			tx_params_valid = true;
++	}
++
+ 	buf_len = frame->len < WMI_MGMT_SEND_DOWNLD_LEN ?
+ 		  frame->len : WMI_MGMT_SEND_DOWNLD_LEN;
+ 
+@@ -674,7 +696,8 @@
+ 		return -ENOMEM;
+ 
+ 	cmd = (struct wmi_mgmt_send_cmd *)skb->data;
+-	cmd->tlv_header = FIELD_PREP(WMI_TLV_TAG, WMI_TAG_MGMT_TX_SEND_CMD) |
++	cmd->tlv_header = FIELD_PREP(WMI_TLV_TAG, offchan_data ? WMI_TAG_OFFCHAN_DATA_TX_SEND_CMD :
++							 WMI_TAG_MGMT_TX_SEND_CMD) |
+ 			  FIELD_PREP(WMI_TLV_LEN, sizeof(*cmd) - TLV_HDR_SIZE);
+ 	cmd->vdev_id = vdev_id;
+ 	cmd->desc_id = buf_id;
+@@ -699,10 +722,16 @@
+ 		params->tlv_header = FIELD_PREP(WMI_TLV_TAG, WMI_TAG_TX_SEND_PARAMS) |
+ 				     FIELD_PREP(WMI_TLV_LEN,
+ 						sizeof(*params) - TLV_HDR_SIZE);
+-		params->tx_params_dword1 |= WMI_TX_PARAMS_DWORD1_CFR_CAPTURE;
++		if (offchan_data) {
++			params->tx_params_dword0 = awdl_params[0];
++			params->tx_params_dword1 = awdl_params[1];
++		} else {
++			params->tx_params_dword1 |= WMI_TX_PARAMS_DWORD1_CFR_CAPTURE;
++		}
+ 	}
+ 
+-	ret = ath11k_wmi_cmd_send(wmi, skb, WMI_MGMT_TX_SEND_CMDID);
++	ret = ath11k_wmi_cmd_send(wmi, skb, offchan_data ? WMI_OFFCHAN_DATA_TX_SEND_CMDID :
++						      WMI_MGMT_TX_SEND_CMDID);
+ 	if (ret) {
+ 		ath11k_warn(ar->ab,
+ 			    "failed to submit WMI_MGMT_TX_SEND_CMDID cmd\n");
+@@ -6030,6 +6059,9 @@
+ 			info->status.ack_signal = tx_compl_param->ack_rssi;
+ 	}
+ 
++	if (skb_cb->vif && skb_cb->vif->type == NL80211_IFTYPE_P2P_DEVICE)
++		nw_awdl_mgmt_tx_compl_hook(tx_compl_param->status, msdu->data, msdu->len);
++
+ 	ieee80211_tx_status_irqsafe(ar->hw, msdu);
+ 
+ 	num_mgmt = atomic_dec_if_positive(&ar->num_pending_mgmt_tx);
+@@ -6112,11 +6144,16 @@
+ 			    ath11k_scan_state_str(ar->scan.state),
+ 			    ar->scan.state);
+ 		break;
+-	case ATH11K_SCAN_STARTING:
++	case ATH11K_SCAN_STARTING: {
++		const u32 roc_freq = ar->scan.is_roc ? ar->scan.roc_freq : 0;
++
+ 		complete(&ar->scan.started);
+ 		__ath11k_mac_scan_finish(ar);
++		if (roc_freq)
++			nw_awdl_scan_event_hook(roc_freq, 0, 1, 1);
+ 		break;
+ 	}
++	}
+ }
+ 
+ static void ath11k_wmi_event_scan_completed(struct ath11k *ar)
+@@ -6139,10 +6176,15 @@
+ 			    ar->scan.state);
+ 		break;
+ 	case ATH11K_SCAN_RUNNING:
+-	case ATH11K_SCAN_ABORTING:
++	case ATH11K_SCAN_ABORTING: {
++		const u32 roc_freq = ar->scan.is_roc ? ar->scan.roc_freq : 0;
++
+ 		__ath11k_mac_scan_finish(ar);
++		if (roc_freq)
++			nw_awdl_scan_event_hook(roc_freq, 0, 1, 0);
+ 		break;
+ 	}
++	}
+ }
+ 
+ static void ath11k_wmi_event_scan_bss_chan(struct ath11k *ar)
+@@ -6177,8 +6219,10 @@
+ 	case ATH11K_SCAN_RUNNING:
+ 	case ATH11K_SCAN_ABORTING:
+ 		ar->scan_channel = ieee80211_get_channel(ar->hw->wiphy, freq);
+-		if (ar->scan.is_roc && ar->scan.roc_freq == freq)
++		if (ar->scan.is_roc && ar->scan.roc_freq == freq) {
++			nw_awdl_scan_event_hook(freq, 1, 0, 0);
+ 			complete(&ar->scan.on_channel);
++		}
+ 		break;
+ 	}
+ }
+@@ -7710,6 +7754,12 @@
+ 		   status->freq, status->band, status->signal,
+ 		   status->rate_idx);
+ 
++	if (nw_awdl_mgmt_rx_hook(skb->data, skb->len, status->freq, (s8)status->signal,
++				 ktime_get_ns() / 1000ULL)) {
++		dev_kfree_skb(skb);
++		goto exit;
++	}
++
+ 	ieee80211_rx_ni(ar->hw, skb);
+ 
+ exit:
+@@ -7745,6 +7795,38 @@
+ 	rcu_read_unlock();
+ }
+ 
++/* What AWDL sent with WMI_OFFCHAN_DATA_TX_SEND_CMDID is done with like a management frame. */
++static void ath11k_offchan_data_tx_compl_event(struct ath11k_base *ab, struct sk_buff *skb)
++{
++	const struct { u32 desc_id, status, pdev_id; } *ev;
++	struct wmi_mgmt_tx_compl_event done = {};
++	const void **tb;
++	struct ath11k *ar;
++
++	nw_awdl_mon_dbg(36, 1);
++	tb = ath11k_wmi_tlv_parse_alloc(ab, skb, GFP_ATOMIC);
++	if (IS_ERR(tb)) {
++		ath11k_warn(ab, "failed to parse tlv: %ld\n", PTR_ERR(tb));
++		return;
++	}
++	ev = tb[WMI_TAG_OFFCHAN_DATA_TX_COMPL_EVENT];
++	if (!ev) {
++		ath11k_warn(ab, "failed to fetch off-channel data tx compl ev\n");
++		kfree(tb);
++		return;
++	}
++	done.desc_id = ev->desc_id;
++	done.status = ev->status;
++	done.pdev_id = ev->pdev_id;
++	kfree(tb);
++
++	rcu_read_lock();
++	ar = ath11k_mac_get_ar_by_pdev_id(ab, done.pdev_id);
++	if (!ar || wmi_process_mgmt_tx_comp(ar, &done))
++		nw_awdl_mon_dbg(37, 1);
++	rcu_read_unlock();
++}
++
+ static struct ath11k *ath11k_get_ar_on_scan_state(struct ath11k_base *ab,
+ 						  u32 vdev_id,
+ 						  enum ath11k_scan_state state)
+@@ -8943,6 +9025,9 @@
+ 	case WMI_MGMT_TX_COMPLETION_EVENTID:
+ 		ath11k_mgmt_tx_compl_event(ab, skb);
+ 		break;
++	case WMI_OFFCHAN_DATA_TX_COMPLETION_EVENTID:
++		ath11k_offchan_data_tx_compl_event(ab, skb);
++		break;
+ 	case WMI_SCAN_EVENTID:
+ 		ath11k_scan_event(ab, skb);
+ 		break;

@@ -394,6 +394,15 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     (gen / 'wmi.c').unlink()
     (gen / 'wmi.c').write_text(wmi_src)
 
+    # AWDL, the peer-to-peer link of AirDrop: hooks into the sources as prepared above, and what they call (*.inc).
+    awdl = device / 'drivers/LiuqinWifi/ath11k/awdl'
+    hooks = awdl / 'ath11k-awdl.patch'
+    for name in re.findall(r'^\+\+\+ b/(\S+)$', hooks.read_text(), re.M):
+        content = (gen / name).read_text()
+        (gen / name).unlink()
+        (gen / name).write_text(content)
+    subprocess.run(['patch', '-s', '-p1', '-F', '0', '-i', str(hooks)], cwd=gen, check=True)
+
     mhi = out / 'mhi'
     mhi.mkdir(exist_ok=True)
     for name in ('init.c', 'main.c', 'pm.c', 'boot.c', 'internal.h'):
@@ -424,7 +433,7 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     ]
     includes = ['-I', str(shared / 'shim/include'), '-I', str(shared / 'include'), '-I', str(shared / 'out/pinned'),
                 '-I', str(shared / 'src'), '-I', str(shared / 'out')]
-    driver = ['-DCONFIG_ATH11K_PCI=1', '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(gen), '-I', str(out),
+    driver = ['-DCONFIG_ATH11K_PCI=1', '-I', str(overlay), '-include', 'PongCompat.h', '-I', str(gen), '-I', str(awdl), '-I', str(out),
               '-I', str(source.parent)]
     ath = 'core hal hal_tx hal_rx wmi mac reg htc qmi dp dp_tx dp_rx ce peer dbring hw pcic fw p2p mhi pci'.split()
     jobs = [(gen / (n + '.c'), out / ('ath11k_' + n + '.o'), driver) for n in ath]
@@ -461,7 +470,7 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
         raise RuntimeError('unimplemented ath11k imports: ' + repr(extra_undef))
 
     defined = subprocess.check_output([nm, '--defined-only', '--extern-only', '-j', str(linked)], text=True).splitlines()
-    renames = {n: '_pong11_' + n[1:] for n in defined if not n.startswith('_nw_wifi_')}
+    renames = {n: '_pong11_' + n[1:] for n in defined if not n.startswith('_nw_wifi_') and n != '_nw_awdl_diag_rxcfg'}
     mapping = out / 'symbol-map.txt'
     mapping.write_text(''.join(k + ' ' + v + '\n' for k, v in renames.items()))
     namespaced = out / 'LiuqinAth11k-linked.o'
