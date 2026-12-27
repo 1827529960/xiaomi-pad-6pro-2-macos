@@ -1,0 +1,22 @@
+necp: compare the signing identifiers of two policies
+
+A network policy is dropped when an earlier one with the same conditions covers it. The signing identifier was not among what is compared,
+so a policy for one program could go because of a policy for another. The core's necp-signing-id-without-appid.patch has the other half of
+the patch below: evaluating the condition without an application identifier.
+
+Origin: https://github.com/yzddmr6/onepluspad-2pro-macos/blob/8ba1bacd/kernel/patches/xnu-12377.121.6/local/necp-evaluate-SIGNING_IDENTIFIER-independently-of-APP_ID.patch
+diff --git a/bsd/net/necp.c b/bsd/net/necp.c
+--- a/bsd/net/necp.c
++++ b/bsd/net/necp.c
+@@ -5524,6 +5524,11 @@ necp_kernel_socket_policy_is_unnecessary(struct necp_kernel_socket_policy *polic
+ 			continue;
+ 		}
+ 
++		if (compared_policy->condition_mask & NECP_KERNEL_CONDITION_SIGNING_IDENTIFIER &&
++		    strcmp(compared_policy->cond_signing_identifier, policy->cond_signing_identifier) != 0) {
++			continue;
++		}
++
+ 		if (compared_policy->condition_mask & NECP_KERNEL_CONDITION_REAL_APP_ID &&
+ 		    compared_policy->cond_real_app_id != policy->cond_real_app_id) {
+ 			continue;
