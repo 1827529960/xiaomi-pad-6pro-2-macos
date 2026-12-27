@@ -173,6 +173,13 @@
   # unless CenterHUD.emulate is set, which it reads in Apple's internal builds alone. The panel has no hole (artwork-device-subtype), so
   # the branch on that setting goes: the main display then gets the island without a hole (arm64e slice, 1001f7a74 tbz -> nop).
   "MenuBarAgent,1fba74,48fd0736,1f2003d5",
+  # That island is drawn black all the time, as if it covered a hole, also with nothing to show. Its idle state now has no background
+  # (134008 csinc -> mov w27, #0: the mode for panels that dim the hole themselves, without its fill), the view of that mode stays hidden
+  # (1afc50 cset -> mov w9, #1), and the piece that covers the hole is not added (134388 bl memcpy -> nop). An activity brings its own
+  # background and is drawn as before.
+  "MenuBarAgent,138008,5b079f1a,1b008052",
+  "MenuBarAgent,1b3c50,e9179f1a,29008052",
+  "MenuBarAgent,138388,3ccd1194,1f2003d5",
 ]
 
 ["payload"."runtime"]
