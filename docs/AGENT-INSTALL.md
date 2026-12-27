@@ -31,7 +31,7 @@
 
 ## 3. 步骤
 
-1. 从本仓库的最新 Release 下载 `installer.img` 和 `installer.json`，核对 SHA-256 和 `installer.json` 里的一致。
+1. 从本仓库的[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 下载 `installer.img` 和 `installer.json`（仓库还没有公开时，要用户用登录了 GitHub 的浏览器下载），核对 SHA-256 和 `installer.json` 里的一致。
 2. 请用户让平板进 fastboot，然后只读核对：`fastboot devices` 有一台，`product: liuqin`，`unlocked: yes`。有一项不符就停。
 3. 征得同意后运行 `fastboot boot installer.img`。
 4. 请用户说平板上显示什么，按[安装说明](INSTALL.md#3-在平板上操作)的表格带用户点。到“最后确认”这一页停一下，再提醒一次会清空什么，由用户自己点。

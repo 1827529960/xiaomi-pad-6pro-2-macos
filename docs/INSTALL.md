@@ -39,7 +39,7 @@ adb shell su -c 'cat /proc/cmdline /proc/bootconfig' | tr ' ' '\n' | grep m81
 - 任何一台能运行 `fastboot` 的电脑：Windows、macOS 或 Linux。程序在 Google 的 [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 里，解压就能用
 - 一根能传数据的 USB-C 线
 - 能上网的 Wi‑Fi（无密码、WPA2 或 WPA3 个人网络）。平板从 Apple 的服务器（`updates.cdn-apple.com`、`wkms-public.apple.com`）下载约 14 GB
-- 本仓库[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里的 `installer.img`，一百多 MB
+- 安装包 [`installer.img`](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest/download/installer.img)，约 104 MB，在本仓库的[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里。文件名里多出 `(1)` 之类的，改回 `installer.img`
 - 对应机型的小米线刷包，留着当退路
 
 ## 安装
@@ -47,6 +47,17 @@ adb shell su -c 'cat /proc/cmdline /proc/bootconfig' | tr ' ' '\n' | grep m81
 ### 1. 准备好电脑，让平板进入 fastboot
 
 把 Platform-Tools 解压，把 `installer.img` 放进解压出来的 `platform-tools` 文件夹，在这个文件夹里打开终端：Windows 在文件夹的地址栏输入 `powershell` 按回车；macOS 和 Linux 在终端里 `cd` 过去。下面的命令都在这里运行，Windows PowerShell 把 `fastboot` 写成 `.\fastboot`，macOS 和 Linux 写成 `./fastboot`。
+
+核对下载的文件，结果应该和同一个 Release 里 [`installer.json`](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest/download/installer.json) 的 `sha256` 一样：
+
+```sh
+# Windows
+certutil -hashfile installer.img SHA256
+# macOS
+shasum -a 256 installer.img
+# Linux
+sha256sum installer.img
+```
 
 平板关机，同时按住 **音量下 + 电源**，看到 fastboot 字样后松手，用数据线接上电脑。核对：
 
@@ -149,7 +160,7 @@ fastboot boot installer.img
 
 更新只换启动部分，需要时也换系统；你的文件、软件、设置、账户和密码都不动，安卓也不动。两种方法：
 
-**在平板上**：在开机的选择页长按电源键进“安装与更新” → 检查更新 → 下载并更新。它从本仓库的 Release 下载。
+**在平板上**：在开机的选择页长按电源键进“安装与更新” → 检查更新 → 下载并更新。它从本仓库的 Release 下载；仓库还没有公开时连不上，请用下面的方法。
 
 **用电脑**：下载新的 `installer.img`，平板进 fastboot，运行 `fastboot boot installer.img`，点“更新 macOS”。
 

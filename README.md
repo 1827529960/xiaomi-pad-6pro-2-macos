@@ -11,9 +11,9 @@
 
 不是虚拟机、远程桌面或模拟器：macOS 的内核直接运行在平板上。
 
-![macOS](https://img.shields.io/badge/macOS-27.3_beta-lightgrey) ![设备](https://img.shields.io/badge/liuqin-12_GB_%2B_256_GB-orange) [![许可](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
+![macOS](https://img.shields.io/badge/macOS-27.3_beta-lightgrey) [![安装包](https://img.shields.io/badge/release-0.1.0-brightgreen)](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) ![设备](https://img.shields.io/badge/liuqin-12_GB_%2B_256_GB-orange) [![许可](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
 
-[支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史) · [鸣谢](#鸣谢)
+[下载安装包](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) · [支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史) · [鸣谢](#鸣谢)
 
 </div>
 
@@ -31,7 +31,7 @@
 | :---: | --- | --- |
 | ✅ | 系统 | macOS 27.3 测试版（26C5035r），开机自动登录到桌面；只能运行 arm64 应用 |
 | ✅ | 处理器与内存 | 八核全部启用；12 GB 机型可用 10.98 GiB |
-| ✅ | 存储 | 装在内置存储的 `userdata` 分区，文件和设置在重启后保留 |
+| ✅ | 存储 | 装在内置存储里，文件和设置在重启后保留。安装程序会给 macOS 单独分一个区，安卓留多少自己选 |
 | ✅ | 状态栏 | MiPadTools：菜单栏显示处理器、内存、网速和整机功耗，点开是详细面板；随镜像自带，登录后自动打开 |
 | 🟡 | 开机 | 用安装程序装的，开机先出现选择页，可以选 macOS、安卓或“安装与更新”，不用电脑；在虚拟机里走通过，还没有在平板上试过 |
 | 🟡 | Apple 账户 | 每台平板用自己的随机编号；还没有登录过 |
@@ -91,7 +91,7 @@
 - 一台装有 Google [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)（`fastboot`）的电脑，Windows、macOS 或 Linux 都可以；一根 USB-C 数据线
 - 能上网的 Wi‑Fi：平板从 Apple 的服务器下载约 14 GB 系统文件
 - 充电器；备份平板上的全部数据
-- 本仓库[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里的 `installer.img`
+- 安装包 [`installer.img`](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest/download/installer.img)（约 104 MB），在本仓库的[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里；校验值在同一页的 [`installer.json`](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest/download/installer.json)
 
 ### 步骤
 
@@ -111,7 +111,7 @@
 | :---: | :---: |
 | <img src="docs/images/installer.png" alt="平板上的安装程序" width="440"> | <img src="docs/images/start-page.png" alt="开机选择页" width="440"> |
 
-更新在平板上做：在选择页长按电源键 → 检查更新，文件和设置都保留。想回到安卓，在同一个地方点“恢复安卓”。每一页怎么点、会写哪些分区、出错时怎么办，都在[安装说明](docs/INSTALL.md)。
+更新在平板上做：在选择页长按电源键 → 检查更新，文件和设置都保留。仓库还没有公开时，平板上的“检查更新”连不上，改用电脑启动新的 `installer.img`，点“更新 macOS”。想回到安卓，在同一个地方点“恢复安卓”。每一页怎么点、会写哪些分区、出错时怎么办，都在[安装说明](docs/INSTALL.md)。
 
 开发者自己构建和仓库结构见[构建说明](docs/BUILD.md)。
 
@@ -130,6 +130,7 @@
 
 | 日期 | 变化 |
 | --- | --- |
+| 2026-12-28 | 发布第一个安装包 [0.1.0](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/tag/0.1.0) |
 | 2026-12-27 | 新的安装方式：电脑只运行一条 `fastboot boot installer.img`，其余在平板上点；可以选给安卓留多少空间；开机选 macOS 或安卓；在平板上更新 |
 | 2026-12-27 | 隔空投送可以接收照片和视频；修好屏幕键盘和网页小图标缺块的问题 |
 | 2026-12-27 | 状态栏软件改名 MiPadTools，有了自己的图标，随镜像自带并在登录后打开 |
