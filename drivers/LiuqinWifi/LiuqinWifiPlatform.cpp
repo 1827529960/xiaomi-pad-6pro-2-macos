@@ -38,6 +38,8 @@ int native_ufs_part_find(const char *name, uint32_t *lun, uint64_t *first, uint6
 int sheng_modem_file_read(const char *relpath, uint8_t **out_data, size_t *out_size) __attribute__((weak_import));
 volatile int32_t native_wifi_stats[29];   // the length BootLog.c and BootDiagExport.c read
 char native_liuqin_wifi_log[2048];
+char native_wifi_text[512][112];   // kern.unixnu_wifi_log (package/WifiLogExport.h)
+volatile uint32_t native_wifi_text_n;
 }
 extern kmod_info_t g_kernel_kmod_info;
 namespace {
@@ -148,7 +150,11 @@ bool hasSub(const char *s,const char *p) {
 void log(int level,const char *s) {
  if(level<7){
   IOLog("LiuqinWifi[%d]: %s\n",level,s);
-  if(level<=6&&s&&!hasSub(s,"wifi: frame ")&&!hasSub(s,"wifi: beacon "))wifiLogAppend(s);
+  if(level<=6&&s&&!hasSub(s,"wifi: frame ")&&!hasSub(s,"wifi: beacon ")){
+   wifiLogAppend(s);
+   const uint32_t slot=static_cast<uint32_t>(OSIncrementAtomic(reinterpret_cast<volatile SInt32 *>(&native_wifi_text_n)));
+   snprintf(native_wifi_text[slot%512],sizeof native_wifi_text[0],"%llu %d %s",now(),level,s);
+  }
   return;
  }
  if(initDeadline&&s&&(hasSub(s,"EE")||hasSub(s,"SBL")||hasSub(s,"BHI")||hasSub(s,"AMSS")||hasSub(s,"RDDM")||hasSub(s,"System")||hasSub(s,"Mission")||hasSub(s,"Ready")||hasSub(s,"M0")||hasSub(s,"err")||hasSub(s,"ERR")||hasSub(s,"fail")||hasSub(s,"State")||hasSub(s,"state")))
