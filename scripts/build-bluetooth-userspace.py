@@ -32,8 +32,9 @@ firmware=json.loads((out/'bluetooth-firmware.json').read_text())
 report=json.loads((userland/'report.json').read_text())
 # The kernel shows the two directories over /usr/sbin and /usr/lib: the system's own launchd jobs start the daemon and BlueTool
 # there, and the daemon loads the library from a place its sandbox lets it map code from.
-# The kernel mount patch (sheng-bluetooth-runtime.patch) looks these names up below /private/var/ngpu.
-names=('bluetooth-bin','bluetooth-lib')
+# The names below /private/var/ngpu differ: macOS's start shows the add-on's sbin and lib (native_owner_macos_addon_sbin),
+# iPadOS's looks for its own two (sheng-bluetooth-runtime.patch).
+names=('sbin','lib') if args.target=='macos27' else ('bluetooth-bin','bluetooth-lib')
 report['directories']={names[0]:'userland/bin',names[1]:'userland/lib',
                        firmware['firmware_prefix']:firmware['firmware_prefix']}
 report['firmware']=firmware
