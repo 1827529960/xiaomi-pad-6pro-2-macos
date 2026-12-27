@@ -55,7 +55,9 @@ static VkCommandBuffer commands() {
 
 static uint64_t run(Queue *queue, VkCommandBuffer buffer) {
     CHECK(vkEndCommandBuffer(buffer) == VK_SUCCESS);
-    return submit(device, queue, {&buffer, 1}, {}, {}, {});
+    const uint64_t value = submit(device, queue, {&buffer, 1}, {}, {}, {});
+    if (value) Streams([](const Packet &) {}).run(fake::jobs.back());       // which ends the test at what the hardware does not know
+    return value;
 }
 
 // ---- memory
@@ -573,6 +575,38 @@ static void drawsFromMemoryAreLikeOthers(Queue *queue) {
 }
 
 // Whichever allocation the kernel refuses, the work it was for fails by itself, and nothing after that.
+// Every command buffer of the Metal driver has two of these. The later one is to have waited for the work before it.
+static void timesAreTakenAfterTheWork(Queue *queue) {
+    const Picture target = picture(256, 256);
+    VkPipeline pipeline = graphics("fragment0");
+    const Allocation times = allocation(24);
+    VkCommandBuffer buffer = commands();
+    writeTimestamp(buffer, times.address, false);
+    beginPass(buffer, target, {{0, 0}, {256, 256}});
+    draw(buffer, pipeline, {256, 256}, 1);
+    writeTimestamp(buffer, times.address + 8, true);
+    vkCmdEndRendering(buffer);
+    writeTimestamp(buffer, times.address + 16, true);
+    CHECK(run(queue, buffer));
+    bool waited = false, seen[3] = {};
+    Streams streams([&](const Packet &packet) {
+        if (packet.opcode == CP_WAIT_FOR_IDLE) waited = true;
+        if (packet.opcode == CP_EXEC_CS || packet.opcode == CP_DRAW_INDX_OFFSET) waited = false;
+        if (packet.opcode != CP_REG_TO_MEM) return;
+        const uint64_t to = packet.payload[1] | uint64_t(packet.payload[2]) << 32, which = (to - times.address) / 8;
+        if (to < times.address || which > 2) return;
+        CHECK((packet.payload[0] & CP_REG_TO_MEM_0_REG__MASK) == REG_A6XX_CP_ALWAYS_ON_COUNTER);
+        CHECK(!which || waited);
+        seen[which] = true;
+    });
+    streams.run(fake::jobs.back());
+    CHECK(seen[0] && seen[1] && seen[2]);
+    recycle(device, buffer);
+    vkDestroyPipeline(device->handle, pipeline, nullptr);
+    destroy(target);
+    free(device, times);
+}
+
 static void anyAllocationMayBeRefused(Queue *queue) {
     const Picture tiled = picture(3392, 2400, VK_FORMAT_B8G8R8A8_UNORM, true, VK_SAMPLE_COUNT_4_BIT), tuned = picture(1024, 1024);
     VkPipeline plain = graphics("fragment0", true), multisampled = graphics("fragment0", false, VK_SAMPLE_COUNT_4_BIT), kernel = compute("kernel");
@@ -1365,6 +1399,7 @@ int main(int, char **arguments) {
     theHeapMovesUnderCommandsBeingRecorded(queue);
     onlyShadersThatReadAttachmentsPayForOrder(queue);
     drawsFromMemoryAreLikeOthers(queue);
+    timesAreTakenAfterTheWork(queue);
     memorylessPicturesTakeNoMemory(queue);
     memorylessMemoryGetsItsPagesOnce(queue);
     aBarrierForVertexFunctionsLeavesTileMemory(queue);

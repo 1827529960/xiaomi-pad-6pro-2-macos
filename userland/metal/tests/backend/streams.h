@@ -11,6 +11,12 @@
 #include "common/fd6_hw.h"
 #include "fake_kernel.h"
 
+// The packets that the CP firmware of the Adreno 730 (a730_sqe.fw) answers with an opcode error, on which the GPU stands still.
+inline bool refused(uint32_t opcode) {
+    static const uint8_t all[] = {0, 1, 5, 6, 7, 8, 12, 13, 14, 30, 43, 45, 48, 59, 79, 88, 89, 91, 94, 96, 97, 103, 104, 105, 106, 110, 111, 118, 119, 122, 123, 126};
+    return std::find(std::begin(all), std::end(all), opcode) != std::end(all);
+}
+
 struct Packet {
     uint32_t opcode;                                   // of CP_*
     std::vector<uint32_t> payload;
@@ -59,6 +65,10 @@ private:
             } else if (header >> 28 == 7) {
                 Packet packet = {(header >> 16) & 0x7f, {at, at + (header & 0x3fff)}, registers};
                 at += header & 0x3fff;
+                if (refused(packet.opcode)) {
+                    fprintf(stderr, "the hardware does not know packet %u at %#lx\n", packet.opcode, iova + 4 * (dwords - (end - at) - packet.payload.size() - 1));
+                    abort();
+                }
                 const bool calls = packet.opcode == CP_INDIRECT_BUFFER, chains = packet.opcode == CP_INDIRECT_BUFFER_CHAIN;
                 if (!calls && !chains) {
                     execute(packet);

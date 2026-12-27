@@ -98,15 +98,12 @@ void copyResult(VkCommandBuffer commands, VkQueryPool pool, uint32_t query, uint
                               VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
 }
 
-// As tu_CmdWriteTimestamp2 does it.
+// As tu_CmdWriteTimestamp2 does it. The source also has CP_BARRIER here, which the Adreno 8xx needs and the CP of the 730 does not know: it
+// stands still at an opcode error (start 23).
 void writeTimestamp(VkCommandBuffer commands, uint64_t to, bool afterWork) {
     tu_cmd_buffer *cmd = tu_cmd_buffer_from_handle(commands);
     tu_cs *cs = cmd->state.pass ? &cmd->draw_cs : &cmd->cs;
-    if (afterWork) {
-        tu_cs_emit_wfi(cs);
-        tu_cs_emit_pkt7(cs, CP_BARRIER, 1);
-        tu_cs_emit(cs, 1);
-    }
+    if (afterWork) tu_cs_emit_wfi(cs);
     cs->reg_to_mem(to, CP_ALWAYS_ON_COUNTER(A7XX));
 }
 void waitForTimestamps(VkCommandBuffer commands) { tu_cs_emit_pkt7(&tu_cmd_buffer_from_handle(commands)->cs, CP_WAIT_MEM_WRITES, 0); }

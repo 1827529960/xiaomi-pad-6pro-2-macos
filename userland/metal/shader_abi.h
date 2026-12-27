@@ -152,8 +152,8 @@ struct SamplerState {
 
 // ---- indirect command buffers of draws
 
-// The packets of the command processor that a command is made of, by the names of Mesa's registers and opcodes. liuqin: the source's
-// registers are those of the Adreno 830.
+// The packets of the command processor that a command is made of, by the names of Mesa's registers and opcodes. liuqin: these are the
+// Adreno 730's registers; the source has the 830's.
 constexpr uint32_t oddParity(uint32_t value) { return ~std::popcount(value) & 1; }
 constexpr uint32_t registerPacket(uint32_t first, uint32_t count) { return 4u << 28 | count | oddParity(count) << 7 | first << 8 | oddParity(first) << 27; }
 constexpr uint32_t packet(uint32_t opcode, uint32_t words) { return 7u << 28 | words | oddParity(words) << 15 | opcode << 16 | oddParity(opcode) << 23; }
