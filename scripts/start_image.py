@@ -6,8 +6,10 @@
   start_image.py show IMAGE
   start_image.py android IMAGE OUTPUT    Android's boot image as it was before
 
-The installer on the tablet uses the same file: read() takes an image apart, make() puts one together. Nothing but Python's own library."""
+The installer on the tablet uses the same file: read() takes an image apart, make() puts one together. Nothing but Python's own library,
+and liblz4 where Android's kernel is packed with it."""
 import argparse
+import ctypes
 import gzip
 import json
 import struct
@@ -146,19 +148,51 @@ def macos_kernel(image):
     return raw, tail, page
 
 
-def android_kernel(image):
-    page, kernel, *_ = boot_parts(image)
-    size, start = len(kernel), len(page)
+def unlz4(data):
+    """Linux's own "legacy" frame: blocks of 8 MiB, each behind its size."""
+    lib, out, at = ctypes.CDLL('liblz4.so.1'), bytearray(), 4
+    room = ctypes.create_string_buffer(8 << 20)
+    while at + 4 <= len(data):
+        size = struct.unpack_from('<I', data, at)[0]
+        block = data[at + 4:at + 4 + size]
+        got = lib.LZ4_decompress_safe(block, room, size, len(room)) if len(block) == size else -1
+        if got < 0:
+            raise Bad("Android's kernel is damaged")
+        out += room.raw[:got]
+        at += 4 + size
+    return bytes(out)
+
+
+def unpacked_kernel(kernel):
     if kernel[:2] == b'\x1f\x8b':
-        return gunzip(kernel)[0], gzip.compress(image, 6, mtime=0)
+        return gunzip(kernel)[0]
+    if kernel[:4] == b'\x02\x21\x4c\x18':
+        return unlz4(kernel)
     if not is_image(kernel):
         raise Bad("Android's kernel is packed in a way this does not know")
-    return kernel, gzip.compress(image[:start] + bytes(size) + image[start + size:], 6, mtime=0)
+    return kernel
+
+
+def android_parts(image):
+    """What make() needs of Android's boot image. The bootloader takes the header and the ramdisk from the image it starts, whatever is
+    chosen later: this tablet has no init_boot, so the ramdisk Android starts with is the one in here, and the version of its security
+    patches is in the header. `keep` is the rest, with zeros for the kernel and the ramdisk where those are in the new image anyway."""
+    page, kernel, ramdisk, *_ = boot_parts(image)
+    if struct.unpack_from('<I', image, 40)[0] < 3:
+        raise Bad("Android's boot image is of an older kind than this tablet has")
+    raw = unpacked_kernel(kernel)
+    blank = bytearray(image)
+    if raw is kernel:
+        blank[len(page):len(page) + len(kernel)] = bytes(len(kernel))
+    at = len(page) + up(len(kernel), len(page))
+    blank[at:at + len(ramdisk)] = bytes(len(ramdisk))
+    return {'android': raw, 'ramdisk': ramdisk, 'page': page, 'keep': gzip.compress(bytes(blank), 6, mtime=0)}
 
 
 def make(stage, macos, android=None, installer=None, about=None, level=6):
-    """The boot image. MACOS and ANDROID are boot images; INSTALLER is one too, or the parts read() gave for it."""
-    raw, tail, page = macos_kernel(macos)
+    """The boot image. MACOS and ANDROID are boot images; INSTALLER is one too, or the parts read() gave for it. MACOS may also be what
+    macos_kernel() gives."""
+    raw, tail, page = macos if isinstance(macos, tuple) else macos_kernel(macos)
     if stage[56:60] != b'ARM\x64' or len(stage) % 4096:
         raise Bad('not a start stage')
     body = bytearray(stage)
@@ -186,13 +220,11 @@ def make(stage, macos, android=None, installer=None, about=None, level=6):
         add('dtb', tree_with_room(dtb))
     if len(line.encode()) > 1000:
         raise Bad("the installer's command line is too long")
-    kernel = keep = None
-    if isinstance(android, dict):
-        kernel, keep = android['android'], android['keep']
-    elif android:
-        kernel, keep = android_kernel(android)
-    if keep:
-        add('keep', keep)
+    kernel, ramdisk = None, b''
+    if android:
+        parts = android if isinstance(android, dict) else android_parts(android)
+        kernel, ramdisk, page = parts['android'], parts['ramdisk'], parts['page']
+        add('keep', parts['keep'])
     if about:
         add('about', json.dumps(about, sort_keys=True).encode())
     whole = up(len(body), 4096)
@@ -209,8 +241,10 @@ def make(stage, macos, android=None, installer=None, about=None, level=6):
     TABLE.pack_into(body, 0x40, MAGIC, whole, *values, line.encode())
     packed = gzip.compress(bytes(body), level, mtime=0) + tail
     first = bytearray(page)
-    struct.pack_into('<I', first, 8, len(packed))
-    out = bytes(first) + packed + bytes(-len(packed) % 4096)
+    struct.pack_into('<II', first, 8, len(packed), len(ramdisk))
+    if struct.unpack_from('<I', first, 40)[0] >= 4:
+        struct.pack_into('<I', first, 1580, 0)   # Android's signature covers another kernel
+    out = b''.join(part + bytes(-len(part) % 4096) for part in (bytes(first), packed, ramdisk))
     if len(out) > PARTITION:
         raise Bad(f'{len(out)} bytes do not fit the boot partition ({PARTITION})')
     check = read(out)
@@ -222,7 +256,7 @@ def make(stage, macos, android=None, installer=None, about=None, level=6):
 def read(image):
     """The parts of an image make() wrote, or None."""
     try:
-        _, kernel, *_ = boot_parts(image)
+        page, kernel, ramdisk, *_ = boot_parts(image)
         raw = gunzip(kernel)[0]
     except Bad:
         return None
@@ -239,9 +273,9 @@ def read(image):
         if size:
             out[name] = raw[at:at + size]
     if 'keep' in out:   # the table counts the memory Android's kernel uses; its own bytes are the ones it was given with
-        original = gzip.decompress(out['keep'])
-        page, kept, *_ = boot_parts(original)
-        out['android'] = out['android'][:len(gunzip(kept)[0]) if kept[:2] == b'\x1f\x8b' else len(kept)]
+        kept = boot_parts(gzip.decompress(out['keep']))[1]
+        out['android'] = out['android'][:len(kept) if not any(kept[:64]) else len(unpacked_kernel(kept))]
+        out['ramdisk'], out['page'] = ramdisk, page
     if 'about' in out:
         out['about'] = json.loads(out['about'])
     return out
@@ -253,9 +287,11 @@ def android_boot(image):
     if not parts or 'keep' not in parts:
         raise Bad('there is no Android in this image')
     original = bytearray(gzip.decompress(parts['keep']))
-    page, kept, *_ = boot_parts(original)
-    if kept[:2] != b'\x1f\x8b':
+    page, kept, ramdisk, *_ = boot_parts(original)
+    if not any(kept[:64]):
         original[len(page):len(page) + len(kept)] = parts['android']
+    at = len(page) + up(len(kept), len(page))
+    original[at:at + len(ramdisk)] = parts['ramdisk']
     return bytes(original)
 
 
@@ -284,7 +320,7 @@ def main():
             parts = read((args.output if args.command == 'make' else args.image).read_bytes())
             if not parts:
                 raise Bad('this image has no start menu')
-            for name, value in parts.items():
+            for name, value in sorted(parts.items()):
                 print(name, len(value) if isinstance(value, bytes) else value)
     except Bad as error:
         raise SystemExit(f'start_image.py: {error}') from error

@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+"""Checks the installer's own code (installer/tablet) on this computer, with a file as the tablet's storage and a small server as Apple's:
+
+  check-installer.py [--seed FOLDER] [--core UNIXNU]
+
+The partition table shared and given back; a system image downloaded, interrupted, continued and damaged; the data seed of every size; files
+replaced in the payload. What the installer writes is then read by the kernel's own code (RootLayout.h, PersistOverlay.h).
+Needs clang++, mtools, dosfstools, python3-cryptography and liblzfse1; --seed is the folder make-installer-seed.py wrote."""
+import argparse
+import hashlib
+import hmac
+import http.server
+import os
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import uuid
+import zlib
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'installer/tablet'))
+import apple  # noqa: E402
+import disk   # noqa: E402
+import payload  # noqa: E402
+import seed   # noqa: E402
+import system  # noqa: E402
+
+GIB, MIB, BLOCK = 1 << 30, 1 << 20, 4096
+
+
+def expect(condition, message):
+    if not condition:
+        raise SystemExit('FAIL: ' + message)
+
+
+def refused(action, message, kinds=(disk.Refused, apple.Invalid, OSError)):
+    try:
+        action()
+    except kinds:
+        return
+    raise SystemExit('FAIL: ' + message)
+
+
+def factory(path, sectors=61731840, first=2758144):
+    """A tablet's storage as it leaves the factory: the names in their order, sizes that add up, userdata to the end."""
+    names, entries, at = [*disk.BEFORE, 'userdata'], bytearray(64 * 128), 6
+    for index, name in enumerate(names):
+        last = sectors - 6 if name == 'userdata' else (first - 1 if name == 'rescue' else at + 7)
+        kind = uuid.UUID('1B81E7E6-F50D-419B-A739-2AEEF8DA3335') if name == 'userdata' else uuid.uuid4()
+        disk.ENTRY.pack_into(entries, 128 * index, kind.bytes_le, uuid.uuid4().bytes_le, at, last, 1 << 60 if name == 'userdata' else 0, name.encode('utf-16-le'))
+        at = last + 1
+    guid = uuid.uuid4().bytes_le
+    with open(path, 'wb') as out:
+        out.truncate(sectors * BLOCK)
+        for lba, other, table in ((1, sectors - 1, 2), (sectors - 1, 1, sectors - 3)):
+            header = bytearray(BLOCK)
+            disk.HEADER.pack_into(header, 0, b'EFI PART', 0x10000, 92, 0, 0, lba, other, 6, sectors - 6, guid, table, 64, 128, zlib.crc32(entries))
+            struct.pack_into('<I', header, 16, disk.header_crc(bytes(header), 92))
+            out.seek(table * BLOCK)
+            out.write(entries)
+            out.seek(lba * BLOCK)
+            out.write(header)
+
+
+def partitions(folder):
+    path = folder / 'disk.img'
+    for sectors in (31000000, 61731840, 124000000):   # 128, 256 and 512 GB
+        factory(path, sectors)
+        storage = disk.Storage(path)
+        before = storage.table.entries
+        others = before[:34 * 128]
+        for android in (16, 57, 80):
+            storage.apply(storage.shared(android))
+            expect(storage.tail == ['userdata', 'macos'] and storage.table.entries[:34 * 128] == others, 'a partition in front of userdata changed')
+            expect(android * GIB <= storage.userdata.bytes <= android * GIB + 4 * MIB and storage.macos.first % 1024 == 0 and
+                   storage.macos.first == storage.userdata.last + 1 and storage.macos.last == storage.table.last_usable, 'the shares are wrong')
+        storage.apply(storage.whole())
+        expect(storage.table.entries == before, 'the table is not the factory one after giving the space back')
+        refused(lambda: storage.shared(8), 'too little for Android was accepted')
+        refused(lambda: storage.shared(100000), 'more than the storage was accepted')
+    # A damaged or foreign table is refused and nothing is written.
+    for name, change in (('entry', (2 * BLOCK + 5000, 1)), ('header', (BLOCK + 60, 1)), ('backup', ((sectors - 1) * BLOCK + 60, 1))):
+        factory(path)
+        with open(path, 'r+b') as image:
+            at = change[0] if name != 'backup' else (61731840 - 1) * BLOCK + 60
+            image.seek(at)
+            old = image.read(1)[0]
+            image.seek(at)
+            image.write(bytes([old ^ 1]))
+        refused(lambda: disk.Storage(path), f'a table with a damaged {name} was accepted')
+    factory(path)
+    table = disk.Table(path)
+    entries = bytearray(table.entries)
+    disk.ENTRY.pack_into(entries, 34 * 128, *disk.ENTRY.unpack_from(entries, 34 * 128)[:3], 20000000, 0, 'linux_root'.encode('utf-16-le'))
+    table.write(bytes(entries))
+    refused(lambda: disk.Storage(path), 'a tablet with Ubuntu was accepted')
+    # The slot mark: only the named partition's bits change.
+    factory(path)
+    before = disk.Table(path).entries
+    expect(disk.mark_successful(path, 'misc') and not disk.mark_successful(path, 'misc'), 'the slot mark')
+    after = disk.Table(path).entries
+    expect([i for i in range(len(before)) if before[i] != after[i]] == [10 * 128 + 54] and after[10 * 128 + 54] == 0x40, 'the slot mark changed something else')
+    print('PASS: partitions shared and given back on 128, 256 and 512 GB; damaged and foreign tables refused')
+
+
+def archive_of(plain, key, segment, per, kind=b'e'):
+    """An Apple Encrypted Archive of PLAIN with a known key, written after the same description apple.py reads."""
+    import ctypes
+    lib = ctypes.CDLL('liblzfse.so.1')
+    lib.lzfse_encode_buffer.restype = ctypes.c_size_t
+    profile, auth, salt = 1, struct.pack('<I', 4 + 6) + b'test\0x', os.urandom(32)
+    main = apple._hkdf(key, salt, b'AEA_AMK' + struct.pack('<I', profile), 32)
+    clusters, done = [], 0
+    while done < len(plain):
+        number = len(clusters)
+        ck = apple._hkdf(main, b'', b'AEA_CK' + struct.pack('<I', number), 32)
+        prk, headers, macs, body = apple._extract(b'', ck), b'', b'', b''
+        for index in range(per):
+            data = plain[done:done + segment]
+            done += len(data)
+            if not data:
+                headers, macs = headers + bytes(40), macs + bytes(32)
+                continue
+            out = ctypes.create_string_buffer(len(data) + 4096)
+            size = lib.lzfse_encode_buffer(out, ctypes.c_size_t(len(data) - 1), data, ctypes.c_size_t(len(data)), None) if kind == b'e' else 0
+            packed = out.raw[:size] if size else data
+            k = apple._expand(prk, b'AEA_SK' + struct.pack('<I', index), 80)
+            sealed = apple._ctr(k[32:64], k[64:80], packed)
+            headers += struct.pack('<II', len(data), len(sealed)) + hashlib.sha256(data).digest()
+            macs += apple._mac(k[:32], sealed)
+            body += sealed
+        material = apple._hkdf(ck, b'', b'AEA_CHEK', 80)
+        clusters.append((material, apple._ctr(material[32:64], material[64:80], headers), macs, body))
+    padding = b'padding!' * 9
+    mac = hmac.digest(apple._hkdf(main, b'', b'AEA_PAK', 80)[:32], padding, 'sha256')
+    pieces = [padding]
+    for material, headers, macs, body in reversed(clusters):
+        macs = mac + macs
+        mac = apple._mac(material[:32], headers, macs)
+        pieces.insert(0, headers + macs + body)
+    rest = b''.join(pieces)
+    total = 12 + len(auth) + 32 + 32 + 48 + 32 + len(rest)
+    rk = apple._hkdf(main, b'', b'AEA_RHEK', 80)
+    root = apple._ctr(rk[32:64], rk[64:80], struct.pack('<QQIIBB', len(plain), total, segment, per, kind[0], 2).ljust(48, b'\0'))
+    seal = hmac.new(rk[:32], mac + auth + root + struct.pack('<Q', 32 + len(auth)), hashlib.sha256).digest()
+    return struct.pack('<4sII', b'AEA1', profile, len(auth)) + auth + salt + seal + root + mac + rest
+
+
+class Apple(http.server.BaseHTTPRequestHandler):
+    """Sends ranges of `image`; every so many requests it drops the connection in the middle, and after `limit` bytes it is gone."""
+    image, sent, limit, drops, count = b'', 0, None, 0, 0
+
+    def do_GET(self):
+        cls = type(self)
+        first, last = (int(x) for x in self.headers['Range'].removeprefix('bytes=').split('-'))
+        data = cls.image[first:last + 1]
+        cls.count += 1
+        if cls.limit is not None and cls.sent > cls.limit:
+            self.send_error(404)
+            return
+        self.send_response(206)
+        self.send_header('Content-Range', f'bytes {first}-{last}/{len(cls.image)}')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        if cls.drops and cls.count % cls.drops == 0:
+            data = data[:len(data) // 2]
+        cls.sent += len(data)
+        self.wfile.write(data)
+
+    def log_message(self, *args):
+        pass
+
+
+def pack_of(image, plains, key):
+    """The installer's description of a system with these windows, laid out like UniXNU's userdata step does."""
+    windows, at, ipsw, objects = [], MIB, bytearray(os.urandom(777)), []
+    for name, (plain, kind) in plains.items():
+        source = archive_of(plain, key, 256 * 1024, 16) if kind == 'aea' else plain
+        windows.append(dict(name=name, offset=at, size=len(plain), sha256=hashlib.sha256(plain).hexdigest(),
+                            source=dict(kind=kind, start=len(ipsw), size=len(source))))
+        ipsw += source + os.urandom(333)
+        at += -(-len(plain) // MIB) * MIB
+    for window, (plain, _) in zip(windows, plains.values()):
+        table = b''.join(hashlib.sha256(plain[i:i + BLOCK]).digest() for i in range(0, len(plain), BLOCK))
+        window['table'] = dict(offset=at, size=len(table), sha256=hashlib.sha256(table).hexdigest())
+        objects.append((window['name'] + '.vroot', at, len(table), hashlib.sha256(table).digest()))
+        at += -(-len(table) // BLOCK) * BLOCK
+    count = len(windows) + len(objects)
+    manifest = struct.pack('<8sIIQ', b'SHNGROOT', 2, count, at)
+    for name, offset, size, digest, sector, flags in [(w['name'], w['offset'], w['size'], bytes.fromhex(w['sha256']), 512, 1) for w in windows] + \
+            [(*o, 4096, 3) for o in objects]:
+        manifest += struct.pack('<32sQQII32s40s', name.encode(), offset, size, sector, flags, digest, b'')
+    manifest = manifest.ljust(4064, b'\0')
+    manifest += hashlib.sha256(manifest).digest()
+    return dict(url=image, windows=windows, image_bytes=at, manifest_sha256=hashlib.sha256(manifest).hexdigest()), manifest, bytes(ipsw)
+
+
+READER = r'''
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <strings.h>
+#include <openssl/sha.h>
+using SHA256_CTX = SHA256state_st;
+typedef int IOReturn;
+static const int kIOReturnSuccess = 0;
+static const unsigned kDataMax = 1 << 20;
+static FILE *image;
+struct {const char *stage; uint64_t first, last; uint32_t magic0, magic1, manifest, windows;} gRootDiagnostic;
+static int hostRead4k(unsigned, uint64_t lba, uint32_t blocks, void *to) {
+  return fseeko(image, (off_t)(lba * 4096), SEEK_SET) || fread(to, 4096, blocks, image) != blocks;
+}
+#include "RootLayout.h"
+#include "PersistOverlay.h"
+struct Ops {
+  uint64_t first;
+  bool read(uint64_t b, uint32_t n, void *to) {return !hostRead4k(0, first + b, n, to);}
+  bool write(uint64_t, uint32_t, const void *) {return false;}
+  bool sync() {return false;}
+};
+int main(int argc, char **argv) {
+  image = fopen(argv[1], "rb");
+  RootLayout layout; const char *why = "";
+  if (!findRootLayout(&layout, &why)) {printf("refused: %s\n", why); return 0;}
+  printf("first=%llu manifest=%u windows=%u objects=%u", (unsigned long long)layout.userdataFirst, layout.manifestStatus, layout.windows, layout.objects);
+  if (argc > 3) {
+    uint64_t pages = strtoull(argv[2], 0, 10) / 4096, blocks = persist::windowBlocks(pages);
+    uint8_t seed[32];
+    for (int i = 0; i < 32; ++i) {unsigned v; sscanf(argv[3] + 2 * i, "%2x", &v); seed[i] = (uint8_t)v;}
+    Ops ops {layout.userdataLast + 1 - 1024 * 256 - blocks};
+    bool room = layout.userdataLast - layout.userdataFirst + 1 - blocks - 1024 * 256 >= (layout.imageBytes + 4095) / 4096 + 1024;
+    persist::Overlay overlay;
+    auto *bits = (uint8_t *)calloc(persist::bitmapBlocks(pages), 4096);
+    auto opened = overlay.open(ops, pages, seed, false, bits);
+    printf(" room=%d store=%s present=%llu", room, opened == persist::Open::Resumed ? "ready" : "not", (unsigned long long)overlay.present);
+  }
+  puts("");
+}
+'''
+
+
+def reader(folder, core):
+    source = folder / 'reader.cpp'
+    source.write_text(READER)
+    subprocess.run(['clang++', '-std=c++20', '-O1', '-w', '-I', REPO / 'drivers/ShengUfs', '-I', core / 'drivers/RamBlock', source, '-lcrypto',
+                    '-o', folder / 'reader'], check=True)
+    return lambda *args: subprocess.run([folder / 'reader', *map(str, args)], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def systems(folder, core, seeds):
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Apple)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    rng, key = random.Random(5), os.urandom(32)
+    plains = {'OS': (b''.join(rng.randbytes(3000) + bytes(5192) for _ in range(6000)) + rng.randbytes(1024), 'aea'),
+              'SystemOS': (rng.randbytes(9 * MIB), 'aea'), 'App': (rng.randbytes(5 * MIB + 512), 'raw')}
+    pack, manifest, Apple.image = pack_of(f'http://127.0.0.1:{server.server_port}/ipsw', plains, key)
+    path = folder / 'disk.img'
+    factory(path)
+    storage = disk.Storage(path)
+    storage.apply(storage.shared(16))
+    start = storage.macos.first * BLOCK
+    whole = folder / 'macos.img'      # the partition's own file: what /dev/sda36 is on the tablet
+    apple.RETRIES, seen = 3, []
+
+    def open_system(**options):
+        return system.System(whole, options.pop('pack', pack), lambda name, done, total: seen.append((name, done, total)),
+                             stream=lambda at, size, progress: apple.Remote(pack['url'], at, size, check=lambda u: u, progress=progress),
+                             archive=lambda stream, total: apple.Archive(stream, total, key=key))
+    with open(whole, 'wb') as out:
+        out.truncate(storage.macos.bytes)
+    apple.time.sleep = lambda seconds: None
+    Apple.drops, Apple.limit = 3, len(Apple.image) // 3
+    one = open_system()
+    refused(one.write, 'the server went away and nobody noticed')
+    expect(not one.is_there() and not any(one.manifest()), 'an unfinished system has a manifest')
+    before = one._state()
+    expect(before.get('window', {}).get('name') == 'OS' and before['window']['done'] > 0, 'the unfinished download was not remembered')
+    one.close()
+    Apple.limit, Apple.sent, seen[:] = None, 0, []
+    one = open_system()
+    one.write()
+    expect(Apple.sent < len(Apple.image) - before['window']['at'] + 3 * MIB, 'the download did not go on where it stopped')
+    downloads = [done for name, done, _ in seen if name == 'download']
+    expect(downloads == sorted(downloads) and downloads[-1] == sum(w['source']['size'] for w in pack['windows']), 'the progress is wrong')
+    one.check()
+    size, identity = 40 * GIB, 'ab' * 32
+    if seeds:
+        blob, size, identity = seed.for_size(seeds, system.largest_seed(storage.macos.bytes, pack['image_bytes']))
+    one.new_store(size, identity)
+    expect(one.has_store(size, identity) and not one.has_store(size, 'cd' * 32), 'the store is not found again')
+    one.finish(manifest)
+    expect(one.is_there(), 'the finished system is not recognized')
+    one.close()
+    for window, (plain, _) in zip(pack['windows'], plains.values()):
+        with open(whole, 'rb') as image:
+            image.seek(window['offset'])
+            expect(image.read(window['size']) == plain, f'{window["name"]} differs')
+    # Into its place on the disk, for the kernel's reader.
+    subprocess.run(['cp', '--sparse=always', whole, folder / 'copy.img'], check=True)
+    copy_sparse(whole, path, start)
+    ask = reader(folder, core)
+    line = ask(path, size, identity)
+    expect(line == f'first={storage.macos.first} manifest=0 windows=3 objects=3 room=1 store=ready present=0', f'the kernel reads it as: {line}')
+    expect('store=not' in ask(path, size, 'cd' * 32), 'the kernel took the store for another seed')
+    # A damaged block on the storage is found; a damaged archive is refused.
+    with open(whole, 'r+b') as image:
+        image.seek(pack['windows'][1]['offset'] + 12345)
+        image.write(b'\1\2\3')
+    one = open_system()
+    refused(one.check, 'a block that changed on the storage was not found')
+    one.close()
+    good = Apple.image
+    for window in pack['windows'][:2]:
+        for where in (60, 200, window['source']['size'] // 2, window['source']['size'] - 5):
+            bad = bytearray(good)
+            bad[window['source']['start'] + where] ^= 4
+            Apple.image = bytes(bad)
+            one = open_system()
+            refused(one.write, f'{window["name"]} with a damaged byte {where} was accepted')
+            expect(not any(one.manifest()), 'a refused system has a manifest')
+            one.close()
+    Apple.image = good
+    server.shutdown()
+    print('PASS: the system comes through dropped connections and a stop in the middle, reads back, and the kernel\'s own code finds the '
+          'system and an empty data store; damaged archives and blocks are refused')
+
+
+def copy_sparse(source, target, at):
+    with open(source, 'rb') as one, open(target, 'r+b') as two:
+        end, here = os.path.getsize(source), 0
+        while here < end:
+            try:
+                here = os.lseek(one.fileno(), here, os.SEEK_DATA)
+            except OSError:
+                break
+            stop = os.lseek(one.fileno(), here, os.SEEK_HOLE)
+            while here < stop:
+                one.seek(here)
+                data = one.read(min(MIB, stop - here))
+                two.seek(at + here)
+                two.write(data)
+                here += len(data)
+
+
+def seeds_of_all_sizes(folder):
+    import json
+    known = json.loads((folder / 'sizes.json').read_text())['sizes']
+    for gib in map(int, known):
+        blob, size, identity = seed.for_size(folder, gib + 1)
+        expect(size == gib * GIB and seed.pages_of(blob)[0] == size and seed.identity(*seed.pages_of(blob)) == identity, f'the seed of {gib} GiB')
+        image = 17603493888
+        least = image + (system.GUARD + 1 + size // BLOCK // 32768 + 1 + size // BLOCK) * BLOCK + system.RESERVE
+        expect(gib <= system.largest_seed(least, image) <= gib + 1, f'the room for {gib} GiB')
+    print(f'PASS: {len(known)} sizes of the data seed, from {min(map(int, known))} to {max(map(int, known))} GiB')
+
+
+def volumes(folder):
+    image, stage = folder / 'fat.img', folder / 'stage'
+    (stage / 'EFI/UniXNU/Payloads').mkdir(parents=True)
+    files = {'kernel.macho': os.urandom(9_000_001), 'scratch-data.img': os.urandom(3_000_000), 'kernel.macho.adt': b'x' * 19540}
+    for name, data in files.items():
+        (stage / 'EFI/UniXNU/Payloads' / name).write_bytes(data)
+    env = dict(os.environ, MTOOLS_SKIP_CHECK='1')
+    subprocess.run(['mformat', '-C', '-F', '-T', str(96 * 2048), '-v', 'UNIXNU', '-i', image, '::'], check=True, env=env)
+    subprocess.run(['mcopy', '-i', image, '-s', '-Q', stage / 'EFI', '::/'], check=True, env=env)
+    fat = payload.Fat(image.read_bytes())
+    for name, data in files.items():
+        expect(fat.read(f'EFI/UniXNU/Payloads/{name}') == data, f'{name} is read wrongly')
+    for size in (3_000_000, 1, 0, 7_123_456, 2_000_000):
+        files['scratch-data.img'] = os.urandom(size)
+        fat.write(payload.SEED, files['scratch-data.img'])
+        image.write_bytes(fat.v)
+        check = subprocess.run(['fsck.fat', '-n', image], capture_output=True, text=True)
+        expect(check.returncode == 0, 'fsck.fat: ' + check.stdout)
+        for name, data in files.items():
+            subprocess.run(['mcopy', '-n', '-o', '-i', image, f'::/EFI/UniXNU/Payloads/{name}', folder / 'out'], check=True, env=env)
+            expect((folder / 'out').read_bytes() == data and fat.read(f'EFI/UniXNU/Payloads/{name}') == data, f'{name} after writing {size} bytes')
+    refused(lambda: fat.write(payload.SEED, bytes(100 * MIB)), 'more than the volume holds was accepted')
+    print('PASS: files replaced in the payload; mtools and fsck.fat agree')
+    if payload.subprocess.run(['sh', '-c', 'command -v TianoCompress'], capture_output=True).returncode == 0:
+        packed = payload.encode(bytes(fat.v))
+        expect(payload.decode(packed) == bytes(fat.v), 'the payload does not come back')
+        front = (bytes(56) + b'ARM\x64').ljust(0x300000, b'\7')
+        raw = payload.join(front, packed)
+        expect(payload.split(raw)[0][24:] == front[24:] and payload.decode(payload.split(raw)[1]) == bytes(fat.v), 'the payload is not found in its image')
+        print('PASS: the payload is compressed, found and unpacked')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--seed', type=Path)
+    parser.add_argument('--core', type=Path, default=REPO.parent / 'UniXNU')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='check-installer-') as folder:
+        folder = Path(folder)
+        partitions(folder)
+        volumes(folder)
+        systems(folder, args.core, args.seed)
+        if args.seed:
+            seeds_of_all_sizes(args.seed)
+
+
+if __name__ == '__main__':
+    main()

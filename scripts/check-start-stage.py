@@ -5,6 +5,7 @@ whatever it starts. The memory, the panel and the addresses are the tablet's; th
 
 It needs clang, ld.lld, llvm-objcopy, dtc and qemu-system-aarch64."""
 import gzip
+import shutil
 import struct
 import subprocess
 import sys
@@ -143,11 +144,20 @@ def main():
                                         ' memory@a0000000 { device_type = "memory"; reg = <0 0xa0000000 0 0>; }; };')
         subprocess.run(['dtc', '-I', 'dts', '-O', 'dtb', 'linux.dts', '-o', 'linux.dtb'], cwd=work, check=True, capture_output=True)
         mac = boot_image(gzip.compress(macos, mtime=0) + b'\xd0\x0d\xfe\xed tail')
-        droid = boot_image(android)
+        droid = boot_image(android, b"Android's first program" * 999)
         setup = boot_image(gzip.compress(linux, mtime=0), b'INSTALLRD' + bytes(5000), 2, (work / 'linux.dtb').read_bytes(), 'console=tty0 quiet')
         full = start_image.make(stage, mac, droid, setup, {'version': 'test'})
         if start_image.android_boot(full) != droid:
             raise SystemExit("Android's boot image does not come back as it was")
+        head, _, first, *_ = start_image.boot_parts(full)
+        if first != b"Android's first program" * 999 or head[12:44] != droid[12:44]:
+            raise SystemExit("the bootloader does not get Android's ramdisk and versions from the new image")
+        lz4 = subprocess.run(['lz4', '-l', '-c'], input=android, capture_output=True, check=True).stdout if shutil.which('lz4') else None
+        for packed in filter(None, (gzip.compress(android, mtime=0), lz4)):
+            other = boot_image(packed, b'another ramdisk' * 99)
+            image = start_image.make(stage, mac, other)
+            if start_image.read(image)['android'] != android or start_image.android_boot(image) != other:
+                raise SystemExit('a boot image with a packed kernel does not come back as it was')
         again = start_image.read(full)
         if start_image.make(again['stage'], full, again, again, again['about']) != full:
             raise SystemExit('an image taken apart and put together again is another one')

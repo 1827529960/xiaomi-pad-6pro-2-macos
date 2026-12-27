@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# Adapted from https://github.com/yzddmr6/onepluspad-2pro-macos, boot/installer/erhai-net.
+"""Wi-Fi of the installer through wpa_supplicant's control socket. Names and passwords stay in this program's memory and in wpa_supplicant's."""
+import email.utils
+import http.client
+import os
+import re
+import socket
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+CONTROL, CONFIG, NAMES = Path('/run/wpa_supplicant'), Path('/run/wpa_supplicant.conf'), Path('/run/resolv.conf')
+
+
+class Failed(Exception):
+    """`why` is one of: radio, scan, password, timeout, address, names."""
+
+    def __init__(self, why):
+        super().__init__(why)
+        self.why = why
+
+
+def interface(seconds=20):
+    """The radio's firmware is loaded after the start: wait for it."""
+    for _ in range(seconds * 2):
+        for path in sorted(Path('/sys/class/net').iterdir()):
+            if (path / 'phy80211').exists():
+                return path.name
+        time.sleep(0.5)
+    raise Failed('radio')
+
+
+def readable(name):
+    """wpa_supplicant prints names with escapes; the bytes are usually UTF-8."""
+    known = {b'n': b'\n', b'r': b'\r', b't': b'\t', b'e': b'\x1b'}
+    raw = re.sub(rb'\\(x[0-9a-fA-F]{2}|.)',
+                 lambda m: bytes([int(m.group(1)[1:], 16)]) if m.group(1)[:1] == b'x' else known.get(m.group(1), m.group(1)), name.encode())
+    return raw.decode('utf-8', 'replace')
+
+
+class Wifi:
+    def __init__(self):
+        self.name = interface()
+        if not (CONTROL / self.name).exists():
+            CONFIG.write_text(f'ctrl_interface={CONTROL}\nupdate_config=0\n')
+            subprocess.run(['ip', 'link', 'set', self.name, 'up'], check=True)
+            subprocess.run(['wpa_supplicant', '-B', '-i', self.name, '-c', CONFIG], check=True, stdout=subprocess.DEVNULL)
+            for _ in range(50):
+                if (CONTROL / self.name).exists():
+                    break
+                time.sleep(0.1)
+        self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.socket.bind(f'\0installer-{os.getpid()}-{id(self)}')
+        self.socket.connect(str(CONTROL / self.name))
+        self.request('ATTACH')
+
+    def request(self, command):
+        self.socket.settimeout(10)
+        self.socket.send(command.encode())
+        while True:
+            reply = self.socket.recv(65536).decode(errors='replace')
+            if not reply.startswith('<'):
+                return reply.strip()
+
+    def event(self, seconds):
+        self.socket.settimeout(seconds)
+        try:
+            while True:
+                reply = self.socket.recv(65536).decode(errors='replace')
+                if reply.startswith('<'):
+                    return reply.split('>', 1)[1]
+        except TimeoutError:
+            return ''
+
+    def status(self):
+        return dict(line.split('=', 1) for line in self.request('STATUS').splitlines() if '=' in line)
+
+    def connected(self):
+        """The name of the network, once there is an address."""
+        status = self.status()
+        return readable(status.get('ssid', '')) if status.get('wpa_state') == 'COMPLETED' and status.get('ip_address') else None
+
+    def scan(self):
+        """[{name, bars 0-4, secure}], the strongest first."""
+        if self.request('SCAN') not in ('OK', 'FAIL-BUSY'):
+            raise Failed('scan')
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not self.event(2).startswith('CTRL-EVENT-SCAN-RESULTS'):
+            pass
+        best = {}
+        for line in self.request('SCAN_RESULTS').splitlines()[1:]:
+            fields = line.split('\t')
+            if len(fields) < 5 or not fields[4].strip('\0 '):
+                continue
+            name, level = readable(fields[4]), int(fields[2])
+            if not name.strip('\0 ') or (name in best and level <= best[name][0]):
+                continue
+            best[name] = (level, any(word in fields[3] for word in ('WPA', 'WEP', 'SAE', 'RSN')))
+        return [dict(name=name, bars=sum(level > limit for limit in (-90, -80, -70, -60)), secure=secure)
+                for name, (level, secure) in sorted(best.items(), key=lambda item: -item[1][0])]
+
+    def connect(self, name, password=''):
+        self.request('REMOVE_NETWORK all')
+        network = self.request('ADD_NETWORK')
+        settings = [('ssid', name.encode().hex()), ('scan_ssid', '1')]
+        if password:
+            settings += [('key_mgmt', 'WPA-PSK WPA-PSK-SHA256 SAE'), ('ieee80211w', '1'), ('psk', f'"{password}"'), ('sae_password', f'"{password}"')]
+        else:
+            settings += [('key_mgmt', 'NONE')]
+        for key, value in settings:
+            if self.request(f'SET_NETWORK {network} {key} {value}') != 'OK':
+                raise Failed('password')
+        self.request(f'SELECT_NETWORK {network}')
+        end = time.monotonic() + 30
+        while self.status().get('wpa_state') != 'COMPLETED':
+            event = self.event(1)
+            if 'reason=WRONG_KEY' in event or 'CTRL-EVENT-AUTH-REJECT' in event:
+                self.request(f'DISABLE_NETWORK {network}')
+                raise Failed('password')
+            if time.monotonic() > end:
+                self.request(f'DISABLE_NETWORK {network}')
+                raise Failed('timeout')
+        lease(self.name)
+
+
+def lease(name):
+    if subprocess.run(['udhcpc', '-i', name, '-n', '-q', '-f', '-t', '8', '-T', '3', '-s', '/etc/udhcpc.script'],
+                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        raise Failed('address')
+    if not re.search(r'^nameserver\s', NAMES.read_text() if NAMES.is_file() else '', re.M):
+        raise Failed('names')
+    set_clock()
+
+
+def cable():
+    """A wired network, as a dock or the test machine has it."""
+    for path in sorted(Path('/sys/class/net').iterdir()):
+        if (path / 'device').exists() and not (path / 'phy80211').exists():
+            subprocess.run(['ip', 'link', 'set', path.name, 'up'], check=True)
+            for _ in range(10):
+                if (path / 'carrier').read_text().strip() == '1':
+                    lease(path.name)
+                    return True
+                time.sleep(0.2)
+    return False
+
+
+def set_clock():
+    """TLS needs the date, and the tablet's clock counts from its own zero: take it from the answer of a web server. Everything that is
+    downloaded is still checked by TLS and by its checksum."""
+    request = urllib.request.Request('http://captive.apple.com/hotspot-detect.html', method='HEAD')
+    try:
+        with urllib.request.urlopen(request, timeout=10) as reply:
+            now = email.utils.parsedate_to_datetime(reply.headers['Date']).timestamp() + int(reply.headers.get('Age', 0))
+        if abs(now - time.time()) > 60:
+            time.clock_settime(time.CLOCK_REALTIME, now)
+    except (OSError, TypeError, ValueError, http.client.HTTPException) as error:
+        print('no date from the network:', type(error).__name__, flush=True)
