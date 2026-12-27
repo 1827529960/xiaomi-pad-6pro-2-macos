@@ -1,5 +1,5 @@
 diff --git a/resources/en.lproj/Localizable.strings b/resources/en.lproj/Localizable.strings
-index 11ff811..ae89198 100644
+index 6a2e0dc..0dbdaa2 100644
 --- a/resources/en.lproj/Localizable.strings
 +++ b/resources/en.lproj/Localizable.strings
 @@ -21,10 +21,10 @@
@@ -16,7 +16,7 @@ index 11ff811..ae89198 100644
  
  "panel.power.charging" = "Charging · %d%%";
  "panel.power.full" = "Full · %d%%";
-@@ -79,7 +79,7 @@
+@@ -80,7 +80,7 @@
  
  "cust.panel.section" = "Panel Modules";
  "cust.panel.compute" = "CPU & Memory";
@@ -25,7 +25,7 @@ index 11ff811..ae89198 100644
  "cust.panel.power" = "Power & Thermal";
  "cust.panel.switch" = "Multi-OS Switch";
  "cust.panel.expandDefault" = "Expand All Parameters";
-@@ -145,7 +145,10 @@
+@@ -147,7 +147,10 @@
  "panel.power.val.sys" = "Sys %@";
  "panel.power.val.limit" = "Cap %@";
  "panel.power.val.body" = "Body %@";
@@ -38,7 +38,7 @@ index 11ff811..ae89198 100644
  "panel.hw.kv.storage" = "Storage";
  "panel.hw.kv.uptime" = "Uptime";
 diff --git a/resources/zh-Hans.lproj/Localizable.strings b/resources/zh-Hans.lproj/Localizable.strings
-index 45002fa..ac014d7 100644
+index bf6840e..d820274 100644
 --- a/resources/zh-Hans.lproj/Localizable.strings
 +++ b/resources/zh-Hans.lproj/Localizable.strings
 @@ -21,10 +21,10 @@
@@ -55,7 +55,7 @@ index 45002fa..ac014d7 100644
  
  "panel.power.charging" = "充电中 · %d%%";
  "panel.power.full" = "已充满 · %d%%";
-@@ -79,7 +79,7 @@
+@@ -80,7 +80,7 @@
  
  "cust.panel.section" = "详情面板模块";
  "cust.panel.compute" = "CPU 与内存";
@@ -64,7 +64,7 @@ index 45002fa..ac014d7 100644
  "cust.panel.power" = "电源与温控";
  "cust.panel.switch" = "多系统切换";
  "cust.panel.expandDefault" = "默认展开全部参数";
-@@ -145,7 +145,10 @@
+@@ -147,7 +147,10 @@
  "panel.power.val.sys" = "整机 %@";
  "panel.power.val.limit" = "限幅 %@";
  "panel.power.val.body" = "机身 %@";
@@ -77,7 +77,7 @@ index 45002fa..ac014d7 100644
  "panel.hw.kv.storage" = "存储";
  "panel.hw.kv.uptime" = "运行";
 diff --git a/resources/zh-Hant.lproj/Localizable.strings b/resources/zh-Hant.lproj/Localizable.strings
-index 5888e20..7891a82 100644
+index 2c935c2..206776c 100644
 --- a/resources/zh-Hant.lproj/Localizable.strings
 +++ b/resources/zh-Hant.lproj/Localizable.strings
 @@ -21,10 +21,10 @@
@@ -94,7 +94,7 @@ index 5888e20..7891a82 100644
  
  "panel.power.charging" = "充電中 · %d%%";
  "panel.power.full" = "已充飽 · %d%%";
-@@ -79,7 +79,7 @@
+@@ -80,7 +80,7 @@
  
  "cust.panel.section" = "詳細面板模組";
  "cust.panel.compute" = "CPU 與記憶體";
@@ -103,7 +103,7 @@ index 5888e20..7891a82 100644
  "cust.panel.power" = "電源與溫控";
  "cust.panel.switch" = "多系統切換";
  "cust.panel.expandDefault" = "預設展開全部參數";
-@@ -145,7 +145,10 @@
+@@ -147,7 +147,10 @@
  "panel.power.val.sys" = "整機 %@";
  "panel.power.val.limit" = "限幅 %@";
  "panel.power.val.body" = "機身 %@";
@@ -116,10 +116,10 @@ index 5888e20..7891a82 100644
  "panel.hw.kv.storage" = "儲存空間";
  "panel.hw.kv.uptime" = "運作時間";
 diff --git a/src/Profile.h b/src/Profile.h
-index 5e327f5..7fa2397 100644
+index e3fad87..a0da798 100644
 --- a/src/Profile.h
 +++ b/src/Profile.h
-@@ -67,6 +67,7 @@ extern NSString *const kErhaiSlotGpuMaxFreq;
+@@ -69,6 +69,7 @@ extern NSString *const kErhaiSlotGpuMaxFreq;
  extern NSString *const kErhaiSlotGpuLimitFreq;
  extern NSString *const kErhaiSlotGpuIrq;
  extern NSString *const kErhaiSlotGpuTemp;
@@ -128,7 +128,7 @@ index 5e327f5..7fa2397 100644
  extern NSString *const kErhaiSlotRefreshRate;
  extern NSString *const kErhaiSlotBrightness;
 diff --git a/src/Profile.m b/src/Profile.m
-index 9637b65..5f6f4ed 100644
+index a7ed47b..51bd0b3 100644
 --- a/src/Profile.m
 +++ b/src/Profile.m
 @@ -13,6 +13,7 @@ NSString *const kErhaiSlotGpuMaxFreq = @"gpu_max_freq";
@@ -204,7 +204,7 @@ index 9637b65..5f6f4ed 100644
              int64_t buf = 0;
              size_t size = sizeof(buf);
              if (sysctl(_mib, (u_int)_mibLength, &buf, &size, NULL, 0) != 0) return NO;
-@@ -317,7 +346,7 @@ static NSArray<NSString *> *profileCandidates(void) {
+@@ -318,7 +347,7 @@ static NSArray<NSString *> *profileCandidates(void) {
      NSDictionary *hardware = [root[@"hardware"] isKindOfClass:[NSDictionary class]] ? root[@"hardware"] : @{};
      NSArray *slots = @[kErhaiSlotClusterFreq, kErhaiSlotClusterMaxFreq, kErhaiSlotClusterLimitFreq, kErhaiSlotCpuTemp,
                         kErhaiSlotCpuSpeedLimit, kErhaiSlotGpuName, kErhaiSlotGpuMaxFreq, kErhaiSlotGpuLimitFreq, kErhaiSlotGpuIrq,
@@ -214,10 +214,10 @@ index 9637b65..5f6f4ed 100644
      warnUnknown(hardware, [slots arrayByAddingObjectsFromArray:@[@"cluster_names", @"network_classes",
                                                                    @"fast_charge"]], @"hardware");
 diff --git a/src/StatusPopoverView.h b/src/StatusPopoverView.h
-index 0cbe784..e0294a3 100644
+index ca3090b..09988de 100644
 --- a/src/StatusPopoverView.h
 +++ b/src/StatusPopoverView.h
-@@ -20,8 +20,6 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -23,8 +23,6 @@ CGFloat ErhaiPopoverMaxHeightForVisibleHeight(CGFloat visibleHeight);
  @property (nonatomic, copy) NSString *macOSLabel;
  @property (nonatomic, copy, nullable) NSString *platformVersion;
  @property (nonatomic, copy, nullable) NSString *platformCommit;
@@ -226,7 +226,7 @@ index 0cbe784..e0294a3 100644
  @property (nonatomic, copy) NSArray<NSString *> *clusterNames;
  @property (nonatomic, copy, nullable) NSString *gpuName;
  @property (nonatomic, copy, nullable) NSString *kernelRelease;
-@@ -36,7 +34,6 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -39,7 +37,6 @@ CGFloat ErhaiPopoverMaxHeightForVisibleHeight(CGFloat visibleHeight);
  - (void)popoverDidPlaceControl:(ErhaiControl *)control inBar:(BOOL)bar shown:(BOOL)shown;
  - (void)popoverDidResetPrefs;
  - (void)popoverRequestLaunchAtLogin:(BOOL)enabled;
@@ -234,7 +234,7 @@ index 0cbe784..e0294a3 100644
  - (void)popoverRequestShowChangelog;
  - (void)popoverRequestShowMoreMenuFromView:(NSView *)anchorView;
  - (void)popoverRequestBoot:(ErhaiBootTarget *)target;
-@@ -63,6 +60,8 @@ NS_ASSUME_NONNULL_BEGIN
+@@ -71,6 +68,8 @@ CGFloat ErhaiPopoverMaxHeightForVisibleHeight(CGFloat visibleHeight);
  - (void)updateWithCpu:(ErhaiCpuSample)cpu
           cpuSparkline:(const double *)cpuHistory
               cpuCount:(unsigned)cpuCount
@@ -244,7 +244,7 @@ index 0cbe784..e0294a3 100644
                details:(ErhaiPanelDetails)details
                network:(ErhaiNetSample)net
 diff --git a/src/StatusPopoverView.m b/src/StatusPopoverView.m
-index 17e43e1..204c7b6 100644
+index affc4bd..5614261 100644
 --- a/src/StatusPopoverView.m
 +++ b/src/StatusPopoverView.m
 @@ -21,7 +21,6 @@ enum {
@@ -255,7 +255,7 @@ index 17e43e1..204c7b6 100644
      kHardwareHeader = 33,
      kToggleHeight = 28,
      kControlDiameter = 38,
-@@ -953,7 +952,6 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
+@@ -962,7 +961,6 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
          : [NSString stringWithFormat:@"macOS %ld.%ld", (long)v.majorVersion, (long)v.minorVersion];
      m.platformVersion = profile.platformVersion;
      m.platformCommit = profile.platformCommit;
@@ -263,7 +263,7 @@ index 17e43e1..204c7b6 100644
      m.clusterNames = metrics.clusterNames;
      m.gpuName = metrics.gpuName;
      m.kernelRelease = metrics.kernelRelease;
-@@ -1009,7 +1007,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+@@ -1020,7 +1018,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
      NSTextField *_titleLabel;
      ErhaiPillView *_versionPill;
      NSTextField *_macOSField;
@@ -271,7 +271,7 @@ index 17e43e1..204c7b6 100644
      ErhaiCircleIconButton *_moreBtn;
  
      ErhaiFlippedView *_dashboardGroup;
-@@ -1021,6 +1018,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+@@ -1032,6 +1029,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
      NSTextField *_cpuPctLabel;
      ErhaiSparklineView *_cpuSparkView;
      NSTextField *_cpuFreqLabel;
@@ -279,7 +279,7 @@ index 17e43e1..204c7b6 100644
      ErhaiDetailList *_cpuDetail;
      NSTextField *_cpuLoadRow;
      NSTextField *_cpuSplitRow;
-@@ -1039,10 +1037,20 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+@@ -1050,10 +1048,20 @@ static const ErhaiFlagBox kPanelBoxes[] = {
      NSTextField *_memCompRow;
      NSTextField *_memSwapRow;
  
@@ -301,7 +301,7 @@ index 17e43e1..204c7b6 100644
      NSTextField *_netDownArrow;
      NSTextField *_netDownValueLabel;
      NSTextField *_netUpArrow;
-@@ -1050,7 +1058,9 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+@@ -1061,7 +1069,9 @@ static const ErhaiFlagBox kPanelBoxes[] = {
      ErhaiSparklineView *_netSparkView;
      ErhaiDetailList *_netDetail;
      NSTextField *_netIfaceRow;
@@ -312,7 +312,7 @@ index 17e43e1..204c7b6 100644
  
      ErhaiBentoCardView *_powerCard;
      NSImageView *_powerSymbolView;
-@@ -1068,7 +1078,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
+@@ -1079,7 +1089,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
  
      ErhaiBentoCardView *_hwCard;
      ErhaiDetailList *_hwDetail;
@@ -320,7 +320,7 @@ index 17e43e1..204c7b6 100644
      NSTextField *_hwDisplayRow;
      NSTextField *_hwStorageRow;
      NSTextField *_hwUptimeRow;
-@@ -1174,14 +1183,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1202,14 +1211,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      [_headerRow addSubview:_versionPill];
  
      _macOSField = addLabel(_headerRow, bodyFont(), [NSColor secondaryLabelColor], NSTextAlignmentLeft, NSZeroRect);
@@ -336,7 +336,7 @@ index 17e43e1..204c7b6 100644
  
      _moreBtn = [[ErhaiCircleIconButton alloc] initWithFrame:NSMakeRect(kInnerWidth - 26.0, 6.0, 26.0, 26.0)
                                                   symbolName:@"ellipsis.circle"
-@@ -1196,7 +1198,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1224,7 +1226,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      CGFloat pillX = NSMaxX(_titleLabel.frame) + 6.0;
      _versionPill.frame = NSMakeRect(pillX, 2.0, MIN(_versionPill.fittedWidth, kInnerWidth - 34.0 - pillX), 16.0);
      _macOSField.frame = NSMakeRect(44.0, 20.0, labelWidth(_macOSField, _macOSField.stringValue), 16.0);
@@ -344,7 +344,7 @@ index 17e43e1..204c7b6 100644
  }
  
  - (void)buildDashboard {
-@@ -1212,7 +1213,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1240,7 +1241,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      [_dashboardGroup addSubview:_emptyHintCard];
  
      [self buildComputeRow];
@@ -353,7 +353,7 @@ index 17e43e1..204c7b6 100644
      [self buildPowerCard];
      [self buildHardwareCard];
  
-@@ -1252,6 +1253,15 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1280,6 +1281,15 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      [_dashboardGroup addSubview:_switchCard];
  }
  
@@ -369,7 +369,7 @@ index 17e43e1..204c7b6 100644
  - (void)buildComputeRow {
      _computeRow = [[ErhaiFlippedView alloc] initWithFrame:NSZeroRect];
      [_dashboardGroup addSubview:_computeRow];
-@@ -1265,8 +1275,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1293,8 +1303,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      _cpuSparkView = [[ErhaiSparklineView alloc] initWithFrame:NSMakeRect(kInset, 33.0, contentW, 26.0)];
      _cpuSparkView.primaryColor = [NSColor controlAccentColor];
      [_cpuCard addSubview:_cpuSparkView];
@@ -379,7 +379,7 @@ index 17e43e1..204c7b6 100644
      _cpuDetail = [[ErhaiDetailList alloc] initWithFontSize:10.0];
      _cpuLoadRow = [_cpuDetail addRow:L(@"panel.cpu.kv.load")];
      _cpuSplitRow = [_cpuDetail addRow:L(@"panel.cpu.kv.split")];
-@@ -1293,32 +1302,52 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1321,32 +1330,52 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      [_memCard addSubview:_memDetail];
  }
  
@@ -448,7 +448,7 @@ index 17e43e1..204c7b6 100644
      [_netCard addSubview:_netDetail];
  }
  
-@@ -1353,7 +1382,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1381,7 +1410,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      [_dashboardGroup addSubview:_hwCard];
      addCardHeader(_hwCard, @"desktopcomputer", L(@"panel.hw.title"), kInnerWidth - kTitleX - kInset, NULL);
      _hwDetail = [[ErhaiDetailList alloc] initWithFontSize:10.5];
@@ -456,7 +456,7 @@ index 17e43e1..204c7b6 100644
      _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
      _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
      _hwUptimeRow = [_hwDetail addRow:L(@"panel.hw.kv.uptime")];
-@@ -1573,11 +1601,11 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1635,11 +1663,11 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
  
  - (CGFloat)layoutDashboard {
      ErhaiPrefs prefs = _store.prefs;
@@ -470,7 +470,7 @@ index 17e43e1..204c7b6 100644
          prefs.flags[ErhaiFlagPanelPower] ? [self layoutPowerCard] : 0.0,
          _expanded ? [self layoutHardwareCard] : 0.0,
          [self layoutExpandToggle],
-@@ -1622,8 +1650,12 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1684,8 +1712,12 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
      return h;
  }
  
@@ -485,7 +485,7 @@ index 17e43e1..204c7b6 100644
  }
  
  // Expanded, the battery's temperature is in its own row.
-@@ -1730,6 +1762,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
+@@ -1792,6 +1824,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
          if (available & ErhaiAvailableCpuTemp) d |= ErhaiDetailCpuTemp;
          if (_expanded) d |= ErhaiDetailLoad;
      }
@@ -493,7 +493,7 @@ index 17e43e1..204c7b6 100644
      if (_expanded) {
          d |= ErhaiDetailHardware;
          if (prefs.flags[ErhaiFlagPanelNetwork]) d |= ErhaiDetailAddresses;
-@@ -1863,6 +1896,8 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -1925,6 +1958,8 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
  - (void)updateWithCpu:(ErhaiCpuSample)cpu
           cpuSparkline:(const double *)cpuHistory
               cpuCount:(unsigned)cpuCount
@@ -502,7 +502,7 @@ index 17e43e1..204c7b6 100644
                 memory:(ErhaiMemSample)mem
                details:(ErhaiPanelDetails)details
                network:(ErhaiNetSample)net
-@@ -1876,6 +1911,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -1938,6 +1973,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
      _available = details.available;
      reshape |= [self refreshCpu:cpu history:cpuHistory count:cpuCount details:details];
      reshape |= [self refreshMemory:mem details:details];
@@ -510,7 +510,7 @@ index 17e43e1..204c7b6 100644
      reshape |= [self refreshNetwork:net details:details rx:rxHistory tx:txHistory count:netCount];
      reshape |= [self refreshPower:power details:details thermalState:thermalState];
      reshape |= [self refreshHardware:details];
-@@ -1890,15 +1926,16 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -1952,15 +1988,16 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
  
      NSString *split = cpu.valid ? [NSString stringWithFormat:L(@"panel.cpu.userSys"), (int)llround(cpu.userPercent),
                                     (int)llround(cpu.systemPercent)] : @"--";
@@ -533,7 +533,7 @@ index 17e43e1..204c7b6 100644
  
      BOOL reshape = [_cpuDetail setValue:details.loadValid ? ErhaiLoad(details.load) : @"--" ofRow:_cpuLoadRow];
      reshape |= [_cpuDetail setValue:split ofRow:_cpuSplitRow];
-@@ -1939,6 +1976,27 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -2001,6 +2038,27 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
      return reshape;
  }
  
@@ -561,7 +561,7 @@ index 17e43e1..204c7b6 100644
  - (BOOL)refreshNetwork:(ErhaiNetSample)net details:(ErhaiPanelDetails)details rx:(const double *)rx
                      tx:(const double *)tx count:(unsigned)count {
      setText(_netDownValueLabel, ErhaiRate(net.valid ? net.rxBytesPerSec : 0));
-@@ -1967,16 +2025,14 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -2029,16 +2087,14 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
      setSymbol(_netSymbolView, symbol, 12.0);
      _netSymbolView.contentTintColor = net.activeLink ? [NSColor controlAccentColor] : [NSColor tertiaryLabelColor];
      setText(_netTitleLabel, kind);
@@ -583,7 +583,7 @@ index 17e43e1..204c7b6 100644
      return reshape;
  }
  
-@@ -2092,21 +2148,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
+@@ -2154,21 +2210,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
  }
  
  - (BOOL)refreshHardware:(ErhaiPanelDetails)details {
@@ -676,7 +676,7 @@ index 402988e..265055e 100644
  
          if (!_displayRead) [self readDisplay];
 diff --git a/src/main.m b/src/main.m
-index 5bc854d..92676f5 100644
+index fb2a90a..8b41e11 100644
 --- a/src/main.m
 +++ b/src/main.m
 @@ -55,6 +55,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
@@ -688,7 +688,7 @@ index 5bc854d..92676f5 100644
      double _rxHistory[kErhaiSparklineCap];
      double _txHistory[kErhaiSparklineCap];
      unsigned _netHistoryCount;
-@@ -233,6 +235,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -238,6 +240,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      _power = [_metrics readPowerFull:YES];
      _thermalState = [NSProcessInfo processInfo].thermalState;
      [self pushCpuSparklineSample];
@@ -696,7 +696,7 @@ index 5bc854d..92676f5 100644
      [self pushNetSparklineSample];
      [self refreshPopoverTelemetry];
  }
-@@ -335,6 +338,13 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -340,6 +343,13 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      erhai_sparkline_push(_cpuHistory, kErhaiSparklineCap, &_cpuHistoryCount, erhai_clamp_percent(_cpu.totalPercent));
  }
  
@@ -710,7 +710,7 @@ index 5bc854d..92676f5 100644
  - (void)pushNetSparklineSample {
      if (!_net.valid) return;
      unsigned rxCount = _netHistoryCount;
-@@ -421,6 +431,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -429,6 +439,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      [_popoverController updateWithCpu:_cpu
                           cpuSparkline:_cpuHistory
                               cpuCount:_cpuHistoryCount
@@ -719,7 +719,7 @@ index 5bc854d..92676f5 100644
                                 memory:_mem
                                details:_details
                                network:_net
-@@ -581,6 +593,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -589,6 +601,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      _mem = [_metrics sampleMemory];
      _net = [_metrics sampleNetwork];
      [self pushCpuSparklineSample];
@@ -727,7 +727,7 @@ index 5bc854d..92676f5 100644
      [self pushNetSparklineSample];
      [self updateStatusBarImage];
      [self updateActiveSubscriptions];
-@@ -631,6 +644,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -639,6 +652,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      if (prefs.flags[ErhaiFlagBarCpu]) {
          _cpu = [_metrics sampleCpu];
          [self pushCpuSparklineSample];
@@ -735,7 +735,7 @@ index 5bc854d..92676f5 100644
      }
      if (prefs.flags[ErhaiFlagBarMemory]) _mem = [_metrics sampleMemory];
      if (prefs.flags[ErhaiFlagBarNetwork]) {
-@@ -749,12 +763,6 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
+@@ -758,12 +772,6 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
      _popoverController.launchAtLogin = SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
  }
  
@@ -749,7 +749,7 @@ index 5bc854d..92676f5 100644
      if (!_platformUpdater) return;
      if (self.popover.shown) [self.popover performClose:nil];
 diff --git a/tests/popover_test.m b/tests/popover_test.m
-index c0d9a1d..c59c47f 100644
+index b4e6035..13b673c 100644
 --- a/tests/popover_test.m
 +++ b/tests/popover_test.m
 @@ -23,7 +23,6 @@ static ErhaiPanelModel *model(ErhaiProfile *profile, ErhaiPrefStore *prefs) {
@@ -836,7 +836,7 @@ index c0d9a1d..c59c47f 100644
      }
  }
  
-@@ -284,6 +291,9 @@ int main(void) {
+@@ -385,6 +392,9 @@ int main(void) {
          assert(NSEqualSizes(hostedRoot.frame.size, beforeExpand.size));
  
          testNothingTruncated(profile);
@@ -845,4 +845,4 @@ index c0d9a1d..c59c47f 100644
 +        clusters = 2;
          testLayout(profile);
          testLevels(profile);
-     }
+         testMaxHeightAndScroll(profile);

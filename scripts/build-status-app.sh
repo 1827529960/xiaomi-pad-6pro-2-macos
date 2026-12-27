@@ -4,7 +4,7 @@
 # signature. usage: build-status-app.sh OUTPUT [a clone to take the source from]
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-COMMIT=b8a3c32764d9d31fba7af49bc3b1b5272b029298   # v1.1.0
+COMMIT=ca105278565a7bbdecfa836737e0003fbe9a3614   # v1.2.0
 OUT=${1:?usage: build-status-app.sh OUTPUT [SOURCE]}
 FROM=${2:-https://github.com/yzddmr6/ErhaiStatus.git}
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
