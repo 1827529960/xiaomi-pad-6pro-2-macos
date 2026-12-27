@@ -31,6 +31,7 @@
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOMemoryDescriptor.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
+#include "WifiAwdl.h"
 #include "WifiAwdlIoucRing.h"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-anon-enum-enum-conversion"   // the family's headers mix anonymous enums
@@ -359,7 +360,7 @@ public:
                     if (sent < length) memset(input + kDataAt + sent, 0, length - sent);   // what the caller did not send is zero
                     int32_t reqType = 0;
                     memcpy(&reqType, input + kRequestAt + 16, 4);
-                    // When boot-arg awdl=1 is active, en0 advertises APPLE80211_CAP_AWDL (bit 32) and
+                    // With awdl0, en0 advertises APPLE80211_CAP_AWDL (bit 32) and
                     // answers VIRTUAL_IF_CREATE/DELETE so wifip2pd discovers the pre-attached awdl0
                     // interface without modifying WifiNet.cpp or affecting awdl=0 boots.
                     if (!isAwdl && gAwdlEnabled && set && reqType == SHENG_A80211_IOC_VIRTUAL_IF_CREATE) {
@@ -612,7 +613,7 @@ public:
 OSDefineMetaClassAndStructors(ShengEthernet, IOEthernetController)
 
 static ShengEthernet *volatile gController;      // the started en0 controller (never stopped)
-static ShengEthernet *volatile gAwdlController;  // optional awdl0 controller (boot-arg awdl=1)
+static ShengEthernet *volatile gAwdlController;  // awdl0 controller (none with boot-arg awdl=0)
 
 bool ShengEthernet::start(IOService *provider)
 {
@@ -674,8 +675,7 @@ void worker(void *, wait_result_t)
         if (attached) controller->detach(parent);
         IOLog("ShengEthernet: not started (%d)\n", sheng_ethernet_state);
     } else {
-        unsigned awdl = 0;
-        if (PE_parse_boot_argn("awdl", &awdl, sizeof awdl) && awdl == 1) {
+        if (sheng_wifi_awdl_wanted()) {
             ShengEthernet *awdlCtrl = OSTypeAlloc(ShengEthernet);
             bool awdlAttached = false;
             if (awdlCtrl) awdlCtrl->isAwdl = true;
@@ -731,7 +731,7 @@ extern "C" ifnet_t sheng_ethernet_ifnet(void)
     ShengEthernet *controller = gController;
     return controller ? controller->bsdIfnet() : nullptr;
 }
-// Software AWDL (WifiAwdl.cpp, macOS, boot-arg awdl=1): attaches awdl0 TX/IOCTL callbacks and link state.
+// Software AWDL (WifiAwdl.cpp, macOS): attaches awdl0 TX/IOCTL callbacks and link state.
 extern "C" bool sheng_ethernet_awdl_attach(int (*output)(mbuf_t), int (*request)(unsigned long, void *),
                                            int (*kernelRequest)(unsigned long, void *, void *, uint32_t))
 {

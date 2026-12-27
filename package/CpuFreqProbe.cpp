@@ -76,6 +76,7 @@ extern volatile uint32_t native_hid_input_events[8] __attribute__((weak_import))
 extern volatile uint32_t native_keyboard_input_count __attribute__((weak_import));   // LiuqinKeyboard.cpp
 extern volatile uint32_t native_heat_limit_pm[4] __attribute__((weak_import));   // ThermalProbe.cpp
 uint64_t sheng_cpu_idle_mach(int cpu);
+void sheng_wifi_awdl_panel_power(int on) __attribute__((weak_import));   // WifiAwdl.cpp
 }
 static_assert(sizeof(native_cpufreq_rec) == 32, "cpufreq record");
 enum {kCpuFreqRing = 32768};   // BootDiagExport.c CpuFreqRing
@@ -248,8 +249,13 @@ void governorThread(void *, wait_result_t) {
     uint32_t changes[3] = {};
     uint32_t full[3] = {}, late[3] = {};
     uint64_t fullVote[3] = {}, fullState[3] = {};   // sums of MHz over the windows counted in full
+    bool wasOff = false;
     for (;;) {
         const bool screenOff = (&native_backlight_stats && native_backlight_stats[0] >= 4 && native_backlight_stats[2] == 0);
+        if (screenOff != wasOff) {
+            wasOff = screenOff;
+            if (sheng_wifi_awdl_panel_power) sheng_wifi_awdl_panel_power(!screenOff);
+        }
         IOSleep(screenOff ? 64 : 16);
         const uint64_t t = mach_absolute_time(), dt = t - lastT;
         lastT = t;

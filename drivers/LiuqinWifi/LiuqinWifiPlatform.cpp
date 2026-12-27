@@ -14,6 +14,7 @@
 #include <vm/memory_types.h>
 #include "nw_abi.h"
 #include "nw_control_endpoint.h"
+#include "WifiAwdl.h"
 #include "ArmSmmu4KProgram.h"
 #include "PongWifiInputs.h"
 #include "QcomRpmh.h"
@@ -757,7 +758,11 @@ void worker(void *,wait_result_t) {
      void *handle=OSMetaClass::preModLoad(g_kernel_kmod_info.name);if(!handle)goto done;
      native_wifi_net_static_init();if(OSMetaClass::postModLoad(handle)!=kIOReturnSuccess)goto done;
 #endif
-     sheng_wifi_net_start(st.mac);log(6,"QCA6490 station ready; the supplicant scans and joins");
+     sheng_wifi_net_start(st.mac);
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
+     sheng_wifi_awdl_start(st.mac);
+#endif
+     log(6,"QCA6490 station ready; the supplicant scans and joins");
     }
    }
    rounds++;
@@ -790,8 +795,6 @@ void worker(void *,wait_result_t) {
 extern "C" void sheng_wifi_wake(void) {signalWorker();}
 extern "C" int sheng_wifi_file(const char *,const uint8_t **,size_t *) {return -1;}
 extern "C" void native_wifi_logf(int level,const char *fmt,...) {char line[256];va_list a;va_start(a,fmt);vsnprintf(line,sizeof line,fmt,a);va_end(a);log(level,line);}
-// No AWDL (AirDrop) on this radio driver: en0 and the sleep path ask for it.
-extern "C" void sheng_wifi_awdl_radio_power(int) {}
 extern "C" __attribute__((weak)) int boot_kthread_report(const char *,char *out,unsigned size) {if(out&&size)out[0]=0;return -1;}
 extern "C" __attribute__((weak)) unsigned boot_cpu_kick(char *out,unsigned size) {if(out&&size)out[0]=0;return 0;}
 extern "C" void liuqin_wifi_start_optional(void) {

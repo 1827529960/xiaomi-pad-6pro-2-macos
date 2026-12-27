@@ -43,6 +43,7 @@ SYSCTL_PROC(_kern, OID_AUTO, unixnu_prev_log, CTLTYPE_OPAQUE | CTLFLAG_RD | CTLF
 
 // The WiFi module's last 512 lines (WifiProbe.cpp), oldest first, each "<ms since its first line> <level> <text>"; ENOENT before the
 // first. The board log keeps only the lines each 2 s slot had room for. Read with `sysctl -n kern.unixnu_wifi_log`.
+#include "WifiAwdl.h"
 #include "WifiLogExport.h"
 extern char native_wifi_text[512][SHENG_WIFI_LOG_LINE] __attribute__((weak_import));
 extern volatile uint32_t native_wifi_text_n __attribute__((weak_import));
@@ -63,7 +64,7 @@ static const char d_wifi_log[] BDE_DC = "The WiFi module's last 512 lines";
 SYSCTL_PROC(_kern, OID_AUTO, unixnu_wifi_log, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, unixnu_wifi_log, "A",
             d_wifi_log);
 
-// Diagnostic AWDL receive variant (awdl=1 only), 0 by default. Bits 0-1 pick a test RXDMA ring selection, bit 2 turns the
+// Diagnostic AWDL receive variant, 0 by default. Bits 0-1 pick a test RXDMA ring selection, bit 2 turns the
 // standalone monitor vdev on, bit 3 keeps the setting, bit 4 adds MD data to RX filter mode 2, bit 5 drops the ARPA TLV,
 // bits 6-12 drop one TLV each, bit 13 starts the monitor vdev only during AWDL ROCs, bit 14 drops the station's own
 // frames found in the monitor ring instead of passing them on, bit 15 selects the AWDL-only mode (kept until
@@ -73,8 +74,7 @@ SYSCTL_PROC(_kern, OID_AUTO, unixnu_wifi_log, CTLTYPE_STRING | CTLFLAG_RD | CTLF
 extern int nw_awdl_diag_rxcfg(int set, int value) __attribute__((weak_import));
 static int unixnu_awdl_rxcfg SYSCTL_HANDLER_ARGS {
 #pragma unused(arg1, arg2)
-  unsigned awdl = 0;
-  if (!&nw_awdl_diag_rxcfg || !PE_parse_boot_argn("awdl", &awdl, sizeof awdl) || awdl != 1) return ENOTSUP;
+  if (!&nw_awdl_diag_rxcfg || !sheng_wifi_awdl_wanted()) return ENOTSUP;
   int value = nw_awdl_diag_rxcfg(0, 0);
   if (value < 0) return ENOENT;
   const int result = sysctl_handle_int(oidp, &value, 0, req);

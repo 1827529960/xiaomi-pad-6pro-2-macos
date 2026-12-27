@@ -1094,12 +1094,16 @@ if MACOS:
     compile_cpp(KITS / 'WifiNet.cpp', board_dir / 'WifiNet.o', wifi_flags)
     require(all(name != '__GLOBAL__sub_I_WifiNet.cpp' for name, _, _ in object_symbols((board_dir / 'WifiNet.o').read_bytes())),
             'WifiNet.cpp has static constructors that nothing runs')
-    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiControlSocket.o', board_dir / 'WifiNet.o', wifi_linked]
+    compile_cpp(KITS / 'WifiAwdl.cpp', board_dir / 'WifiAwdl.o', wifi_flags)
+    input_objects += [board_dir / 'LiuqinWifiPlatform.o', board_dir / 'WifiControlSocket.o', board_dir / 'WifiNet.o', board_dir / 'WifiAwdl.o',
+                      wifi_linked]
     wifi_sources = [KITS / 'ShengEthernet.cpp', KITS / 'LiuqinEthernet.cpp', KITS / 'WifiNet.cpp', KITS / 'WifiScan.h',
+                    *[KITS / name for name in ('WifiAwdl.cpp', 'WifiAwdl.h', 'WifiAwdlCore.h', 'WifiAwdlIoucRing.h')],
+                    *sorted((DEVICE / 'drivers/LiuqinWifi/ath11k/awdl').iterdir()),
                     DEVICE / 'drivers/LiuqinWifi/LiuqinWifiPlatform.cpp', DEVICE / 'drivers/LiuqinWifi/WifiControlSocket.cpp',
                     DEVICE / 'drivers/LiuqinWifi/ath11k/PongAth11k.c',
                     wifi_build / 'PongWifiInputs.h', wifi_linked]
-    print('Wi-Fi (liuqin QCA6490): LiuqinWifiPlatform + WifiNet + LiuqinAth11k-linked.o')
+    print('Wi-Fi (liuqin QCA6490): LiuqinWifiPlatform + WifiNet + WifiAwdl + LiuqinAth11k-linked.o')
 print(f'Board drivers (liuqin): {len(board_objects)} objects + USB OTG ({len(usb_bindings)} XDCI/XHCI bindings)')
 
 # Archive owned GOP framebuffer + AppleKeyStoreState + Stage 4A input/backlight/cpufreq objects.
