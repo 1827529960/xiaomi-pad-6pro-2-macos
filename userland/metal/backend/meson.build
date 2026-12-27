@@ -4,6 +4,7 @@
 tu_link_with += static_library(
   'adreno',
   files(
+    'commands.cc',
     'conversions.cc',
     'device.cc',
     'heap.cc',
@@ -15,6 +16,7 @@ tu_link_with += static_library(
     'screen.cc',
     'shader.cc',
     'tu_knl_darwin.cc',
+    'windows.cc',
   ),
   tu_drirc[1], tu_entrypoints[0], tu_tracepoints[1], freedreno_xml_header_files,
   include_directories : [libtu_includes, include_directories('../..')],

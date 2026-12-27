@@ -72,7 +72,7 @@ def build(work, jobs):
     shutil.rmtree(here / 'compiler', ignore_errors=True)
     shutil.copytree(METAL / 'compiler', here / 'compiler')
     shutil.copyfile(METAL / 'shader_abi.h', here / 'shader_abi.h')
-    source, line = here / 'compiler/stage_io.cpp', '        auto slot = input.value("location");'
+    source, line = here / 'compiler/stage_io.cpp', '        auto slot = varying(input);'
     text = source.read_text()
     if text.count(line) != 1:
         sys.exit('stage_io.cpp has another way to find a fragment input')

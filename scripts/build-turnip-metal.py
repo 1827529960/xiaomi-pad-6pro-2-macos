@@ -25,7 +25,8 @@ REPO = Path(__file__).resolve().parents[1]
 METAL = REPO / 'userland/metal'
 SOURCES = json.loads((METAL / 'build/sources.json').read_text())
 TARGET = 'arm64e-apple-macos26.0'                      # as the system's own libraries in macOS 27.3, which run back to 26
-LLVM_LIBRARIES = ('BitReader', 'Core', 'Remarks', 'BitstreamReader', 'BinaryFormat', 'TargetParser', 'Support', 'Demangle')
+LLVM_LIBRARIES = ('BitReader', 'ScalarOpts', 'TransformUtils', 'Analysis', 'ProfileData', 'Core', 'Remarks', 'BitstreamReader', 'BinaryFormat',
+                  'TargetParser', 'Support', 'Demangle')
 PRINCIPAL = '_OBJC_CLASS_$_TurnipMetalDevice'
 # IOGPU is a private framework, absent from the SDK. The driver's device class has its device class for a parent.
 IOGPU_TBD = """--- !tapi-tbd
@@ -115,7 +116,7 @@ def compile_all(sources, objects, flags, jobs):
 def build_compiler(work, turnip, llvm, target, jobs):
     libraries, includes = build_llvm(work, llvm, target, jobs)
     objects = compile_all((METAL / 'compiler').glob('*.cpp'), work / 'compiler-objects',
-                          [*target, '-std=c++20', '-O2', '-fvisibility=hidden', '-Wall', '-Werror', *(turnip / 'flags').read_text().split('\n')[:-1], *includes], jobs)
+                          [*target, '-std=c++20', '-O2', '-fno-rtti', '-fvisibility=hidden', '-Wall', '-Werror', *(turnip / 'flags').read_text().split('\n')[:-1], *includes], jobs)
     product = work / 'libMetalCompiler.dylib'
     run('xcrun', 'clang++', *target, '-dynamiclib', '-Wl,-dead_strip', '-Wl,-S', '-Wl,-x', '-install_name', '@rpath/' + product.name,
         '-Wl,-exported_symbol,_MTLCompiler*', '-o', product, *objects, turnip / 'libturnip.a', *libraries, '-lz')
@@ -125,7 +126,7 @@ def build_compiler(work, turnip, llvm, target, jobs):
 def build_driver(work, driver, target, jobs):
     flags = [*target, '-std=c++20', '-O2', '-fobjc-arc', '-fno-exceptions', '-fvisibility=hidden', '-Wall', '-Werror',
              f'-I{work / "mesa/include"}']
-    objects = compile_all((METAL / 'driver').glob('*.mm'), work / 'driver-objects', flags, jobs)
+    objects = compile_all((METAL / 'driver').rglob('*.mm'), work / 'driver-objects', flags, jobs)
     iogpu = work / 'frameworks/IOGPU.framework'
     iogpu.mkdir(parents=True, exist_ok=True)
     (iogpu / 'IOGPU.tbd').write_text(IOGPU_TBD)

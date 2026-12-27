@@ -4,9 +4,11 @@ A Metal driver that compiles Metal straight to Adreno instructions, for `liuqin`
 
 **Off by default; ran the desktop for the first time on 2026-12-27** (start 21 in `reports/ram-starts.md`). `board.toml` builds the `m2v` backend. This driver is loaded only with `gpu-turnip=1`, from an image that was packed with it (below).
 
-From [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) at `c5dee36` (0.15.0), `userland/metal` and `tests/metal`. Its [docs/METAL.en.md](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/c5dee36/docs/METAL.en.md) explains the design. File names are kept, so a later version can be compared.
+From [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos), `userland/metal` and `tests/metal`, first at `c5dee36` (0.15.0). Its [docs/METAL.en.md](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/c5dee36/docs/METAL.en.md) explains the design. File names are kept, so a later version can be compared.
 
-Taken since, ahead of a full update to 0.17.0: `eb3a33f6` (texture reads no longer marked as non-uniform; a blur that reads ran at an eighth of the speed), `511603dd` (Mesa 0022: a blur with many samples stays out of memory, 26 to 0.39 ms there), `b1485f8b` (Mesa 0020: red and blue changed places where a pass does not draw), `836d820c` and `3536b8cd` (Mesa 0021: depth and stencil in two textures), `503fbf41` and `ed6fe82f` (structures and barriers without private memory), `6ea5f11d`, `20397bc6`, `cb23dd67`. The times are the source's, on its Adreno 830.
+**Now at 0.17.0** (`8ba1bacd`), which adds to 0.15.0: OpenGL and OpenCL on the GPU (`backend/windows.cc`, `driver/GLDrawable.mm`; the kernel keeps the windows' surfaces), Metal 4 (`driver/metal4`), indirect command buffers that shaders write, 8 x 8 matrices, more exact functions of math, blurs that stay out of memory and reads no longer marked as non-uniform (Mesa 0022, `eb3a33f6`), and red and blue in their places where a pass does not draw (Mesa 0020).
+
+Left out: Mesa 0024, which lets a job of another hardware ring in between two dispatches. There is one ring here, and it would only make the command processor wait. So are the two rings and the shares of GPU time themselves, see `drivers/LiuqinGpu`.
 
 - `driver/`: Metal's side, on the system's own base classes (`_MTLDevice` and others).
 - `backend/`: Adreno's side. Mesa's Turnip as a library, with the patches in `mesa/`.
@@ -21,6 +23,7 @@ Taken since, ahead of a full update to 0.17.0: `eb3a33f6` (texture reads no long
 | Chip | Adreno 830, `0x44050001` | Adreno 730, `0x07030002`; Mesa has its hardware's differences |
 | How a frame gets to the panel | The display controller reads the compositor's surface, compressed | The panel shows one place in memory, on its side. A thread in WindowServer (`backend/screen.cc`) takes each frame from the display driver, waits for the job that draws it, and turns it with a compute shader (`turn()` in `backend/builtin_shaders.cc`) |
 | Compressed surfaces | The compositor's | None (`SurfacePixels.h`): the CPU copies a frame when the GPU cannot, and reads plain rows |
+| Indirect command buffers of draws | Packets that the third level of command buffers runs | The Adreno 730 has two levels. Its CP firmware (`a730_sqe.fw`, read with Mesa's disassembler) takes a call from the second for the level of draw states, which these draws need. The packets are an entry of the pass's own stream (Mesa 0027), and the registers in `shader_abi.h` are those of this GPU |
 | Build | Linux, their own toolchain | A Mac with Xcode, `scripts/build-turnip-metal.py` |
 
 The display driver hands frames out with `patches/gopframebuffer/0002`; what the GPU refuses or fails to turn, it copies with the CPU, as before.

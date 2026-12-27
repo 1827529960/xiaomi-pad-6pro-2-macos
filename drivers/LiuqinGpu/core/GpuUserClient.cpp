@@ -26,6 +26,7 @@ static_assert(uint32_t(GpuFrameBgra)==uint32_t(NGP_BGRX8888) && uint32_t(GpuFram
     uint32_t(GpuFrameHalfEncoded)==uint32_t(NGP_RGBA16F_ENCODED));
 /* IOSurface.kext's exported members, called with the object first. */
 OSObject *surfaceLookUp(OSObject *root,uint32_t id,task_t) __asm("__ZN13IOSurfaceRoot13lookupSurfaceEjP4task");
+IOReturn surfacePort(OSObject *root,task_t,OSObject *surface,uint32_t *name) __asm("__ZN13IOSurfaceRoot28copyPortNameForSurfaceInTaskEP4taskP9IOSurfacePj");
 IOMemoryDescriptor *surfaceMemory(const OSObject *) __asm("__ZNK9IOSurface19getMemoryDescriptorEv");
 uint64_t surfaceOffset(const OSObject *) __asm("__ZNK9IOSurface14getAllocOffsetEv");
 uint64_t surfaceBytes(const OSObject *) __asm("__ZNK9IOSurface12getAllocSizeEv");
@@ -43,16 +44,7 @@ bool callerIsRenderServer()
 
 bool findSurface(void *task,uint32_t id,void **surface,IOMemoryDescriptor **memory,uint64_t *offset,uint64_t *bytes)
 {
-    IOService *root=__atomic_load_n(&gSurfaceRoot,__ATOMIC_ACQUIRE);
-    if(!root) {
-        OSDictionary *match=IOService::nameMatching("IOSurfaceRoot");
-        root=match?IOService::copyMatchingService(match):nullptr;
-        if(match)match->release();
-        if(!root || !root->metaCast("IOSurfaceRoot")) {OSSafeReleaseNULL(root);return false;}
-        IOService *none=nullptr;
-        if(!__atomic_compare_exchange_n(&gSurfaceRoot,&none,root,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {root->release();root=none;}
-    }
-    OSObject *found=surfaceLookUp(root,id,static_cast<task_t>(task));
+    OSObject *found=GpuSurfaceLookUp(static_cast<task_t>(task),id);
     if(!found)return false;
     *memory=surfaceMemory(found);*offset=surfaceOffset(found);*bytes=surfaceBytes(found);
     if(!*memory || !*bytes) {found->release();return false;}
@@ -67,6 +59,29 @@ IOMemoryMap *mapIn(IOMemoryDescriptor *memory,void *task,bool cached,uint64_t *a
 }
 void unmap(IOMemoryMap *map) {map->release();}
 void pageDone(void *page) {static_cast<IOBufferMemoryDescriptor *>(page)->release();}
+}
+
+static OSObject *surfaceRoot()
+{
+    IOService *root=__atomic_load_n(&gSurfaceRoot,__ATOMIC_ACQUIRE);
+    if(root)return root;
+    OSDictionary *match=IOService::nameMatching("IOSurfaceRoot");
+    root=match?IOService::copyMatchingService(match):nullptr;
+    if(match)match->release();
+    if(!root || !root->metaCast("IOSurfaceRoot")) {OSSafeReleaseNULL(root);return nullptr;}
+    IOService *none=nullptr;
+    if(!__atomic_compare_exchange_n(&gSurfaceRoot,&none,root,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {root->release();root=none;}
+    return root;
+}
+OSObject *GpuSurfaceLookUp(task_t task,uint32_t id)
+{
+    OSObject *root=surfaceRoot();
+    return root?surfaceLookUp(root,id,task):nullptr;
+}
+IOReturn GpuSurfacePort(task_t task,OSObject *surface,uint32_t *name)
+{
+    OSObject *root=surfaceRoot();
+    return root?surfacePort(root,task,surface,name):kIOReturnNotReady;
 }
 
 /* An event on its way to another task: what the send right names. */
@@ -194,7 +209,8 @@ IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_by
     static const struct {uint16_t in,out;} sizes[GpuMethodCount]={
         {0,sizeof(GpuInfo)},{sizeof(GpuBoCreate),sizeof(GpuBoCreated)},{sizeof(GpuBoState),sizeof(GpuBoState)},{0,sizeof(GpuQueueCreated)},
         {sizeof(GpuEventCreate),sizeof(GpuEventCreated)},{sizeof(GpuHandle),sizeof(GpuPort)},{sizeof(GpuPoint),0},
-        {Arrays,sizeof(GpuSubmitted)},{Arrays,0},{sizeof(GpuHandle),0},{sizeof(GpuNote),0},
+        {Arrays,sizeof(GpuSubmitted)},{Arrays,0},{sizeof(GpuHandle),0},{sizeof(GpuWindow),sizeof(GpuWindow)},
+        {sizeof(GpuWindowImage),sizeof(GpuWindowImage)},{sizeof(GpuNote),0},
         {0,sizeof(GpuScreen)},{sizeof(GpuFrameWait),sizeof(GpuFrame)},{sizeof(GpuFrameDone),0}};
     if(method>=GpuMethodCount)return kIOReturnUnsupported;
     if(method>=GpuMethodScreen && !render_server_)return kIOReturnNotPrivileged;
@@ -262,6 +278,18 @@ IOReturn LiuqinGpuUserClient::call(uint32_t method,const void *in,uint32_t in_by
         return status?status:reply(submitted);
     }
     case GpuMethodWait: return gDevice->wait(connection_,in,in_bytes);
+    case GpuMethodWindow: {
+        GpuWindow window;
+        request(&window);
+        status=GpuFindWindow(task_,&window);
+        return status?status:reply(window);
+    }
+    case GpuMethodWindowImage: {
+        GpuWindowImage image;
+        request(&image);
+        status=GpuSetWindowImage(task_,&image);
+        return status?status:reply(image);
+    }
     case GpuMethodNote: {
         GpuNote note;
         request(&note);
@@ -304,6 +332,7 @@ IOReturn GpuNewUserClient(IOService *provider,task_t task,void *security,uint32_
 {
     *handler=nullptr;
     if(!gDevice)return kIOReturnNotReady;
+    if(type==GpuWindowOpenType)return GpuNewWindowClient(provider,task,security,properties,handler);
     if(type!=GpuOpenType)return kIOReturnUnsupported;
     auto *client=new LiuqinGpuUserClient;
     if(!client)return kIOReturnNoMemory;
@@ -322,6 +351,7 @@ IOReturn GpuNewUserClient(IOService *provider,task_t task,void *security,uint32_
 
 IOReturn GpuPublish(GpuDevice *device,GpuDeviceConfig config,IOService *accelerator)
 {
+    if(!GpuWindowsStart())return kIOReturnNoMemory;
     GpuSurfaceCachesStart(device,accelerator,&config.services);
     config.services.surface=findSurface;
     config.services.screen=native_gop_handoff_memory;config.services.frame=native_gop_handoff_frame;

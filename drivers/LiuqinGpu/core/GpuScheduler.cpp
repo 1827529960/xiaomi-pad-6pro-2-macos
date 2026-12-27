@@ -14,7 +14,7 @@ bool GpuScheduler::runnable(GpuJob *job)
 {
     const GpuTimeline &queue=*job->queue;
     if(__atomic_load_n(&job->marking,__ATOMIC_ACQUIRE) || (job->cold && !job->skipped) || job->value!=queue.promised+1 || __atomic_load_n(&queue.on_ring,__ATOMIC_RELAXED)>=RingDepth)return false;
-    for(unsigned i=0;!job->skipped && i<job->waits;++i) {
+    for(unsigned i=0;i<job->waitCount();++i) {
         const GpuMoment &moment=job->wait()[i];
         if(moment.timeline && moment.timeline->promised<moment.value && moment.timeline->reached()<moment.value)return false;
     }
@@ -106,7 +106,7 @@ GpuJob *GpuScheduler::takeDone()
     return done_.take();
 }
 
-GpuJob *GpuScheduler::rewind(bool blame,uint32_t *replayed)
+GpuJob *GpuScheduler::rewind(bool blame,Replay &replay)
 {
     complete();
     GpuJob *skipped=nullptr,*rest;
@@ -119,14 +119,15 @@ GpuJob *GpuScheduler::rewind(bool blame,uint32_t *replayed)
             finish(skipped);
         } else if(rest)rest->stood=true;
     }
-    uint32_t count=0;
     if(skipped)for(unsigned i=0;i<skipped->signals;++i) {
         GpuTimeline &t=*skipped->signal()[i].timeline;
         t.promised=t.reached();
     }
     GpuJob **last=&rest;
     for(GpuJob *job=rest;job;job=job->next) {
-        count+=!skipped || job->owner!=skipped->owner;last=&job->next;
+        if(!skipped || job->owner!=skipped->owner)++replay.others;
+        else if(job->queue!=skipped->queue)++replay.siblings;
+        last=&job->next;
         job->queue->promised=job->queue->reached();
         __atomic_store_n(&job->queue->on_ring,0,__ATOMIC_RELAXED);
         for(unsigned i=0;i<job->signals;++i) {
@@ -139,6 +140,5 @@ GpuJob *GpuScheduler::rewind(bool blame,uint32_t *replayed)
         if(!pending_.first)pending_.last=last;
         pending_.first=rest;
     }
-    *replayed=count;
     return skipped;
 }

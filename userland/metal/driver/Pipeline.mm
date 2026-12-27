@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #import "Pipeline.h"
 #include "PipelineVariants.h"
-#import "CommandBuffer.h"
+#import "Recording.h"
 #include "Hazards.h"
 
 #include <algorithm>
 #include <bit>
+#include <math.h>
 
 namespace {
 
@@ -95,6 +96,22 @@ VkPipelineColorBlendAttachmentState blendState(MTLRenderPipelineColorAttachmentD
 static_assert(int(MTLBlendOperationAdd) == VK_BLEND_OP_ADD && int(MTLBlendOperationReverseSubtract) == VK_BLEND_OP_REVERSE_SUBTRACT &&
               int(MTLBlendOperationMin) == VK_BLEND_OP_MIN && int(MTLBlendOperationMax) == VK_BLEND_OP_MAX);
 
+VkLogicOp logicOp(MTLLogicOperation operation) {
+    static constexpr VkLogicOp all[] = {
+        VK_LOGIC_OP_CLEAR, VK_LOGIC_OP_SET, VK_LOGIC_OP_COPY, VK_LOGIC_OP_COPY_INVERTED, VK_LOGIC_OP_NO_OP, VK_LOGIC_OP_INVERT,
+        VK_LOGIC_OP_AND, VK_LOGIC_OP_NAND, VK_LOGIC_OP_OR, VK_LOGIC_OP_NOR, VK_LOGIC_OP_XOR, VK_LOGIC_OP_EQUIVALENT,
+        VK_LOGIC_OP_AND_REVERSE, VK_LOGIC_OP_AND_INVERTED, VK_LOGIC_OP_OR_REVERSE, VK_LOGIC_OP_OR_INVERTED,
+    };
+    return all[operation];
+}
+
+// GL_SAMPLE_COVERAGE and GL_SAMPLE_MASK.
+VkSampleMask sampleMask(MTLRenderPipelineDescriptor *descriptor) {
+    if (descriptor.sampleCoverage >= 1) return VkSampleMask(descriptor.sampleMask);       // also OpenGL without GL_SAMPLE_COVERAGE, whatever the inversion
+    const uint32_t covered = (1u << lroundf(descriptor.sampleCoverage * float(descriptor.rasterSampleCount))) - 1;
+    return VkSampleMask(descriptor.sampleMask) & (descriptor.sampleCoverageInvert ? ~covered : covered);
+}
+
 struct VertexInput {
     std::vector<VkVertexInputAttributeDescription> attributes;
     std::vector<VkVertexInputBindingDescription> bindings;
@@ -140,7 +157,7 @@ constexpr VkDynamicState dynamicStates[] = {
     VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE,
     VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE, VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_DEPTH_CLAMP_ENABLE_EXT,
     VK_DYNAMIC_STATE_DEPTH_CLIP_ENABLE_EXT, VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_BOUNDS,
-    VK_DYNAMIC_STATE_POLYGON_MODE_EXT, VK_DYNAMIC_STATE_BLEND_CONSTANTS,
+    VK_DYNAMIC_STATE_POLYGON_MODE_EXT, VK_DYNAMIC_STATE_LINE_WIDTH, VK_DYNAMIC_STATE_BLEND_CONSTANTS,
 };
 
 NSString *stageProblem(NSData *output, const shader::CompileKey &key) {
@@ -161,19 +178,19 @@ NSString *const noMemory = @"out of memory for the pipeline";
 NSString *const uncoded = @"a texture of video or an extended range that the function cannot be compiled for";
 NSString *const tooWide = @"a threadgroup of no threads, or of more than the pipeline allows";
 
-// The variant for what is WANTED of the pipeline that MAKE compiles again for coded TEXTURES; without one COMMANDS fail, for the reason
+// The variant for what is WANTED of the pipeline that MAKE compiles again for coded TEXTURES; without one RECORDING fails, for the reason
 // REFUSAL.
 template <typename Pipeline, typename Make>
 Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t wanted, uint64_t textures, NSString *refusal,
-                                AdrenoCommandBuffer *commands, Make make) {
+                                Recording &recording, Make make) {
     const std::optional<Pipeline *> found = variants.find(wanted, [&]() -> std::optional<Pipeline *> {
         __block NSError *error = nil;
         Pipeline *made = makeForCodedTextures(textures, ^id { return make(&error); });
         if (!made && [error.localizedDescription isEqualToString:noMemory]) return std::nullopt;
         return made;
     });
-    if (!found) [commands failWithoutMemoryFor:@"a pipeline"];
-    else if (!*found) [commands fail:refusal];
+    if (!found) recording.failWithoutMemoryFor(@"a pipeline");
+    else if (!*found) recording.fail(refusal);
     return found.value_or(nil);
 }
 
@@ -197,10 +214,10 @@ Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t
     _device = device;
     _descriptor = [descriptor copy];
     NSString *problem = linkProblem(descriptor.vertexLinkedFunctions) ?: linkProblem(descriptor.fragmentLinkedFunctions);
-    if (!problem) problem = stageProblem(vertex->_output, compileKey(shader::Stage::Vertex, descriptor));
+    if (!problem) problem = stageProblem(vertex->_output, vertexKey(descriptor, fragment));
     if (!problem && fragment) {
         // The coded textures were asked for on another thread than this, if Metal chose to.
-        shader::CompileKey key = compileKey(shader::Stage::Fragment, descriptor);
+        shader::CompileKey key = fragmentKey(descriptor);
         key.codedTextures = fragment->_compiled.key.codedTextures;
         problem = stageProblem(fragment->_output, key);
     }
@@ -226,6 +243,7 @@ Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t
         const bool writes = compiled.writesAttachments >> i & 1 && descriptor.colorAttachments[i].writeMask != MTLColorWriteMaskNone;
         if (writes || compiled.readsAttachments >> i & 1) _usedColors |= 1 << i;
     }
+    _takesCommands = vertex->_compiled.key.takesCommands;
     _factorStep = descriptor.tessellationFactorStepFunction;
     _scalesFactors = descriptor.tessellationFactorScaleEnabled;
     _mostFactor = float(descriptor.maxTessellationFactor);
@@ -278,11 +296,12 @@ Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t
     const VkPipelineRasterizationStateCreateInfo rasterization = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
         .rasterizerDiscardEnable = !descriptor.rasterizationEnabled,
-        .lineWidth = 1,
     };
+    const VkSampleMask samples = sampleMask(descriptor);
     const VkPipelineMultisampleStateCreateInfo multisample = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
         .rasterizationSamples = VkSampleCountFlagBits(descriptor.rasterSampleCount),
+        .pSampleMask = &samples,
         .alphaToCoverageEnable = descriptor.alphaToCoverageEnabled,
         .alphaToOneEnable = descriptor.alphaToOneEnabled,
     };
@@ -303,6 +322,8 @@ Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t
         .flags = fragment && fragment->readsAttachments
                      ? VkPipelineColorBlendStateCreateFlags(VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT)
                      : 0,
+        .logicOpEnable = descriptor.logicOperationEnabled,
+        .logicOp = logicOp(descriptor.logicOperation),
         .attachmentCount = colors,
         .pAttachments = blend,
     };
@@ -343,13 +364,16 @@ Pipeline *_Nullable findVariant(PipelineVariants<Pipeline *> &variants, uint64_t
     if (_pipeline) vkDestroyPipeline(_device->_gpu->handle, _pipeline, nullptr);
 }
 
-- (AdrenoRenderPipeline *)pipelineForCodedTextures:(uint64_t)codedTextures in:(AdrenoCommandBuffer *)commands {
+- (AdrenoRenderPipeline *)pipelineForCodedTextures:(uint64_t)codedTextures in:(Recording &)recording {
     if (codedTextures == _fragment.arguments.codedTextures) return self;
-    return findVariant(_coded, codedTextures, codedTextures, uncoded, commands, [&](NSError **error) {
-        AdrenoRenderPipeline *made = (id)[self->_device newRenderPipelineStateWithDescriptor:self->_descriptor error:error];
+    return findVariant(_coded, codedTextures, codedTextures, uncoded, recording, [&](NSError **error) {
+        AdrenoRenderPipeline *made = (id)[self->_device newRenderPipelineStateWithDescriptor:self->_descriptor options:MTLPipelineOptionNone reflection:nil error:error];
         return made && made->_fragment.arguments.codedTextures == codedTextures ? made : nil;
     });
 }
+
+- (MTLRenderPipelineReflection *)reflection { return _reflection; }
+- (MTL4PipelineDescriptor *)newRenderPipelineDescriptorForSpecialization { return [_unspecialized copy]; }
 
 // Function pointers, and what a debugger asks for.
 REFUSED_OBJECT(functionHandleWithName:(NSString *)name stage:(MTLRenderStages)stage)
@@ -357,7 +381,6 @@ REFUSED_OBJECT(functionHandleWithBinaryFunction:(id)function stage:(MTLRenderSta
 REFUSED_OBJECT(functionReflectionWithFunctionDescriptor:(MTLFunctionDescriptor *)descriptor stage:(MTLRenderStages)stage)
 REFUSED_OBJECT(reflectionForFunctionDescriptor:(MTLFunctionDescriptor *)descriptor)
 REFUSED_OBJECT(newRenderPipelineStateWithBinaryFunctions:(MTLRenderPipelineFunctionsDescriptor *)functions error:(NSError **)error)
-REFUSED_OBJECT(newRenderPipelineDescriptorForSpecialization)
 REFUSED_OBJECT(newVertexShaderDebugInfo)
 REFUSED_OBJECT(newFragmentShaderDebugInfo)
 
@@ -416,12 +439,13 @@ REFUSED_OBJECT(newFragmentShaderDebugInfo)
 - (NSUInteger)maxTotalThreadsPerThreadgroup { return _descriptor.maxTotalThreadsPerThreadgroup ?: _fitting; }
 - (NSUInteger)threadExecutionWidth { return _executionWidth; }
 - (NSUInteger)staticThreadgroupMemoryLength { return _threadgroupBytes; }
+- (MTLComputePipelineReflection *)reflection { return _reflection; }
 - (MTLSize)requiredThreadsPerThreadgroup { return _requiredThreads; }
 - (NSInteger)forwardProgressUsage { return 0; }
 
-- (AdrenoComputePipeline *)pipelineForCodedTextures:(uint64_t)codedTextures in:(AdrenoCommandBuffer *)commands {
+- (AdrenoComputePipeline *)pipelineForCodedTextures:(uint64_t)codedTextures in:(Recording &)recording {
     if (codedTextures == _kernel.arguments.codedTextures) return self;
-    return findVariant(_coded, codedTextures, codedTextures, uncoded, commands, [&](NSError **error) {
+    return findVariant(_coded, codedTextures, codedTextures, uncoded, recording, [&](NSError **error) {
         AdrenoComputePipeline *made = (id)[self->_device newComputePipelineStateWithDescriptor:self->_descriptor
                                                                                        options:MTLPipelineOptionNone
                                                                                     reflection:nil
@@ -432,15 +456,15 @@ REFUSED_OBJECT(newFragmentShaderDebugInfo)
 
 // A program that does not ask for the maximum may dispatch more threads than the code has registers for. Then the same function is compiled
 // for just that size, slower but whole. What does not fit on a core even so would wait at its first barrier for ever.
-- (AdrenoComputePipeline *)pipelineForThreadgroup:(MTLSize)size in:(AdrenoCommandBuffer *)commands {
+- (AdrenoComputePipeline *)pipelineForThreadgroup:(MTLSize)size in:(Recording &)recording {
     const NSUInteger threads = size.width * size.height * size.depth;
     if (threads && threads <= _fitting) return self;
     if (!threads || threads > shader::mostThreads) {
-        [commands fail:tooWide];
+        recording.fail(tooWide);
         return nil;
     }
     const uint64_t packed = size.width | size.height << 16 | size.depth << 32;
-    return findVariant(_wide, packed, _kernel.arguments.codedTextures, tooWide, commands, [&](NSError **error) {
+    return findVariant(_wide, packed, _kernel.arguments.codedTextures, tooWide, recording, [&](NSError **error) {
         MTLComputePipelineDescriptor *exact = [self->_descriptor copy];
         exact.requiredThreadsPerThreadgroup = size;
         AdrenoComputePipeline *made = (id)[self->_device newComputePipelineStateWithDescriptor:exact

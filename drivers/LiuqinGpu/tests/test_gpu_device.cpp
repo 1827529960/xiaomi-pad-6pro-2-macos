@@ -99,9 +99,10 @@ static void budget()
     Client app(rig),server(rig,"server",true);
     GpuInfo info;
     rig.device.info(app.c,&info);
-    CHECK(info.budget_bytes==UINT64_C(3)<<20);         /* what it can have */
+    CHECK(info.budget_bytes==UINT64_C(2)<<20);         /* the server's reserve, and as much again for windows and others */
     rig.device.info(server.c,&info);
     CHECK(info.budget_bytes==UINT64_C(4)<<20);
+    server.bo(UINT64_C(1)<<19);                        /* out of its reserve */
     const GpuBoCreated b=app.bo(UINT64_C(3)<<20);
     GpuBoCreated more{};
     CHECK(app.create(&more,{0,Page,GpuBoNew,0})==kIOReturnNoResources && !more.handle);
@@ -695,6 +696,67 @@ static void dying()
     CHECK((rig.ran==Tags{1,3}) && b.slot(theirs.value_slot)==8 && rig.faults.empty());
 }
 
+/* The reader sees only the skipped writer. The earlier write must still precede the read. */
+static void skippedWriter()
+{
+    Rig rig;
+    Client a(rig);
+    Rig::surface(1,Page,{&a.task});
+    const auto s=a.import(1);
+    const auto bad=a.queue(),writer=a.queue(),reader=a.queue();
+    a.submit(bad.handle,{{a.ib(1)}});
+    a.submit(writer.handle,{{a.ib(2)}});
+    a.submit(writer.handle,{{a.ib(3)}});
+    a.submit(writer.handle,{{a.ib(4)},{{s.handle,GpuSurfaceWrite,0}}});
+    a.submit(bad.handle,{{a.ib(5)},{{s.handle,GpuSurfaceWrite,0}}});
+    a.submit(reader.handle,{{a.ib(6)},{{s.handle,GpuSurfaceRead,0}}});
+    rig.hang_at=1;
+    rig.run();
+    CHECK(rig.onRing()==3);                            /* the bad one and two of the writer's */
+    CHECK(rig.recover(true)==2);
+    rig.run();
+    CHECK((rig.ran==Tags{2,3,4,6}));
+    CHECK(a.slot(bad.fault_slot)==2 && !a.slot(writer.fault_slot) && !a.slot(reader.fault_slot));
+}
+
+static void recoveryLimits()
+{
+    /* Changing queues cannot dodge the connection's limit. The render server remains exempt. */
+    for(bool server:{false,true}) {
+        Rig rig;
+        Client a(rig,"client",server);
+        rig.hang_at=1;
+        const auto other=a.queue();
+        for(unsigned i=0;i<GpuConnection::MaxHangs;++i) {
+            a.submit(a.queue().handle,{{a.ib(1)}});
+            a.submit(other.handle,{{a.ib(2)}});
+            rig.run();
+            CHECK(rig.onRing()==2);
+            const bool revoked=!server && i+1==GpuConnection::MaxHangs;
+            CHECK(rig.recover(true)==(revoked?0u:1u));
+            rig.run();
+            CHECK(a.slot(other.value_slot)==i+1 && a.slot(other.fault_slot)==(revoked?i+1:0));
+            CHECK(rig.ran.size()==(revoked?i:i+1));
+        }
+        uint64_t value=0;
+        CHECK(a.submit(other.handle,{{a.ib(3)}},&value)==(server?kIOReturnSuccess:kIOReturnNotPermitted));
+        rig.run();
+    }
+
+    /* A close cannot reach the jobs still on the ring. A rewind brings them back after the close. */
+    Rig rig;
+    Client a(rig);
+    a.submit(a.queue().handle,{{a.ib(1)}});
+    a.submit(a.queue().handle,{{a.ib(2)}});
+    rig.hang_at=1;
+    rig.run();
+    CHECK(rig.onRing()==2);
+    a.quit();
+    CHECK(!rig.recover(true));
+    rig.run();
+    CHECK(rig.ran.empty() && rig.pages_done==1);
+}
+
 static void recovery()
 {
     Rig rig;
@@ -717,10 +779,10 @@ static void recovery()
     /* The guilty job says so before it counts as done, and signals. */
     CHECK(bad.slot(bq.fault_slot)==1 && bad.slot(bq.value_slot)==1 && bad.slot(flag.value_slot)==1);
     rig.run();
-    /* The rest of what its program had submitted goes the same way; everybody else's runs, once, in order. */
+    /* The rest of its queue goes the same way. The other queue still waits. */
     CHECK((rig.ran==Tags{1,3,5}));
     CHECK(good.slot(gq.value_slot)==3 && !good.slot(gq.fault_slot) && bad.slot(bq.value_slot)==2 && bad.slot(bq.fault_slot)==2);
-    CHECK(bad.slot(bad_other.value_slot)==1 && bad.slot(bad_other.fault_slot)==1 && bad.slot(flag.value_slot)==2);
+    CHECK(!bad.slot(bad_other.value_slot) && !bad.slot(bad_other.fault_slot) && bad.slot(flag.value_slot)==1);
     CHECK(rig.lines.size()==1 && rig.lines[0].find("bad[100]")!=std::string::npos);
     /* It may go on, unless it does it again and again. */
     bad.submit(bq.handle,{{bad.ib(6)}});
@@ -733,7 +795,10 @@ static void recovery()
         rig.recover(true);
         rig.run();
     }
+    /* Revocation releases even the other queue's held job, and bars every queue. */
+    CHECK(bad.slot(bad_other.value_slot)==1 && bad.slot(bad_other.fault_slot)==1 && bad.slot(flag.value_slot)==2);
     CHECK(bad.submit(bq.handle,{{bad.ib(7)}},&refused)==kIOReturnNotPermitted);
+    CHECK(bad.submit(bad_other.handle,{{bad.ib(7)}},&refused)==kIOReturnNotPermitted);
     good.submit(gq.handle,{{}});
     rig.run();
 
@@ -841,7 +906,7 @@ static void refusals()
     uint64_t value=0;
     const auto refused=[&](uint64_t queue,const Client::Job &job) {return a.submit(queue,job,&value)==kIOReturnBadArgument;};
     CHECK(refused(e.handle,{{ib}}) && refused(q.handle+1,{{ib}}) && refused(0,{{ib}}));
-    CHECK(refused(q.handle,{{{ib.iova,0,0}}}) && refused(q.handle,{{{ib.iova+2,1,0}}}) && refused(q.handle,{{{ib.iova,16,1}}}));
+    CHECK(refused(q.handle,{{{ib.iova,0,0}}}) && refused(q.handle,{{{ib.iova+2,1,0}}}) && refused(q.handle,{{{ib.iova,16,2}}}));
     CHECK(refused(q.handle,{{{ib.iova,Page/4+1,0}}}) && refused(q.handle,{{{ib.iova+(UINT64_C(1)<<33),1,0}}}));
     CHECK(refused(q.handle,{{theirs}}));               /* another program's commands */
     CHECK(refused(q.handle,{{},{{s.handle,0,0}}}) && refused(q.handle,{{},{{s.handle,4,0}}}) && refused(q.handle,{{},{{bo.handle,1,0}}}));
@@ -940,7 +1005,7 @@ int main()
     std::setvbuf(stdout,nullptr,_IONBF,0);
     memory();closing();imports();budget();purgeable();purgeRace();surfaces();presenting();notes();surfacePages();
     order();surfaceOrder();promises();governor();limits();fairness();fullRing();zeros();cpuLocks();surfacePurge();waiting();sharedEvents();dying();
-    recovery();lostWriters();asleep();recovering();refusals();clocks();shares();
+    skippedWriter();recoveryLimits();recovery();lostWriters();asleep();recovering();refusals();clocks();shares();
     a830HostShutdown();
     if(!failures)std::puts("gpu device: ok");
     return failures!=0;

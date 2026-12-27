@@ -103,6 +103,8 @@ struct GpuConnection {
     GpuBuffer *idle=nullptr,**idle_last=&idle;         /* closed, or to be made purgeable, once the GPU is done with them */
     uint64_t bytes=0;                                  /* of wired buffers */
     GpuConnection *next=nullptr;
+
+    bool revoked() const {return hangs>=MaxHangs && !render_server;}
 };
 
 /* How long something took, for describe(). */
@@ -132,7 +134,8 @@ public:
     /* After close, once no call uses the connection. */
     void forget(GpuConnection *);
 
-    void info(const GpuConnection *c,GpuInfo *out) const {*out=config_.info;out->budget_bytes-=keptFrom(c->render_server);}
+    /* A program hears of what the render server's reserve, and as much again for the windows and the other programs, leave. */
+    void info(const GpuConnection *c,GpuInfo *out) const {*out=config_.info;if(!c->render_server)out->budget_bytes-=2*config_.render_reserve;}
     IOReturn createBo(GpuConnection *,void *task,const GpuBoCreate &,GpuBoCreated *);
     IOReturn setBoState(GpuConnection *,const GpuBoState &,uint32_t *before);
     IOReturn createQueue(GpuConnection *,GpuQueueCreated *);
@@ -198,7 +201,7 @@ private:
     /* Suffix Locked: under lock_. */
     void dropLocked(GpuConnection *);
     void bury();
-    uint64_t keptFrom(bool render_server) const {return render_server?0:config_.render_reserve;}
+    uint64_t keptLocked() const;                       /* what of its reserve the render server has yet to take */
     IOReturn charge(uint64_t bytes,bool render_server);
     void refund(uint64_t bytes);
     GpuHandleEntry *entryLocked(GpuConnection *,uint64_t handle,unsigned kinds);
@@ -226,7 +229,7 @@ private:
     /* The line: jobs that come to run whatever any program does from now on, in the order in which that became certain. Only what is in it
      * holds others up. Both return the jobs to be marked. */
     GpuJob *lineUpLocked(GpuJobList &);
-    GpuJob *skipLocked(GpuConnection *);
+    GpuJob *skipLocked(GpuConnection *,const GpuTimeline *queue);
     void mark(GpuJob *);
     void letGoLocked(GpuJob *);
     void retireLocked(GpuJob *);

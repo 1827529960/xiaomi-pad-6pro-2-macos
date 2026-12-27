@@ -11,7 +11,7 @@ namespace {
 // Core Image needs Apple2, QuartzCore batches draws with Apple3, and ANGLE and WebGPU need Mac2, which contains Mac1 and the common ones.
 constexpr MTLGPUFamily families[] = {
     MTLGPUFamilyApple1, MTLGPUFamilyApple2, MTLGPUFamilyApple3, MTLGPUFamily(2001) /* Mac1 */, MTLGPUFamilyMac2,
-    MTLGPUFamilyCommon1, MTLGPUFamilyCommon2, MTLGPUFamilyCommon3,
+    MTLGPUFamilyCommon1, MTLGPUFamilyCommon2, MTLGPUFamilyCommon3, MTLGPUFamilyMetal4,
 };
 
 // The Mac family's limits, which the base class has under this number, with the GPU's own in place of a discrete GPU's.
@@ -28,7 +28,7 @@ MTLDeviceLimits limitsFor(const adreno::Device *gpu) {
         .maxComputeBuffers = 31, .maxComputeTextures = 128, .maxComputeSamplers = 16, .maxComputeInlineDataSize = 4096,
         .maxComputeLocalMemorySizes = 31,
         .maxTotalComputeThreadsPerThreadgroup = shader::mostThreads, .maxComputeThreadgroupMemory = threadgroupMemory,
-        .maxLineWidth = 1, .maxPointSize = 511,
+        .maxLineWidth = 127.5, .maxPointSize = 511,
         .maxVisibilityQueryOffset = 262136,
         .minConstantBufferAlignmentBytes = 4, .minBufferNoCopyAlignmentBytes = uint32_t(vm_page_size),
         .maxTextureWidth1D = 16384, .maxTextureWidth2D = 16384, .maxTextureHeight2D = 16384,
@@ -95,6 +95,16 @@ MTLDeviceLimits limitsFor(const adreno::Device *gpu) {
 - (BOOL)supportsIndirectStageInRegion { return NO; }
 - (BOOL)supportsMemorylessRenderTargets { return YES; }
 
+// The base class asks an Apple GPU's family for each part of Metal 4. Placement sparse resources, tensors, views in pools and attachments
+// that are mapped late are not here.
+- (BOOL)supportsMTL4CommandQueue { return YES; }
+- (BOOL)supportsMTL4CommandAllocator { return YES; }
+- (BOOL)supportsMTL4RenderCommandEncoder { return YES; }
+- (BOOL)supportsMTL4ComputeCommandEncoder { return YES; }
+- (BOOL)supportsMTL4Compiler { return YES; }
+- (BOOL)supportsMTL4PSOSpecialization { return YES; }
+- (BOOL)supportsMTL4Counters { return YES; }
+
 // Memory is one for the CPU and the GPU.
 - (BOOL)hasUnifiedMemory { return YES; }
 - (BOOL)supportsSharedStorageTextures { return YES; }
@@ -110,6 +120,7 @@ MTLDeviceLimits limitsFor(const adreno::Device *gpu) {
 - (BOOL)isASTCPixelFormatsSupported { return YES; }
 - (BOOL)supportsASTCTextureCompression { return YES; }
 - (BOOL)supportsNativeHardwareFP16 { return YES; }
+- (BOOL)supportsShaderBarycentricCoordinates { return YES; }
 - (BOOL)supportsUnalignedVertexFetch { return YES; }
 // Displays flip only the compositor's eight bit frames, so it must not choose these formats; it draws the layers of others that do, and
 // CAMetalLayer raises an exception for them where the answer is no.
@@ -140,7 +151,9 @@ MTLDeviceLimits limitsFor(const adreno::Device *gpu) {
 - (uint64_t)sharedMemorySize { return _gpu->limits.workingSetBytes; }
 - (uint64_t)dedicatedMemorySize { return 0; }
 
-- (NSString *)vendorName { return @"Qualcomm"; }
+// OpenGL knows its renderer's work-arounds by the vendor, looking for "ATI" first, and gives up on one it does not know. This name has it
+// in CORPORATION, and so gets the set that asks least of a driver.
+- (NSString *)vendorName { return @"QUALCOMM CORPORATION"; }
 - (NSString *)familyName { return @"Adreno"; }
 - (NSString *)productName { return @"730"; }
 - (MTLDeviceLocation)location { return MTLDeviceLocationBuiltIn; }

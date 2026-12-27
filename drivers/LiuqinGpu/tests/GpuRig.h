@@ -237,7 +237,8 @@ public:
     void interrupt() {device.completed();device.retired();settle();}
     void settle() {while(a830HostRunCalls(true)) {}}
     void run() {for(settle();step();)interrupt();}
-    void recover(bool blame)
+    /* How many jobs run again. */
+    uint32_t recover(bool blame)
     {
         uint32_t replayed=0;
         device.halt(true);
@@ -247,6 +248,7 @@ public:
         device.halt(false);
         device.retired();
         settle();
+        return replayed;
     }
     uint32_t onRing() const {return ring.lastSubmitted()-memptrs()[1];}
 
