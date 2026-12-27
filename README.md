@@ -105,7 +105,7 @@
 | :---: | :---: |
 | <img src="docs/images/installer.png" alt="平板上的安装程序" width="440"> | <img src="docs/images/start-page.png" alt="开机选择页" width="440"> |
 
-更新在平板上做：在选择页长按电源键 → 检查更新，文件和设置都保留。仓库还没有公开时，平板上的“检查更新”连不上，改用电脑启动新的 `installer.img`，点“更新 macOS”。想回到安卓，在同一个地方点“恢复安卓”。每一页怎么点、会写哪些分区、出错时怎么办，都在[安装说明](docs/INSTALL.md)。
+更新在平板上做：在选择页长按电源键 → 检查更新，文件和设置都保留。平板连不上 GitHub 时，用电脑启动新的 `installer.img`，点“更新 macOS”。想回到安卓，在同一个地方点“恢复安卓”。每一页怎么点、会写哪些分区、出错时怎么办，都在[安装说明](docs/INSTALL.md)。
 
 开发者自己构建和仓库结构见[构建说明](docs/BUILD.md)。
 
