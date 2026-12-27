@@ -60,6 +60,10 @@ static const char lite_jobs[] __attribute__((section("__DATA_CONST,__const"))) =
 // awdl=1: AirDrop. Without it the kernel runs a stand-in for /usr/libexec/wifip2pd that closes every connection
 // (native_exec_denied, macos-droidvm-k27-parity.patch), and nothing asks awdl0 to start.
 // The command line wins: validation_disables=0 sched_preemption_disable_debug_mode=1 interrupt-masked-debug-mode=1 traces again.
+// timebase-hz=24000000: Apple's userspace is built for a timebase of 24 MHz and the SM8475 counts at 19.2 MHz. Without it
+// libswift_Concurrency turned a deadline into ticks of 24 MHz, so that every Task.sleep, debounce and timeout came a quarter of the
+// time since the start too late: AirDrop held each file back by 63 to 345 s (start 32). Drivers take the rate from the kernel or compare
+// the counter with itself.
 // macOS 27.3 also takes here the switches only its kernel reads, which do not fit the command line any more: userspace reads the
 // scaled timebase itself, signatures are authenticated per block at first use, the cover touchpad takes a lone contact, the
 // scheduler's two-cluster matrix, the boot payload's memory returned, the thermal probe (sampled every 100 ms) and the level macOS
@@ -91,7 +95,7 @@ char PE_builtin_boot_args[]="owner-staged-apps=1 owner-dataprotect=1 uefi-watchd
 #endif
     "sched_preemption_disable_debug_mode=0 interrupt-masked-debug-mode=0 validation_disables=0x11040"
 #if XNU_TARGET_OS_OSX
-    " timebase-user=1 cs-lazy=1 keyboard-lone=1 armcpu-edge=1 boot-payload-release=1 thermal=1 thermal-ms=100 thermal-level=1 cpufreq-boost=1 board-clock=7 gpu-pool=0 acm_fastsim=1 exec-env=iconservicesagent:CI_ENABLE_MPS=0 vmm-hide=adid,fairplayd,fairplaydeviceidentityd,akd,corebrightnessd,apsd,identityservicesd,imagent,AirPlayXPCHelper,AirPlayUIAgent,sharingd,rapportd,ControlCenter,wifip2pd,Weather,WeatherWidget"
+    " timebase-hz=24000000 timebase-user=1 cs-lazy=1 keyboard-lone=1 armcpu-edge=1 boot-payload-release=1 thermal=1 thermal-ms=100 thermal-level=1 cpufreq-boost=1 board-clock=7 gpu-pool=0 acm_fastsim=1 exec-env=iconservicesagent:CI_ENABLE_MPS=0 vmm-hide=adid,fairplayd,fairplaydeviceidentityd,akd,corebrightnessd,apsd,identityservicesd,imagent,AirPlayXPCHelper,AirPlayUIAgent,sharingd,rapportd,ControlCenter,wifip2pd,Weather,WeatherWidget"
     " gpu-owned-coherent=1 gpu-bundle-system=1 offline-legacy-cpu-present=1 platform-sleep=1 gop-timed-present=1 kernel_stack_pages=2 awdl=1"
 #endif
     ;

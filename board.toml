@@ -169,6 +169,10 @@
   # 7a53c b.pl past the wait -> nop; 7a5f0 b.mi to the next attempt -> b).
   "loginwindow,7e53c,65050054,1f2003d5",
   "loginwindow,7e5f0,44b1ff54,8afdff17",
+  # MenuBarAgent shows activities in the island only around a hole in the panel, and as small menu bar items on a display without one,
+  # unless CenterHUD.emulate is set, which it reads in Apple's internal builds alone. The panel has no hole (artwork-device-subtype), so
+  # the branch on that setting goes: the main display then gets the island without a hole (arm64e slice, 1001f7a74 tbz -> nop).
+  "MenuBarAgent,1fba74,48fd0736,1f2003d5",
 ]
 
 ["payload"."runtime"]
