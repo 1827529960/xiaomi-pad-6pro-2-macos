@@ -1,7 +1,81 @@
 > 此源码仅经过构建测试，未经实机测试，请勿刷入设备。
 > Build-tested only; not tested on real hardware. Do not flash.
 
-> 这是给开发者看的：板级配置、仓库结构和手动构建流程，原来是仓库首页的内容。想装到平板上请看[安装说明](INSTALL.md)，`scripts/build-mac.sh` 会替你做下面这些步骤。
+> 这是给开发者看的。想装到平板上请看[安装说明](INSTALL.md)，不需要构建任何东西。
+
+[在 Mac 上构建](#在-mac-上构建) · [做安装包](#做安装包) · [开发时从 Mac 启动](#开发时从-mac-启动) · [板级配置和手动流程](#构建说明unixnu-liuqinxiaomi-pad-6-pro--sm8475)
+
+# 在 Mac 上构建
+
+需要 Apple 芯片的 Mac、完整的 Xcode（只有命令行工具不够）和约 120 GB 可用空间。所有东西都放在一个文件夹里，下面用 `~/mipad`。先选好 Xcode（`xcode-select -p` 应显示 Xcode 里的路径，不是 `/Library/Developer/CommandLineTools`），然后：
+
+```sh
+mkdir -p ~/mipad && cd ~/mipad
+git clone -b wifi-full-stack https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos source
+cd source
+```
+
+一步一步运行，每一步最后都会显示 `STEP … DONE`；没有显示就是没成功，不要往下做。中断了可以重跑同一步。
+
+| 命令 | 做什么 |
+| --- | --- |
+| `scripts/build-mac.sh tools` | 把编译工具装进 `~/mipad/tools`，不动系统里的东西，约 2 GB |
+| `scripts/build-mac.sh sources` | 取 UniXNU 和 uefi-sheng 的固定版本 |
+| `scripts/build-mac.sh images` | 从 Apple 下载 macOS 27.3（26C5035r）的系统文件并解密，约 14 GB |
+| `scripts/build-mac.sh driver` | 编译显卡驱动 |
+| `scripts/build-mac.sh system` | 做系统镜像 `first-start/userdata-root.simg` 和它的校验表，约 17 GB |
+| `scripts/build-mac.sh pack 0.1.0` | 做安装包里和 macOS 有关的部分 `pack/0.1.0` |
+| `scripts/build-mac.sh account` | 只有从 Mac 启动才要：平板的账户，默认 `admin` / `admin`，想自己定就用 `account custom` |
+| `scripts/build-mac.sh boot 名字` | 只有从 Mac 启动才要：启动镜像 `first-start/boot-名字.img` |
+
+`pack`（第一次）和 `account` 会问**这台 Mac** 的管理员密码，请在“终端”里自己运行。
+
+`first-start/`、`seed-backup/` 和 `pack/base/` 含有 Apple 的文件和账户，不要发给别人，也不要上传。
+
+# 做安装包
+
+`installer.img` 分两步做。第一步在 Mac 上，就是上面的 `pack`。它的结果里没有 Apple 的系统和内核：系统由平板自己从 Apple 下载，启动部分只存了和 Apple 内核的差别。它里面有编译好的 XNU 内核扩展、驱动和一个空的数据卷模板。
+
+第二步在 Linux 上（x86-64 或 arm64），把它和安装环境放到一起。需要 Python 3.11 以上和 `fontTools`、`gcc-aarch64-linux-gnu`、`clang`、`lld`、`llvm`、`device-tree-compiler`、`zstd`、`dpkg`：
+
+```sh
+python3 scripts/build-installer.py --pack pack/0.1.0 --edk2 UniXNU/out/feeds/mu_basecore-8f10084c installer.img
+```
+
+它下载 `installer/inputs.toml` 里固定的文件并核对 SHA-256：Linux 内核、设备树和固件来自 [小米平板 6 Pro 的 Ubuntu 项目](https://github.com/yzddmr6/xiaomipad-6pro-mainline)的 `installer.img`，Python、OpenSSL 和 Wi‑Fi 工具来自 Ubuntu，界面用 LVGL。得到 `installer.img` 和 `installer.json`，两个文件一起放进 Release，平板上的“检查更新”找的就是它们。
+
+各部分在哪里：
+
+| 路径 | 内容 |
+| --- | --- |
+| `firmware/StartStage/` | 开机选择页。它是启动分区里最先运行的代码，决定进 macOS、安卓还是安装程序 |
+| `installer/tablet/` | 平板上的安装程序：分区表、从 Apple 下载和解密、核对、数据卷、启动镜像、Wi‑Fi |
+| `installer/ui/` | 触屏界面 |
+| `installer/init`、`installer/inputs.toml` | 安装环境的第一个程序、外部文件的版本和校验值 |
+| `scripts/start_image.py` | 把选择页、macOS、安卓和安装程序放进一个启动镜像，也能从里面取回安卓的镜像 |
+
+检查，改了上面任何一样都要跑：
+
+| 命令 | 查什么 |
+| --- | --- |
+| `scripts/check-installer.py --core UniXNU --seed pack/0.1.0/seed` | 分区表（含损坏的和不认识的）、断线续传、文件损坏、每一种大小的数据卷；用内核自己的代码读结果 |
+| `scripts/check-start-stage.py`、`scripts/check-start-menu.py` | 选择页在 QEMU 里启动三种系统，按键的各种顺序 |
+| `scripts/check-installer-vm.py installer.img …` | 整个 `installer.img` 在一台虚拟平板里：点触屏安装、中途断电、继续、从选择页进安装程序、联网更新、恢复安卓。约 8 分钟 |
+
+# 开发时从 Mac 启动
+
+改内核或驱动时，不必每次写启动分区：`fastboot boot first-start/boot-名字.img` 只在内存里运行。它要求平板上已经有一份系统。两种情况：
+
+- 用安装程序装好的平板：数据卷和安装时的账户文件对应，另做的启动镜像认不出原来的数据，会当成空的。**现在还不能这样混用。**
+- 全部从 Mac 装：`fastboot flash userdata first-start/userdata-root.simg` 把系统写进 `userdata`（清空平板），用加了 `data-reset=1` 的镜像启动**一次**，之后用不加它的。`seed-backup/` 一直留着，换一份就等于重装。
+
+启动日志经 USB 传到 Mac：
+
+```sh
+tools/env/bin/python3 source/scripts/liuqin-usb-log.py --output start.log --seconds 600
+```
+
+日志里有附近的网络名和蓝牙设备，公开之前请先删掉。
 
 # 构建说明：UniXNU-liuqin（Xiaomi Pad 6 Pro / SM8475）
 

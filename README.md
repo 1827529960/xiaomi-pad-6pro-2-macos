@@ -1,7 +1,7 @@
 > 此源码仅经过构建测试，未经实机测试，请勿刷入设备。
 > Build-tested only; not tested on real hardware. Do not flash.
 >
-> 上面两行是上游的原话。本仓库的版本已在**一台** 12 GB + 256 GB 的平板上启动过 28 次；别的内存、容量和屏幕没有试过。
+> 上面两行是上游的原话。本仓库的版本已在**一台** 12 GB + 256 GB 的平板上启动过 35 次；别的内存、容量和屏幕没有试过。
 
 <div align="center">
 
@@ -17,7 +17,7 @@
 
 </div>
 
-> **实验版**：安装会**清除平板上的全部数据**。每次开机都要用一台 Mac 启动，不能独立开机。安装前请读完[安装说明](docs/INSTALL.md)和文末的[免责声明](#免责声明)。
+> **实验版**：安装会**清除平板上的全部数据**。安装程序是新写的，在虚拟机里走通过，还没有在平板上完整装过一遍。安装前请读完[安装说明](docs/INSTALL.md)和文末的[免责声明](#免责声明)。
 
 ## 支持状态
 
@@ -33,7 +33,7 @@
 | ✅ | 处理器与内存 | 八核全部启用；12 GB 机型可用 10.98 GiB |
 | ✅ | 存储 | 装在内置存储的 `userdata` 分区，文件和设置在重启后保留 |
 | ✅ | 状态栏 | MiPadTools：菜单栏显示处理器、内存、网速和整机功耗，点开是详细面板；随镜像自带，登录后自动打开 |
-| 🟡 | 开机 | 每次都要用数据线连着 Mac，经 fastboot 启动；在 macOS 里选“重新启动”会回到安卓的 recovery |
+| 🟡 | 开机 | 用安装程序装的，开机先出现选择页，可以选 macOS、安卓或“安装与更新”，不用电脑；在虚拟机里走通过，还没有在平板上试过 |
 | 🟡 | Apple 账户 | 每台平板用自己的随机编号；还没有登录过 |
 | ❌ | 系统在线更新、FileVault | 请关闭系统的自动更新 |
 
@@ -79,29 +79,35 @@
 
 ### 让 AI 助手引导安装或升级
 
-把下面这段发给能在你的 Mac 上运行命令的 AI 编程助手（它要遵守的规则在 [docs/AGENT-INSTALL.md](docs/AGENT-INSTALL.md)）：
+把下面这段发给能在你的电脑上运行命令的 AI 编程助手（它要遵守的规则在 [docs/AGENT-INSTALL.md](docs/AGENT-INSTALL.md)）：
 
 ```text
-请先完整阅读 https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/blob/main/docs/AGENT-INSTALL.md，逐项向我确认平板型号、内存和容量、屏幕面板，以及这次是安装还是升级。确认后再在这台 Mac 上帮我构建，并把 macOS 装到小米平板 6 Pro。每次写入或启动平板之前都先问我。
+请先完整阅读 https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/blob/main/docs/AGENT-INSTALL.md，逐项向我确认平板型号、内存和容量、屏幕面板、给安卓留多少空间，以及这次是安装、更新还是恢复安卓。确认后再帮我把 macOS 装到小米平板 6 Pro。每次启动平板之前都先问我。
 ```
 
 ### 准备
 
-- 小米平板 6 Pro（`liuqin`，23046RP50C）**12 GB + 256 GB**，已解锁 Bootloader。别的容量分区大小不同，现在的配置不能用
-- 一台 Apple 芯片的 Mac，装有完整的 Xcode，约 120 GB 可用空间；一根 USB-C 数据线
-- 能上网：从 Apple 的服务器下载约 14 GB 系统文件，编译工具另需约 2 GB
-- 备份平板上的全部数据
+- 小米平板 6 Pro（`liuqin`，23046RP50C）**12 GB 内存**、华星屏，已解锁 Bootloader
+- 一台装有 Google [Platform-Tools](https://developer.android.com/tools/releases/platform-tools)（`fastboot`）的电脑，Windows、macOS 或 Linux 都可以；一根 USB-C 数据线
+- 能上网的 Wi‑Fi：平板从 Apple 的服务器下载约 14 GB 系统文件
+- 充电器；备份平板上的全部数据
+- 本仓库[最新 Release](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) 里的 `installer.img`
 
 ### 步骤
 
-1. **在 Mac 上构建**：依次运行 `scripts/build-mac.sh` 的 `tools`、`sources`、`images`、`account`、`driver`、`boot`、`system` 几步。
-2. **写入系统**：平板进 fastboot，核对型号和分区大小，只写 `userdata` 一个分区。
-3. **第一次启动**：用首次安装镜像启动一次，之后都用日常镜像启动。
+1. **启动安装程序**：平板关机，按住 **音量下 + 电源** 进 fastboot，接上电脑，运行下面这一条。它只在内存里运行，不写平板。
+
+   ```sh
+   fastboot boot installer.img
+   ```
+
+2. **在平板上安装**：点“安装 macOS”，选给安卓留多少空间（默认 16 GB，剩下的全部给 macOS），连 Wi‑Fi，确认。平板自己下载、写入、核对。中途断开可以接着装。
+3. **开机选系统**：重新启动后先出现选择页，8 秒后自动进 macOS；**音量下**进安卓，**电源键**进“安装与更新”。
 4. **改密码**：默认账户和密码都是 `admin`，装好以后请马上改，方法见[账户和密码](docs/INSTALL.md#账户和密码)。
 
-完整命令、每步应该看到什么、升级和出错时怎么办，都在[安装说明](docs/INSTALL.md)。升级只换启动镜像，不动平板上的文件和设置。
+更新在平板上做：开机时按电源键 → 检查更新，文件和设置都保留。想回到安卓，在同一个地方点“恢复安卓”。每一页怎么点、会写哪些分区、出错时怎么办，都在[安装说明](docs/INSTALL.md)。
 
-开发者手动构建和仓库结构见[构建说明](docs/BUILD.md)。
+开发者自己构建和仓库结构见[构建说明](docs/BUILD.md)。
 
 ## 赞助
 
@@ -118,6 +124,7 @@
 
 | 日期 | 变化 |
 | --- | --- |
+| 2026-12-27 | 新的安装方式：电脑只运行一条 `fastboot boot installer.img`，其余在平板上点；可以选给安卓留多少空间；开机选 macOS 或安卓；在平板上更新 |
 | 2026-12-27 | 隔空投送可以接收照片和视频；修好屏幕键盘和网页小图标缺块的问题 |
 | 2026-12-27 | 状态栏软件改名 MiPadTools，有了自己的图标，随镜像自带并在登录后打开 |
 | 2026-12-27 | 可用内存从 9.62 GiB 增加到 10.98 GiB；蓝牙可用；显卡驱动预先编译常用着色器，桌面不再长时间停顿 |
