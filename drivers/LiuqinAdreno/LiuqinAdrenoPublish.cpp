@@ -88,9 +88,10 @@ IOService *metalAccelerator()
         return nullptr;
     }
     accelerator->setProperty("NativeSandboxGrantProcess", "*");
-    // No IOGLBundleName. Its only macOS value, AppleMetalOpenGLRenderer, aborts the process on a Metal device that is not from AMD, NVIDIA
-    // or Intel and does not support the Apple5 family (GLDDeviceRec::initWithDisplayMask), which this one does not. Safari and Photos ask
-    // for the OpenGL renderers when they start. Without the property macOS offers them its software renderer (GLRendererFloat).
+    // No IOGLBundleName for the m2v driver. Its only macOS value, AppleMetalOpenGLRenderer, aborts the process on a Metal device whose
+    // vendor's name it does not know and that does not support the Apple5 family (GLDDeviceRec::initWithDisplayMask). Safari and Photos
+    // ask for the OpenGL renderers when they start. Without the property macOS offers them its software renderer (GLRendererFloat).
+    // TurnipMetal has a name it takes (vendorName in userland/metal), and the rest it needs: PongAdrenoPublishShared().
     native_liuqin_gpu_stats[5] = 4;
     if (!accelerator->attach(IOService::getPlatform())) {
         accelerator->release();
@@ -147,6 +148,9 @@ IOReturn PongAdrenoPublishShared(const LiuqinGpuBoard *board, bool *back)
     IOService *accelerator = metalAccelerator();
     if (!accelerator) return kIOReturnNotFound;
     const IOReturn status = LiuqinGpuStart(*board, accelerator, back);
-    if (!status) offer(accelerator, "TurnipMetal", "TurnipMetalDevice", board->chip_id);
+    if (status) return status;
+    accelerator->setProperty("IOGLBundleName", "AppleMetalOpenGLRenderer");
+    accelerator->setProperty("gpu-core-count", 4, 32);     // shader processors, as gpuCoreCount in userland/metal
+    offer(accelerator, "TurnipMetal", "TurnipMetalDevice", board->chip_id);
     return status;
 }

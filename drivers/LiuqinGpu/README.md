@@ -16,7 +16,7 @@ The kernel side of a Metal driver that compiles Metal straight to Adreno instruc
 1. asks for coherent memory to be proven, and for a write of the CP to a page only privileged accesses reach: the ring and the fences are kept from programs that way;
 2. fills the shared space: the ring, the microcode and the fences at the addresses they have, zeros at address 0;
 3. writes that table into the context bank and runs a job there as a program would, a command buffer in snooped memory;
-4. registers `AGXAccelerator` with `TurnipMetal` as its plug-in. Its connections come here (`patches/unixnu/0010`).
+4. registers `AGXAccelerator` with `TurnipMetal` as its plug-in, and with `IOGLBundleName`, by which macOS draws OpenGL and OpenCL with it too (the `m2v` driver goes without: the renderer ends programs on a vendor it does not know). Its connections come here (`patches/unixnu/0010`).
 
 When 1 or 2 fails, or 3 with a CP that still answers, the bank gets its table back and the `m2v` driver has the GPU as without the argument. The IOSurface functions the core calls are not exported to the kernel; `scripts/iosurface-26C5035r.json` has their places in the one kernel collection this port boots.
 
