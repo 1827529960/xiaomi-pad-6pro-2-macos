@@ -1398,6 +1398,13 @@ def main():
         raise SystemExit("FAIL: ShengEthernet.cpp must preserve sent length for <=4 B buffer GETs (COUNTRY_CODE=3, CONNECTION_ID=4)")
     if re.search(r"\bvirtual\b", eth_src):
         raise SystemExit("FAIL: ShengEthernet.cpp must not declare new virtual methods (vtable ABI lock)")
+    # Receive buffers go back under their radio's number: the chip has two receive paths and one radio, and a cookie with the path's number
+    # makes the next frame in that buffer a lookup of a radio that does not exist (kernel data abort in ath11k_dp_rx_process_wbm_err).
+    awdl_dir = ROOT / "drivers/LiuqinWifi/ath11k/awdl"
+    refills = re.findall(r"^[+ \t]*ath11k_dp_rxbufs_replenish\(ab, ([^,]+),", (awdl_dir / "awdl_rx.inc").read_text() + "\n" +
+                         (awdl_dir / "ath11k-awdl.patch").read_text(), re.M)
+    if refills != ["ar->dp.mac_id"] * 2:
+        raise SystemExit(f"FAIL: receive buffers must be refilled under the radio's number, found {refills}")
     print("PASS: WifiAwdl.cpp & ShengEthernet.cpp static invariants check")
 
 

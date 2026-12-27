@@ -362,7 +362,9 @@ int pong_awdl_process_rxdma(struct ath11k_base *ab, int mac_id, struct napi_stru
 		rcu_read_unlock();
 	}
 	if (taken)
-		ath11k_dp_rxbufs_replenish(ab, mac_id, rx_ring, taken, ab->hw_params.hal_params->rx_buf_rbm);
+		/* A buffer's cookie names the radio it belongs to, and this chip has two receive paths but one radio: with the path's number
+		 * the next frame in that buffer is looked up at a radio that does not exist. */
+		ath11k_dp_rxbufs_replenish(ab, ar->dp.mac_id, rx_ring, taken, ab->hw_params.hal_params->rx_buf_rbm);
 	return done;
 }
 

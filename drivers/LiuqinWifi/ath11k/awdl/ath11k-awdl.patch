@@ -73,6 +73,15 @@
  		drop = true;
  		break;
  	}
+@@ -4321,7 +4334,7 @@
+ 	spin_unlock_bh(&srng->lock);
+ 
+ 	if (num_buf_freed)
+-		ath11k_dp_rxbufs_replenish(ab, mac_id, rx_ring, num_buf_freed,
++		ath11k_dp_rxbufs_replenish(ab, ar->dp.mac_id, rx_ring, num_buf_freed,
+ 					   ab->hw_params.hal_params->rx_buf_rbm);
+ 
+ 	return budget - quota;
 @@ -5276,6 +5289,9 @@
  		memset(ppdu_info, 0, sizeof(*ppdu_info));
  		ppdu_info->peer_id = HAL_INVALID_PEERID;
