@@ -25,6 +25,12 @@ def _run(option, data, folder, number):
     return out
 
 
+def ready():
+    data = b'the compressor works' * 99
+    with tempfile.TemporaryDirectory(dir='/tmp') as folder:
+        need(_run('-d', _run('-e', data, folder, 0), folder, 1) == data, 'the compressor does not work')
+
+
 def encode(volume, report=lambda done, total: None):
     """The volume as the firmware reads it."""
     chunks = [bytes(volume[at:at + CHUNK]) for at in range(0, len(volume), CHUNK)]

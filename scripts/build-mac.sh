@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build macOS for the Xiaomi Pad 6 Pro on a Mac, one step at a time. docs/INSTALL.md says what each step is for.
+# Build macOS for the Xiaomi Pad 6 Pro on a Mac, one step at a time. docs/BUILD.md says what each step is for.
 #
 #   scripts/build-mac.sh tools                 the build tools, into tools/ (about 2 GB)
 #   scripts/build-mac.sh sources               UniXNU and uefi-sheng at the revisions this port is made for
@@ -9,6 +9,8 @@
 #   scripts/build-mac.sh driver                TurnipMetal, the graphics driver for the Adreno 730
 #   scripts/build-mac.sh boot NAME [ARG...]    first-start/boot-NAME.img; each ARG is a kernel argument, such as data-reset=1
 #   scripts/build-mac.sh system                first-start/userdata-root.simg, the system for the userdata partition
+#   scripts/build-mac.sh pack VERSION          pack/VERSION, what scripts/build-installer.py puts into installer.img; after the step system;
+#                                              the first time it asks for this Mac's password
 #
 # Everything goes into the folder that holds this checkout. Nothing here touches the tablet, and nothing outside that folder is
 # written, except disk images in the system's temporary folder. What it makes holds Apple's files and your account: keep it to yourself.
@@ -17,6 +19,7 @@ DEVICE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PROJ=$(dirname "$DEVICE"); T="$PROJ/tools"
 CORE_REV=733ec93c4b6e41e9b08eef71c7062a9f4758418f UEFI_REV=f8cd5789f33614fabee0901fbb512b050efbaa58
 SEED="$PROJ/seed-backup/data-account.dbr" CHIP="$PROJ/seed-backup/chip-id" OUT="$PROJ/first-start"
+IPSW=https://updates.cdn-apple.com/2026FallSeed/53df7654-4865-4259-8dae-30177b76f104/UniversalMac_27.3_26C5035r_Restore.ipsw
 WORK="$PROJ/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos"
 
 export DEVELOPER_DIR="${DEVELOPER_DIR:-$(xcode-select -p 2> /dev/null || true)}"
@@ -118,12 +121,17 @@ for window in context.board['userdata']['windows']:
 PY
 }
 
+volume_uuid() {
+  local uuid; uuid=$(sed -n 's/^CONFIG_XNU_OWNER_DATA_VOLUME_UUID="\([0-9A-F-]*\)"$/\1/p' "$DEVICE/configs/liuqin_macos_defconfig")
+  [ ${#uuid} = 36 ] || die "no Data volume UUID in the configuration"
+  echo "$uuid"
+}
+
 account() {
   [ ! -e "$SEED" ] || { echo "the account exists already and is kept: $SEED"; return; }
   local image="$PROJ/UniXNU/out/ipsw/26C5035r/141-22233-021.dmg" uuid
   [ -f "$image" ] || die "run the step images first"
-  uuid=$(sed -n 's/^CONFIG_XNU_OWNER_DATA_VOLUME_UUID="\([0-9A-F-]*\)"$/\1/p' "$DEVICE/configs/liuqin_macos_defconfig")
-  [ ${#uuid} = 36 ] || die "no Data volume UUID in the configuration"
+  uuid=$(volume_uuid)
   mkdir -p "$PROJ/seed-backup"; chmod 700 "$PROJ/seed-backup"
   local who=(--user admin:admin)
   if [ "${1:-}" = custom ]; then
@@ -154,12 +162,9 @@ driver() {
   PATH="$W/venv/bin:$PATH" python3 "$DEVICE/scripts/build-turnip-metal.py" "$W/work" --jobs 8
 }
 
-boot() {
-  local name=${1:?a name for the image} arg args=(--kernel-arg usb=4 --kernel-arg exec-log=1 --kernel-arg build-tag=a) before after
-  shift; [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "letters, digits, dot, dash and underscore only: $name"
-  [ -f "$SEED" ] || die "run the step account first"
-  [ ! -e "$OUT/boot-$name.img" ] || die "first-start/boot-$name.img exists already; take another name"
-  umask 077; [ -s "$CHIP" ] || openssl rand -hex 6 > "$CHIP"   # the tablet's own number, made once and then kept
+package() {   # data seed, device number, kernel arguments
+  local seed=$1 number=$2 arg args=(--kernel-arg usb=4 --kernel-arg exec-log=1 --kernel-arg build-tag=a) before after
+  shift 2
   if [ -d "$PROJ/turnip-metal/work/TurnipMetal.bundle" ]; then
     export LIUQIN_TURNIP_METAL="$PROJ/turnip-metal/work/TurnipMetal.bundle"; args+=(--kernel-arg gpu-turnip=1)
   fi
@@ -169,12 +174,37 @@ boot() {
   # A build that stopped in the firmware leaves uefi-sheng's patches in this generated checkout, and the next one refuses them.
   for arg in "$PROJ"/UniXNU/out/feeds/mu_basecore-*; do [ ! -e "$arg/.git" ] || git -C "$arg" checkout -q -- .; done
   before=$(shasum -a 256 "$WORK/boot/boot.img" 2> /dev/null | cut -c1-64 || true)
-  export UNIXNU_IPSW_JOBS=8 JOBS=8 UNIXNU_DATA_RAMDISK="$SEED" UNIXNU_UNIQUE_CHIP_ID; UNIXNU_UNIQUE_CHIP_ID=$(tr -d '\n' < "$CHIP")
-  cd "$DEVICE"; nice -n 10 bash scripts/package.sh --os macos --page-size 16k --gpu-backend m2v --uefi "$PROJ/uefi-sheng" --data-ramdisk "$SEED" "${args[@]}"
+  export UNIXNU_IPSW_JOBS=8 JOBS=8 UNIXNU_DATA_RAMDISK="$seed" UNIXNU_UNIQUE_CHIP_ID="$number"
+  cd "$DEVICE"; nice -n 10 bash scripts/package.sh --os macos --page-size 16k --gpu-backend m2v --uefi "$PROJ/uefi-sheng" --data-ramdisk "$seed" "${args[@]}"
   after=$(shasum -a 256 "$WORK/boot/boot.img" | cut -c1-64)
   [ "$before" != "$after" ] || die "boot.img did not change"
+}
+
+boot() {
+  local name=${1:?a name for the image}
+  shift; [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || die "letters, digits, dot, dash and underscore only: $name"
+  [ -f "$SEED" ] || die "run the step account first"
+  [ ! -e "$OUT/boot-$name.img" ] || die "first-start/boot-$name.img exists already; take another name"
+  umask 077; [ -s "$CHIP" ] || openssl rand -hex 6 > "$CHIP"   # the tablet's own number, made once and then kept
+  package "$SEED" "$(tr -d '\n' < "$CHIP")" "$@"
   mkdir -p "$OUT"; chmod 700 "$OUT"; cp "$WORK/boot/boot.img" "$OUT/boot-$name.img"
-  echo "ready: $OUT/boot-$name.img"; echo "sha256: $after"
+  echo "ready: $OUT/boot-$name.img"; echo "sha256: $(shasum -a 256 "$OUT/boot-$name.img" | cut -c1-64)"
+}
+
+pack() {   # with an account of nobody's (admin, admin) and a placeholder for the device number, which the installer replaces
+  local version=${1:?a version, such as 0.1.0} P="$PROJ/pack" image="$PROJ/UniXNU/out/ipsw/26C5035r/141-22233-021.dmg"
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "three numbers with dots between them: $version"
+  [ ! -e "$P/$version" ] || die "pack/$version exists already; take another version"
+  [ -f "$image" ] || die "run the step images first"
+  [ -f "$WORK/userdata/userdata-root.json" ] || die "run the step system first"
+  mkdir -p "$P"
+  [ -f "$P/blank.dbr" ] || sudo /usr/bin/env PYTHONDONTWRITEBYTECODE=1 "$T/env/bin/python3" "$PROJ/UniXNU/scripts/make-macos-data-seed.py" "$image" "$P/blank.dbr" \
+    --gib 200 --volume-uuid "$(volume_uuid)" --skip-setup
+  [ -f "$P/seed/sizes.json" ] || python3 "$DEVICE/scripts/make-installer-seed.py" "$PROJ/UniXNU" "$image" "$P/blank.dbr" "$P/seed" --from 24 --to 480
+  package "$P/seed/seed.dbr" 0000000000000002
+  rm -rf "$P/base"; mkdir "$P/base"; cp "$WORK/boot/boot.img" "$WORK/boot/boot.json" "$WORK/payload/payload.img" "$WORK/payload/payload.json" "$P/base/"
+  python3 "$DEVICE/scripts/make-installer-pack.py" "$WORK" --base "$P/base" --seed "$P/seed" --kernelcache "$UNIXNU_KERNELCACHE" --ipsw "$IPSW" --version "$version" "$P/$version"
+  echo "ready: $P/$version"
 }
 
 system() {
@@ -189,5 +219,6 @@ case "${1:-}" in
   account) [ $# = 1 ] || [ "$*" = 'account custom' ] || die "account, or account custom"; account "${2:-}"; echo "STEP account DONE" ;;
   tools|sources|images|driver|system) [ $# = 1 ] || die "$1 takes nothing else"; "$1"; echo "STEP $1 DONE" ;;
   boot) shift; boot "$@"; echo "STEP boot DONE" ;;
-  *) sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 2 ;;
+  pack) [ $# = 2 ] || die "pack takes a version"; pack "$2"; echo "STEP pack DONE" ;;
+  *) sed -n '2,17s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 2 ;;
 esac

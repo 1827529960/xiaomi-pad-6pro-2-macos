@@ -46,6 +46,11 @@ def refused(action, message, kinds=(disk.Refused, apple.Invalid, OSError)):
     raise SystemExit('FAIL: ' + message)
 
 
+def protective(sectors):
+    """The first sector as every GPT has it; Linux looks for no partitions without it."""
+    return bytes(446) + struct.pack('<B3sB3sII', 0, b'\0\2\0', 0xee, b'\xff\xff\xff', 1, min(sectors - 1, 0xffffffff)) + bytes(48) + b'\x55\xaa'
+
+
 def factory(path, sectors=61731840, first=2758144):
     """A tablet's storage as it leaves the factory: the names in their order, sizes that add up, userdata to the end."""
     names, entries, at = [*disk.BEFORE, 'userdata'], bytearray(64 * 128), 6
@@ -57,6 +62,7 @@ def factory(path, sectors=61731840, first=2758144):
     guid = uuid.uuid4().bytes_le
     with open(path, 'wb') as out:
         out.truncate(sectors * BLOCK)
+        out.write(protective(sectors))
         for lba, other, table in ((1, sectors - 1, 2), (sectors - 1, 1, sectors - 3)):
             header = bytearray(BLOCK)
             disk.HEADER.pack_into(header, 0, b'EFI PART', 0x10000, 92, 0, 0, lba, other, 6, sectors - 6, guid, table, 64, 128, zlib.crc32(entries))

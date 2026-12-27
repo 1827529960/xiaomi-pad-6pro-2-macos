@@ -56,9 +56,9 @@ class Remote:
     """Bytes START..START+SIZE of a file on Apple's server, read in order, a few pieces ahead at a time."""
     PIECE = 4 << 20
 
-    def __init__(self, url, start, size, ahead=6, check=official, progress=None):
-        self.url, self.start, self.size = check(url), start, size
-        self.open = urllib.request.build_opener(Redirect() if check is official else urllib.request.HTTPRedirectHandler()).open
+    def __init__(self, url, start, size, ahead=6, check=None, progress=None):
+        self.url, self.start, self.size = (check or official)(url), start, size
+        self.open = urllib.request.build_opener(Redirect()).open
         self.at = self.asked = 0
         self.pieces, self.buffer = deque(), b''
         self.pool, self.ahead = ThreadPoolExecutor(ahead), ahead
@@ -189,6 +189,22 @@ def kernelcache(remote_bytes, size):
     if remote_bytes[:1] != b'0' or b'IM4P' not in remote_bytes[:64] or not 0 < at < end:
         raise Invalid('not a kernel of an IPSW')
     return Lzfse()(remote_bytes[at:end + 4], size)
+
+
+def ready():
+    """Everything this needs from elsewhere, tried before anything is written."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    point = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    try:
+        hpke_open(key, point, bytes(48))
+    except Exception as error:
+        if type(error).__name__ != 'InvalidTag':
+            raise
+    if len(_ctr(bytes(32), bytes(16), bytes(16))) != 16:
+        raise Invalid('the decryption does not work')
+    Lzfse()
 
 
 class Archive:

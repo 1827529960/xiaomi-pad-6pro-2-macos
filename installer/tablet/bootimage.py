@@ -32,6 +32,13 @@ class Pack:
         need(hashlib.sha256(data).hexdigest() == self.info['files'][name], f'the installer is damaged: {name}')
         return data
 
+    def ready(self):
+        """Everything is there and as it was built; asked before anything is written."""
+        need({'front.bin', 'tail.dtb', 'page.bin', 'start.bin', 'payload.zst', 'manifest.bin', 'linux.gz', 'installer.dtb'} <= self.info['files'].keys(),
+             'the installer is not complete')
+        for name in self.info['files']:
+            self.file(name)
+
     def manifest(self):
         return self.file('manifest.bin')
 

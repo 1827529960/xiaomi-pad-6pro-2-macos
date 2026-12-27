@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause-Patent
+# The first program of the installer's Linux. Everything it needs is in memory; nothing of the storage is mounted.
+export PATH=/usr/bin:/usr/sbin:/bin:/sbin LC_ALL=C.UTF-8 HOME=/run
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /run /tmp /dev/shm /dev/pts
+mount -t tmpfs -o size=75% tmpfs /run
+mount -t tmpfs -o size=50% tmpfs /tmp
+mount -t tmpfs tmpfs /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
+exec </dev/console >/run/init.log 2>&1
+ip link set lo up
+
+# The backlight comes up at its full brightness.
+(
+    i=0
+    until set -- /sys/class/backlight/*/brightness; [ -e "$1" ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 0.5; done
+    for light; do echo $(($(cat "${light%/*}/max_brightness") * 2 / 5)) >"$light"; done
+) &
+
+# A serial line over USB: a shell for a computer that is plugged in, and /run/installer.log.
+usb() {
+    mount -t configfs configfs /sys/kernel/config || return
+    g=/sys/kernel/config/usb_gadget/installer
+    mkdir -p $g/strings/0x409 $g/configs/c.1/strings/0x409 $g/functions/acm.GS0 || return
+    echo 0x1d6b >$g/idVendor
+    echo 0x0104 >$g/idProduct
+    echo 'macOS installer' >$g/strings/0x409/product
+    echo liuqin >$g/strings/0x409/manufacturer
+    echo ACM >$g/configs/c.1/strings/0x409/configuration
+    ln -s $g/functions/acm.GS0 $g/configs/c.1/
+    i=0
+    until [ -e /sys/class/typec/port0-partner ] || [ $i -ge 15 ]; do i=$((i+1)); sleep 1; done
+    for role in /sys/class/usb_role/*/role; do [ -e "$role" ] && [ -z "$(ls /sys/class/udc)" ] && echo device >"$role"; done
+    i=0
+    until [ -n "$(ls /sys/class/udc)" ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done
+    set -- $(ls /sys/class/udc)
+    [ -z "$1" ] || echo "$1" >$g/UDC
+    while [ -c /dev/ttyGS0 ]; do setsid sh -c 'exec sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1'; sleep 1; done
+}
+usb &
+
+i=0
+until [ -e /dev/fb0 ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 0.25; done
+while :; do
+    python3 -B -u /opt/installer/installer/tablet/setup.py >>/run/installer.log 2>&1
+    sleep 2
+done
