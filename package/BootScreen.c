@@ -13,8 +13,8 @@ static struct bs_panel panel;
 static unsigned position;
 static uint64_t desktop_began;   // absolute time of the Dock's first start, which is where a login begins to build the desktop
 
-// Every exec, from bsd/kern/kern_exec.c.
-void liuqin_boot_screen_exec(const char *name) {
+// Every exec, from bsd/kern/kern_exec.c. The core's reference link stubs optional hooks by the prefix native_.
+void native_boot_screen_exec(const char *name) {
   if (!desktop_began && !strcmp(name, "Dock")) desktop_began = mach_absolute_time();
 }
 

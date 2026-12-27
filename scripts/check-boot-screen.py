@@ -57,11 +57,11 @@ int main(int count, char **names) {
 	for (unsigned i = 0; i < STRIDE * BS_WIDTH; ++i) pixels[i] = 0;
 	assert(liuqin_boot_screen_begin(pixels, STRIDE, BS_HEIGHT, BS_WIDTH) && bs_shown(&p) == 0);
 	// The Dock's first start, not its later ones.
-	liuqin_boot_screen_exec("DockHelper");
+	native_boot_screen_exec("DockHelper");
 	assert(!liuqin_boot_screen_desktop_ms());
-	liuqin_boot_screen_exec("Dock");
+	native_boot_screen_exec("Dock");
 	now += 24000 * 500; assert(liuqin_boot_screen_desktop_ms() == 501);
-	liuqin_boot_screen_exec("Dock"); assert(liuqin_boot_screen_desktop_ms() == 501);
+	native_boot_screen_exec("Dock"); assert(liuqin_boot_screen_desktop_ms() == 501);
 	printf("PASS: the picture, and the bar from %d to %d of %d columns\n", firmware, kernel, BS_BAR_WIDTH);
 }
 """

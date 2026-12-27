@@ -22,9 +22,9 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  #endif
  
  	proc_setexecutableuuid(p, &load_result.uuid[0]);
-+	extern void liuqin_boot_screen_exec(const char *name) __attribute__((weak_import));
-+	if (liuqin_boot_screen_exec) {
-+		liuqin_boot_screen_exec(p->p_comm);
++	extern void native_boot_screen_exec(const char *name) __attribute__((weak_import));
++	if (native_boot_screen_exec) {
++		native_boot_screen_exec(p->p_comm);
 +	}
  
  	/* exec-log=1 (bring-up, default off): report every image activation on the console. */
