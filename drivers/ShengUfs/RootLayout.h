@@ -10,7 +10,7 @@ struct RootWindow {
 };
 
 struct RootLayout {
-  uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0
+  uint64_t userdataFirst, userdataLast;   // 4096-byte LBAs on LUN 0 of the partition with macOS: "macos", else "userdata"
   uint64_t imageBytes;                    // size of the flashed root image from the manifest (0 when none)
   uint64_t gptEntriesLba;                 // GPT facts recorded for the persistent store's before/after comparison
   uint32_t gptHeaderCrc, gptEntriesCrc, gptEntryCount;
@@ -56,8 +56,18 @@ static bool rootEntryUsed (const uint8_t *entry)
   return used != 0;
 }
 
-// Find the partition named "userdata" in LUN 0's primary GPT (4096-byte sectors), then read the
-// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
+static bool rootEntryNamed (const uint8_t *entry, const char *wanted)
+{
+  for (unsigned c = 0; ; ++c) {
+    if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) return false;
+    if (!wanted[c]) return true;
+  }
+}
+
+// Find the partition that holds macOS in LUN 0's primary GPT (4096-byte sectors), then read the manifest at its first block:
+// the one named "macos" if there is one, else "userdata". Beside a partition named "macos", "userdata" is Android's: nothing here
+// may then read a manifest from it, and the persistent store, whose place comes from this layout, must stay out of it.
+// Read-only. Returns false only if the GPT itself is unusable.
 static bool findRootLayout (RootLayout *layout, const char **why)
 {
   gRootDiagnostic.stage = "GPT header";
@@ -105,8 +115,7 @@ static bool findRootLayout (RootLayout *layout, const char **why)
     *why = "GPT entries CRC";
     return false;
   }
-  static const char wanted[] = "userdata";
-  bool found = false;
+  bool own = false, shared = false;       // "macos", "userdata"
   for (uint32_t index = 0; index < count; index++) {
     const uint8_t *entry = gScratch + index * 128;
     if (!rootEntryUsed (entry)) continue;
@@ -122,24 +131,19 @@ static bool findRootLayout (RootLayout *layout, const char **why)
         return false;
       }
     }
-    bool match = true;
-    for (unsigned c = 0; c < sizeof (wanted); c++) {
-      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
-        match = false;
-        break;
-      }
+    const bool isOwn = rootEntryNamed (entry, "macos"), isShared = rootEntryNamed (entry, "userdata");
+    if (isOwn ? own : isShared && shared) {
+      *why = isOwn ? "duplicate macos partition" : "duplicate userdata partition";
+      return false;
     }
-    if (match) {
-      if (found) {
-        *why = "duplicate userdata partition";
-        return false;
-      }
-      layout->userdataFirst = le64 (entry + 32);
-      layout->userdataLast = le64 (entry + 40);
-      found = true;
+    if (isOwn || (isShared && !own)) {
+      layout->userdataFirst = entryFirst;
+      layout->userdataLast = entryLast;
     }
+    own |= isOwn;
+    shared |= isShared;
   }
-  if (!found || layout->userdataLast < layout->userdataFirst) {
+  if (!own && !shared) {
     *why = "no userdata partition";
     return false;
   }
