@@ -37,7 +37,6 @@ diff --git a/NativeLegacyDisplay.cpp b/NativeLegacyDisplay.cpp
 +    IOTimerEventSource *screenTimer=nullptr;
 +    bool screenHeld=false,screenBar=false,screenDone=false,desktopUp=false;
 +    uint32_t heldMs=0,pageLooks=0,lookShare=0,lookColor=0;
-+    uint32_t lookPlaces[kLookColumns*kLookRows];
 +    void dropHeld() {
 +        if(held.memory){held.memory->complete();held.memory->release();}
 +        OSSafeReleaseNULL(held.surface);
@@ -53,7 +52,8 @@ diff --git a/NativeLegacyDisplay.cpp b/NativeLegacyDisplay.cpp
 +    }
 +    // The most common color of 48 x 30 places fills less than half of them: a picture. lookShare is how many it fills.
 +    bool isPage(const HeldFrame &frame) {
-+        const unsigned places=kLookColumns*kLookRows;
++        constexpr unsigned places=kLookColumns*kLookRows;
++        static uint32_t lookPlaces[places];   // too big for the object; there is one primary display, and it looks on its work loop
 +        if(!withFrame(frame,[&](const unsigned char *pixels,uint64_t) {
 +            for(uint32_t i=0;i<places;++i) {
 +                const uint64_t x=frame.src[0]+(uint64_t)frame.src[2]*(2*(i%kLookColumns)+1)/(2*kLookColumns);
