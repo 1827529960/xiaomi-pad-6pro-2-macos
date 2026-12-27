@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | 交换文件加密 | ❌ 没有编进内核 | 🟡 已编进（`kernel-options`） |
 | 内存策略换成 macOS 的，不用 iPhone 的 jetsam、freeze；交换文件上限 100 个 | 🟡 保留 jetsam，上限 5 个；压缩器占去 14 GiB 内核地址 | 🟡 已换（`kernel-options`、`swap-budget`），要用大内存负载验证 |
-| 内核窗口以外的内存也交给系统 | 🟡 低位 2 GiB 整段没有用，系统看到 9.6 GiB | 🟡 按安卓自己的内存表拆开（`MemoryMapLib.c`），预计到 11 GiB 左右；每页先试读一次，读不了的那一页不用（`outside-probe`） |
+| 内核窗口以外的内存也交给系统 | 🟡 低位 2 GiB 整段没有用，系统看到 9.6 GiB | 🟡 按安卓自己的内存表拆开（`MemoryMapLib.c`），预计到 10.8 GiB 左右；每页先试读一次，读不了的那一页不用（`outside-probe`） |
 | 普通内存用 Inner Shareable（和 Linux 一样） | ❌ Outer Shareable | 🟡 已改（`inner-shareable`） |
 | 共享缓存的签名页由所有进程共用 | ❌ 日志里大量 `triggered unnest`，每个进程各复制一份 | 🟡 已移植（`shared-auth-cache`、`unnest-backtrace`） |
 | persona 按 audit token 查询、work interval 的创建、分组和权限、`NOTE_WL` 只查询、签名的 Block 描述符、`clofork`、栈帧记录、内存占用统计的暂停 | ❌ | 🟡 已移植；C++ 虚函数指针那一项不需要，我们的编译器自带 |
