@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Host tests for where the touch keyboard's keys are and what fingers on them send.
 #include "../TouchKeys.h"
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -17,15 +18,23 @@ static unsigned keyOf(unsigned usage) {
 }
 
 static void testLayout() {
-    unsigned quarters[kTouchRows] = {}, row = 0;
+    unsigned quarters[kTouchRows] = {}, row = 0, before = kTouchWhole;
     std::set<unsigned> usages;
     for (const TouchKey &key : kTouchKeys) {
         assert(key.row == row || key.row == row + 1);  // touch_rect takes a row's keys to be neighbours in the table
         row = key.row;
-        quarters[row] += key.quarters;
+        assert((before == kTouchUpper) == (key.part == kTouchLower));  // the two halves of one place
+        before = key.part;
+        if (key.part != kTouchLower) quarters[row] += key.quarters;
         assert(usages.insert(key.usage).second);
-        assert((key.name == nullptr) == (key.mac != kTouchNoCode));
+        assert((key.name == nullptr) == (key.mac != kTouchNoCode) && (key.name || !key.symbol));
     }
+    // The function keys in their order, and what is above what on a MacBook: a digit's column is half a key left of its letter's.
+    for (unsigned n = 0; n < kTouchMediaCount; ++n) assert(keyOf(kTouchF1 + n) == keyOf(kTouchF1) + n && touch_is_function(keyOf(kTouchF1 + n)));
+    const auto at = [](unsigned usage) { return touch_rect(keyOf(usage), 58, 17); };
+    assert(at(0x1e).x == 4 && at(0x14).x == 6 && at(kA).x == 7 && at(0x1d).x == 9);
+    assert(at(kTouchUp).x == at(kTouchDown).x && at(kTouchUp).y + at(kTouchUp).h == at(kTouchDown).y && at(kTouchUp).h == 1.5f);
+    assert(at(kTouchLeft).x + 4 == at(kTouchUp).x && at(kTouchRight).x == at(kTouchUp).x + 4 && at(kTouchRight).h == 3);
     for (unsigned sum : quarters) assert(sum == kTouchRowQuarters);
 
     const float screens[][2] = {{1696, 1200}, {1200, 1696}, {3392, 2400}, {2400, 3392}, {1132, 800}, {800, 1132}, {1440, 900}, {900, 1440}};
@@ -33,8 +42,8 @@ static void testLayout() {
         const auto [w, h] = touch_size(screen[0], screen[1], 0);
         assert(h > 0 && h <= screen[1] * 0.4f && w > 0 && w <= screen[0]);
         // Lying, the keyboard leaves room beside it; standing, it needs all of the width or nearly. The keys are a little lower than wide.
-        assert(screen[0] > screen[1] ? w < screen[0] * 0.71f : w > screen[0] * 0.98f);
-        assert(std::fabs(h / kTouchRows - w * 4 / kTouchRowQuarters * 0.9f) <= 0.51f);
+        assert(screen[0] > screen[1] ? w < screen[0] * 0.65f : w > screen[0] * 0.9f);
+        assert(std::fabs(touch_row_height(h) - w * 4 / kTouchRowQuarters * 0.9f) <= 1.51f);
         double area = 0;
         for (unsigned a = 0; a < kTouchKeyCount; ++a) {
             const TouchRect r = touch_rect(a, w, h);
@@ -55,10 +64,10 @@ static void testLayout() {
 // This tablet's screen in points, and the setting for another size.
 static void testSize() {
     const TouchSize usual = touch_size(1440, 900, 0);
-    assert(usual.width == 1008 && usual.height == 285);
+    assert(usual.width == 921 && usual.height == 323);
     assert(touch_size(1440, 900, 60).width < usual.width && touch_size(1440, 900, 80).height > usual.height);
     const TouchSize whole = touch_size(1440, 900, 100);
-    assert(whole.width == 1440 && whole.height == 360);
+    assert(whole.width == 1440 && whole.height == 357);
     for (const long nonsense : {-1L, 1L, 44L, 101L, 100000L}) assert(touch_size(1440, 900, nonsense).width == usual.width);
 }
 
@@ -74,7 +83,7 @@ static void testDescriptor() {
         if ((item & 0xfc) == 0x90) output += size * count;
         i += 1 + length;
     }
-    assert(input == 8 * sizeof(TouchReport) && sizeof(TouchReport) == 13 && output == 8);
+    assert(input == 8 * sizeof(TouchReport) && sizeof(TouchReport) == 16 && output == 8);
     for (const TouchKey &key : kTouchKeys)
         assert(key.usage < 8 * sizeof(TouchReport::keys) || (key.usage >= kTouchModifiers && key.usage < kTouchModifiers + 8) ||
                key.usage >= kTouchGlobe);
@@ -90,7 +99,8 @@ struct Hands {
         for (unsigned i = 0; i < out.count; ++i) {
             // A modifier and a key never change together: which came first would be the system's guess.
             const TouchReport before = sent.empty() ? TouchReport{} : sent.back(), &after = out.report[i];
-            const bool keys = memcmp(before.keys, after.keys, sizeof(after.keys)) || before.fn != after.fn;
+            const bool keys = memcmp(before.keys, after.keys, sizeof(after.keys)) || before.fn != after.fn ||
+                              memcmp(before.media, after.media, sizeof(after.media));
             assert(keys != (before.modifiers != after.modifiers));
             sent.push_back(after);
         }
@@ -101,9 +111,10 @@ struct Hands {
     void tap(unsigned usage) { down(usage), up(usage); }
     bool has(unsigned usage) const {
         const TouchReport &r = state.now;
-        return usage >= kTouchModifiers ? r.modifiers >> (usage - kTouchModifiers) & 1 : r.keys[usage / 8] >> usage % 8 & 1;
+        if (usage >= kTouchModifiers) return r.modifiers >> (usage - kTouchModifiers) & 1;
+        return usage >= kTouchMedia ? r.media[(usage - kTouchMedia) / 8] >> usage % 8 & 1 : r.keys[usage / 8] >> usage % 8 & 1;
     }
-    bool idle() const { return !state.now.modifiers && !state.now.fn && !memcmp(state.now.keys, TouchReport{}.keys, 11); }
+    bool idle() const { return !memcmp(&state.now, std::array<uint8_t, sizeof(TouchReport)>{}.data(), sizeof(TouchReport)); }
 };
 
 static void testKeys() {
@@ -192,6 +203,44 @@ static void testHeldModifiers() {
     assert(h.idle());
 }
 
+static void testFunctionKeys() {
+    Hands h;
+    // As on a MacBook: the brightness, the volume and so on by themselves, F1 with fn, the other way round with the user's setting.
+    for (unsigned n = 0; n < kTouchMediaCount; ++n) {
+        h.down(kTouchF1 + n);
+        assert(h.has(kTouchMedia + n) && !h.has(kTouchF1 + n));
+        h.up(kTouchF1 + n);
+        assert(h.idle());
+        h.down(kTouchGlobe), h.down(kTouchF1 + n);
+        assert(h.has(kTouchF1 + n) && !h.has(kTouchMedia + n));
+        h.up(kTouchF1 + n), h.up(kTouchGlobe);
+        assert(h.idle());
+    }
+    h.state.plainFunction = true;
+    h.down(kTouchF12);
+    assert(h.has(kTouchF12) && !h.has(kTouchMedia + 11));
+    h.up(kTouchF12);
+    // The setting outlives a release of all keys.
+    touch_release(&h.state);
+    assert(h.state.plainFunction);
+
+    const unsigned pairs[][2] = {{kTouchLeft, kTouchHome}, {kTouchRight, kTouchEnd}, {kTouchUp, kTouchPageUp}, {kTouchDown, kTouchPageDown},
+                                 {kTouchDelete, kTouchForwardDelete}, {kTouchReturn, kTouchEnter}};
+    for (const auto &[key, other] : pairs) {
+        // The key lifts as what it went down as, whichever finger leaves first.
+        h.down(kTouchGlobe), h.down(key), h.up(kTouchGlobe);
+        assert(h.has(other) && !h.has(key));
+        h.up(key);
+        assert(h.idle());
+        h.down(key), h.down(kTouchGlobe), h.up(key), h.up(kTouchGlobe);
+        assert(h.idle());
+    }
+    h.down(kTouchGlobe), h.down(kA);
+    assert(h.has(kA));
+    h.up(kA), h.up(kTouchGlobe);
+    assert(h.idle());
+}
+
 static void testRelease() {
     Hands h;
     h.down(kShift), h.down(kA);
@@ -210,6 +259,7 @@ int main() {
     testKeys();
     testTappedModifiers();
     testHeldModifiers();
+    testFunctionKeys();
     testRelease();
     std::puts("touch keys PASS");
     return 0;

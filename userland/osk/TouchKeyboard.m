@@ -110,6 +110,7 @@ static NSArray<NSString *> *legendsWith(UInt32 modifiers) {
 - (void)leave:(id)controller;
 - (BOOL)isOn:(unsigned)key;
 - (NSString *)legend:(unsigned)key;
+- (NSString *)shifted:(unsigned)key;
 @end
 
 static Keyboard *keyboard;
@@ -209,35 +210,63 @@ static Keyboard *keyboard;
     [self lift:@"mouse" at:event.timestamp];
 }
 
+// The middle of the text on X, or its left or right end there.
+static void drawText(NSString *text, CGFloat size, NSColor *ink, CGFloat x, CGFloat middle, NSTextAlignment side) {
+    NSDictionary *look = @{NSFontAttributeName: [NSFont systemFontOfSize:size], NSForegroundColorAttributeName: ink};
+    const NSSize extent = [text sizeWithAttributes:look];
+    const CGFloat before = side == NSTextAlignmentLeft ? 0 : side == NSTextAlignmentRight ? extent.width : extent.width / 2;
+    [text drawAtPoint:NSMakePoint(x - before, middle - extent.height / 2) withAttributes:look];
+}
+
+static void drawSymbol(const char *name, CGFloat size, NSColor *ink, CGFloat x, CGFloat middle) {
+    NSImageSymbolConfiguration *look = [[NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightRegular]
+        configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
+    NSImage *image = [[NSImage imageWithSystemSymbolName:@(name) accessibilityDescription:nil] imageWithSymbolConfiguration:look];
+    const NSSize extent = image.size;
+    [image drawInRect:NSMakeRect(x - extent.width / 2, middle - extent.height / 2, extent.width, extent.height)
+             fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+}
+
+// The legends are where a MacBook has them: a word at the bottom, towards the edge of the keyboard, a symbol above it.
 - (void)drawRect:(NSRect)dirty {
     const float width = (float)self.bounds.size.width, height = (float)self.bounds.size.height;
-    const CGFloat unit = height / kTouchRows;
+    const CGFloat unit = touch_row_height(height), word = unit * 0.2;
     [NSColor.unemphasizedSelectedContentBackgroundColor setFill];
     NSRectFill(dirty);
     for (unsigned key = 0; key < kTouchKeyCount; ++key) {
+        const TouchKey *const k = &kTouchKeys[key];
         const TouchRect r = touch_rect(key, width, height);
-        const NSRect cap = NSInsetRect(NSMakeRect(r.x, r.y, r.w, r.h), unit * 0.05, unit * 0.05);
+        NSRect cap = NSInsetRect(NSMakeRect(r.x, r.y, r.w, r.h), unit * 0.05, unit * 0.05);
+        // The two halves are one key's width apart from the others, and nearly none from each other.
+        if (k->part != kTouchWhole) cap.size.height += unit * 0.04;
+        if (k->part == kTouchLower) cap.origin.y -= unit * 0.04;
         if (!NSIntersectsRect(cap, dirty)) continue;
         const BOOL on = [keyboard isOn:key];
         [on ? NSColor.controlAccentColor : NSColor.controlColor setFill];
         [[NSBezierPath bezierPathWithRoundedRect:cap xRadius:unit * 0.12 yRadius:unit * 0.12] fill];
-        if (kTouchKeys[key].usage == kTouchSpace) continue;
 
         NSColor *ink = on ? NSColor.alternateSelectedControlTextColor : NSColor.controlTextColor;
-        const CGFloat size = unit * (kTouchKeys[key].name ? 0.24 : 0.4);
-        if (touch_is_symbol(key)) {
-            NSImageSymbolConfiguration *look = [[NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightRegular]
-                configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithHierarchicalColor:ink]];
-            NSImage *image = [[NSImage imageWithSystemSymbolName:[keyboard legend:key] accessibilityDescription:nil]
-                imageWithSymbolConfiguration:look];
-            const NSSize extent = image.size;
-            [image drawInRect:NSMakeRect(NSMidX(cap) - extent.width / 2, NSMidY(cap) - extent.height / 2, extent.width, extent.height)
-                     fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+        const CGFloat x = NSMidX(cap), middle = NSMidY(cap), low = NSMaxY(cap) - word * 0.9;
+        NSString *legend = [keyboard legend:key], *shifted = [keyboard shifted:key];
+        if (!k->name) {
+            if (shifted.length) {
+                drawText(shifted, unit * 0.27, ink, x, middle - unit * 0.18, NSTextAlignmentCenter);
+                drawText(legend, unit * 0.27, ink, x, middle + unit * 0.18, NSTextAlignmentCenter);
+            } else {
+                drawText(legend, unit * 0.36, ink, x, middle, NSTextAlignmentCenter);
+            }
+        } else if (touch_is_function(key)) {
+            drawSymbol(k->symbol, unit * 0.22, ink, x, middle - unit * 0.08);
+            drawText(legend, unit * 0.14, ink, x, NSMaxY(cap) - unit * 0.12, NSTextAlignmentCenter);
+        } else if (!k->name[0]) {
+            if (k->symbol) drawSymbol(k->symbol, unit * (k->usage == kTouchHide ? 0.26 : 0.17), ink, x, middle);
+        } else if (k->symbol) {
+            drawSymbol(k->symbol, unit * 0.24, ink, x, middle - unit * 0.17);
+            drawText(legend, unit * 0.17, ink, x, low, NSTextAlignmentCenter);
+        } else if (NSMidX(cap) < width / 2) {
+            drawText(legend, word, ink, NSMinX(cap) + unit * 0.13, k->row ? low : middle, NSTextAlignmentLeft);
         } else {
-            NSDictionary *look = @{NSFontAttributeName: [NSFont systemFontOfSize:size], NSForegroundColorAttributeName: ink};
-            const NSSize extent = [[keyboard legend:key] sizeWithAttributes:look];
-            [[keyboard legend:key] drawAtPoint:NSMakePoint(NSMidX(cap) - extent.width / 2, NSMidY(cap) - extent.height / 2)
-                                withAttributes:look];
+            drawText(legend, word, ink, NSMaxX(cap) - unit * 0.13, low, NSTextAlignmentRight);
         }
     }
 }
@@ -250,7 +279,7 @@ static Keyboard *keyboard;
     TouchState state;
     NSTimeInterval since[kTouchKeyCount];
     BOOL capsLock;
-    NSArray<NSString *> *legends;
+    NSArray<NSString *> *legends, *shifted;  // the second: what a key with two of them has above the other, else empty
 
     NSStatusItem *item;
     NSPanel *desktop, *lockScreen, *panel;  // the last is the one of the two that has the keys
@@ -393,10 +422,29 @@ static Keyboard *keyboard;
     [keys setNeedsDisplayInRect:NSMakeRect(r.x, r.y, r.w, r.h)];
 }
 
+- (void)engrave {
+    NSMutableArray *plain = [legendsWith(0) mutableCopy], *above = [legendsWith(shiftKey) mutableCopy];
+    for (unsigned key = 0; key < kTouchKeyCount; ++key) {
+        const BOOL letter = [plain[key] rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].length > 0;
+        if (kTouchKeys[key].name || !letter) continue;
+        plain[key] = above[key];
+        above[key] = @"";
+    }
+    legends = plain;
+    shifted = above;
+}
+
 - (void)relabel {
     const uint8_t down = state.now.modifiers;
     // Bits 1 and 5, 2 and 6: the left and right shift and option.
-    legends = legendsWith((down & 0x22 ? shiftKey : 0) | (down & 0x44 ? optionKey : 0) | (capsLock ? alphaLock : 0));
+    // With option, what a key gives. Without it, what a MacBook has on its keys: capitals, and digits and marks below what shift gives.
+    const UInt32 option = down & 0x44 ? optionKey : 0;
+    if (option) {
+        legends = legendsWith((down & 0x22 ? shiftKey : 0) | option | (capsLock ? alphaLock : 0));
+        shifted = nil;
+    } else {
+        [self engrave];
+    }
     keys.needsDisplay = YES;
 }
 
@@ -406,6 +454,10 @@ static Keyboard *keyboard;
 
 - (NSString *)legend:(unsigned)key {
     return legends[key];
+}
+
+- (NSString *)shifted:(unsigned)key {
+    return shifted[key];
 }
 
 #pragma mark Coming and going
@@ -512,13 +564,15 @@ static Keyboard *keyboard;
         if (CGDisplayIsBuiltin([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue])) screen = s;
     const BOOL raise = screen && (onLock ? upOnLock : !locked && (choice == kNoChoice ? takesText : choice == kRaise));
     if (raise) {
+        // System Settings, Keyboard, Keyboard Shortcuts, Function Keys.
+        state.plainFunction = [NSUserDefaults.standardUserDefaults boolForKey:@"com.apple.keyboard.fnState"];
         NSRect place = screen.frame;
         // 0 without the setting: defaults write org.unixnu.inputmethod.touchkeyboard WidthPercent 60
         const TouchSize size = touch_size((float)place.size.width, (float)place.size.height,
                                           [NSUserDefaults.standardUserDefaults integerForKey:@"WidthPercent"]);
         place = NSMakeRect(NSMidX(place) - size.width / 2, NSMinY(place), size.width, size.height);
         // As round as the keys, around their gap.
-        keys.layer.cornerRadius = size.height / kTouchRows * 0.17;
+        keys.layer.cornerRadius = touch_row_height(size.height) * 0.17;
         keys.layer.masksToBounds = YES;
         // A caret may have no width, and then intersects nothing.
         atTop = !onLock && !NSEqualRects(caret, NSZeroRect) && NSIntersectsRect(NSInsetRect(caret, -1, -1), place);
