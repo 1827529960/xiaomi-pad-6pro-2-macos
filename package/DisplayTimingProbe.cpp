@@ -71,9 +71,11 @@ uint32_t framePeriodUs(volatile uint32_t *mdp, uint32_t intf) {
 }
 
 // dpu=2: every register of the blocks this display goes through that is not zero, four to a line, so that a later driver starts from
-// what the boot loader set. Blocks and lengths are those Linux reads for its own dump (dpu_8_1_sm8450.h).
+// what the boot loader set. Blocks and lengths are those Linux reads for its own dump (dpu_8_1_sm8450.h, dpu_kms_mdp_snapshot()). From
+// DPU 8 on that dump leaves out 0x380 to 0x3a7 of the top block, MDP_WD_TIMER_0_CTL up to CLK_CTRL3: those registers are gone. The first
+// version of this read them, and the tablet restarted (start 26).
 constexpr struct {const char *name; uint32_t base, bytes;} kBlocks[] = {
-    {"top", 0x0, 0x494}, {"ctl0", 0x15000, 0x204}, {"ctl1", 0x16000, 0x204}, {"vig0", 0x4000, 0x32c}, {"vig1", 0x6000, 0x32c},
+    {"top", 0x0, 0x380}, {"top2", 0x3a8, 0xec}, {"ctl0", 0x15000, 0x204}, {"ctl1", 0x16000, 0x204}, {"vig0", 0x4000, 0x32c}, {"vig1", 0x6000, 0x32c},
     {"vig2", 0x8000, 0x32c}, {"vig3", 0xa000, 0x32c}, {"dma0", 0x24000, 0x32c}, {"dma1", 0x26000, 0x32c}, {"dma2", 0x28000, 0x32c},
     {"dma3", 0x2a000, 0x32c}, {"lm0", 0x44000, 0x400}, {"lm1", 0x45000, 0x400}, {"dspp0", 0x54000, 0x1800}, {"dspp1", 0x56000, 0x1800},
     {"merge0", 0x4e000, 0x8}, {"pp0", 0x69000, 0xe4}, {"pp1", 0x6a000, 0xe4}, {"dsc0", 0x80100, 0x9c}, {"dsc1", 0x80200, 0x9c},
