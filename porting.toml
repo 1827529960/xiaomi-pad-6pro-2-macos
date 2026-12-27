@@ -294,6 +294,7 @@ completion = ["Local kernel, package, firmware, userdata, payload and bootimg bu
 limits = ["The OCI workflow has not been run on hosted runners; outputs are build-tested locally only."]
 next_action = ["Run the workflow once on a fork if CI validation is desired, keeping images uncommitted."]
 evidence = [
+  { kind = "host", reference = "package/tests/touch_reload_host.c", command = "scripts/check-keyboard.py", revision = "56abe1101150a41ab5f4a1c7f95ed91a1c54d315", result = "Seven tests pass; the new one has the rules by which the touch controller gets its firmware again: the cover opened, both patterns of the stock driver, and frames without a finger with ever longer waits." },
   { kind = "source", reference = "scripts/package.sh", result = "liuqin packaging wrapper with standard Format 2 flow and m2v/8 GB constraints." },
   { kind = "source", reference = ".github/workflows/macos-lab.yml", result = "macOS lab build workflow that uploads only reports, never images." },
 ]
