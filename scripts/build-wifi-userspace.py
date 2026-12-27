@@ -94,6 +94,11 @@ if status:
     profile = out / 'daemons/Application Support' / info['CFBundleName'] / 'profile.json5'
     profile.parent.mkdir(parents=True)
     shutil.copyfile(folder / 'profile.json5', profile)
+    version = os.environ.get('LIUQIN_VERSION')
+    if version:      # the app asks for newer ones; an image without a version is somebody's own build and is not offered any
+        named = re.search(r'directory: "/Library/(Application Support/[\w-]+)"', profile.read_text())[1]
+        (out / 'daemons' / named).mkdir()
+        (out / 'daemons' / named / 'VERSION').write_text(version + '\n')
 turnip = os.environ.get('LIUQIN_TURNIP_METAL')
 shutil.rmtree(out / 'firmware', ignore_errors=True)
 if turnip:

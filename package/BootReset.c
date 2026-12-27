@@ -9,6 +9,7 @@
 #include <kern/sched.h>
 #include <pexpert/pexpert.h>
 #include "BootResetCore.h"
+#include "NextStart.h"
 #if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 #include "BootPower.h"
 #endif
@@ -139,6 +140,31 @@ int boot_reset_mark(int bootloader, char *text, unsigned cap) {
   snprintf(text, cap, "mark: cell %02x -> %02x rc=%d", before, after, rc);
   unmap_all(&m);
   return rc ? 10 + rc : 0;
+}
+// Where the next restart goes: 0 as usual, 1 fastboot, 2 the installer behind the start page (NextStart.h). Each takes the others back.
+static int next_read(void *context, unsigned char cell, unsigned char *value) {
+  const struct reset_maps *m = context;
+  return br_read8(m->obs, &m->a, m->f.apid, cell, value);
+}
+static int next_write(void *context, unsigned char cell, unsigned char value) {
+  const struct reset_maps *m = context;
+  return br_write8(m->chn, m->f.apid, cell, value);
+}
+int boot_reset_next(int where, char *text, unsigned cap) {
+  char mark[56];
+  int rc = boot_reset_mark(where == 1, mark, sizeof mark), next = 0;
+  if (!rc) {   // the mark found the memory and may write it
+    struct reset_maps m;
+    rc = open_maps(&m, 1);
+    if (!rc) {
+      const struct ns_cells cells = {next_read, next_write, &m};
+      next = ns_set(&cells, where == 2 ? NS_SETUP : NS_NONE);
+      if (next && (where == 2 || next != -1)) rc = 60 - next;   // cells of somebody else's do not matter unless they are needed
+    }
+    unmap_all(&m);
+  }
+  snprintf(text, cap, "%s next=%d", mark, next);
+  return rc;
 }
 // Done once early in an unattended run, it sends every later restart to fastboot: the timed one below, a watchdog bite, or a long press
 // of the power key.

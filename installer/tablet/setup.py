@@ -129,6 +129,18 @@ def words():
     return found
 
 
+def wished():
+    """'update' when that was chosen already: in macOS, which the start page passes on, or in the older installer that fetched this one."""
+    if 'INSTALLER_WISH' in os.environ:
+        return os.environ['INSTALLER_WISH']
+    return 'update' if 'liuqin.wish=update' in Path('/proc/cmdline').read_text().split() else ''
+
+
+def number_of(version):
+    """0.1.10 is newer than 0.1.9."""
+    return tuple(int(part) for part in version.split('.'))
+
+
 class Tablet:
     def __init__(self):
         self.words, self.nodes = words(), {}
@@ -284,6 +296,19 @@ class Installer:
             '平板的存储会分成两份，安卓和 macOS 各用一份，每次开机都可以选进哪个。'
         choice = self.ui.choose('你想做什么？', text, items, note=f'安装程序 {pack.version if pack else present.about.get("version", "")}')
         {'update': self.update, 'continue': self.go_on, 'install': self.install, 'online': self.newer, 'android': self.android, 'power': self.power}[choice]()
+
+    def asked(self):
+        """What wished() says, without the first page."""
+        if not self.pack:
+            self.newer()
+        elif self.tablet.present.macos is not None and self.tablet.mounted_macos():
+            target = system.System(self.tablet.macos_device, self.pack.system)
+            try:
+                same = target.is_there()
+            finally:
+                target.close()
+            if same:      # another version of macOS is a long download: the first page says so
+                self.update()
 
     def power(self):
         how = self.ui.choose('重新启动或关机', '', [dict(id='', kind='main', title='重新启动'), dict(id='off', title='关机'),
@@ -581,10 +606,11 @@ class Installer:
     def newer(self):
         self.network()
         self.ui.show('list', title='正在检查更新…', text='', items=[])
-        have = self.tablet.present.about.get('version', '')
+        have = self.tablet.present.about.get('version') or '0'
         try:
             info = json.loads(self.web('installer.json', 1 << 16))
             version, size, digest = info['version'], int(info['size']), info['sha256']
+            newer = number_of(version) > number_of(have)
         except urllib.error.HTTPError:
             self.message('没有找到新版本', '项目的发布页现在打不开，或者还没有发布过。', back=True)
             return
@@ -592,10 +618,10 @@ class Installer:
             print('update:', type(error).__name__, error, flush=True)
             self.message('检查更新没有成功', '连不上 GitHub。换个网络再试。也可以在电脑上下载新的 installer.img，用 fastboot 启动它来更新。', back=True)
             return
-        if version == have:
+        if not newer:
             self.message('已经是最新版本', f'现在是 {have}。', back=True)
             return
-        self.ui.choose(f'有新版本 {version}', info.get('changes', ''), [dict(id='go', kind='main', title='下载并更新', text=f'下载 {size / 1e6:.0f} MB。')], back=True)
+        self.ui.choose(f'有新版本 {version}', info.get('changes', ''), [dict(id='go', kind='main', title='下载并更新', text=f'下载 {size / 1e6:.0f} MB，接着更新。你的文件、软件和设置都保留。')], back=True)
         work = Work(self.ui, '正在下载新版本', ['下载安装程序'], [1], 0, self.stop, '断网会自动重试。')
         work.next()
         path = Path('/run/installer.img')
@@ -631,7 +657,7 @@ class Installer:
         for name in ('proc', 'sys', 'dev', 'run'):
             (root / name).mkdir(exist_ok=True)
             subprocess.run(['mount', '--bind' if name == 'run' else '--rbind', f'/{name}', root / name], check=True)
-        os.environ['INSTALLER_INITRD'] = '/initrd'
+        os.environ.update(INSTALLER_INITRD='/initrd', INSTALLER_WISH='update')
         self.ui.program.stdin.close()
         self.ui.program.wait(5)
         os.chroot(root)
@@ -648,7 +674,8 @@ def main():
     INITRD = Path(os.environ.get('INSTALLER_INITRD', INITRD))
     ui = Ui(args.ui.split())
     ui.show('list', title='正在准备…', text='', items=[])
-    changed = set()
+    changed, wish = set(), wished()
+    os.environ['INSTALLER_WISH'] = ''      # once: stop() begins with the first page
     while True:
         try:
             pack = bootimage.Pack(args.pack) if (args.pack / 'pack.json').exists() else None
@@ -657,6 +684,9 @@ def main():
             installer = Installer(ui, tablet, pack)
             while True:
                 try:
+                    if wish:
+                        wish = ''
+                        installer.asked()
                     installer.home()
                 except Back:
                     pass

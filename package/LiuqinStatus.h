@@ -21,11 +21,11 @@ static inline uint32_t lq_mean_mhz(uint64_t sum_before, uint64_t sum_now, uint64
     return ns_now > ns_before && sum_now >= sum_before ? (uint32_t)((sum_now - sum_before) / (ns_now - ns_before)) : 0;
 }
 
-// Where the next restart goes, as asked for by name: 1 the bootloader (fastboot), 0 as usual, -1 not a name this board knows.
-// Android has no name here: its data partition holds macOS, and its recovery would offer to erase it.
+// Where the next restart goes, as asked for by name: 0 as usual, 1 the bootloader (fastboot), 2 the installer, which looks for a new
+// version; -1 not a name this board knows.
 static inline int lq_restart_target(const char *name) {
-    static const char *const names[2] = {"none", "fastboot"};
-    for (int i = 0; name && i < 2; ++i) {
+    static const char *const names[3] = {"none", "fastboot", "update"};
+    for (int i = 0; name && i < 3; ++i) {
         const char *a = name, *b = names[i];
         while (*a && *a == *b) {++a; ++b;}
         if (*a == *b) return i;

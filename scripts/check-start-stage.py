@@ -19,6 +19,7 @@ import start_image  # noqa: E402
 
 MODEL = 0x90000000   # the arbiter's three windows, 1 MiB apart
 FLAGS = [f'-DSPMI_CORE={MODEL:#x}ull', f'-DSPMI_CNFG={MODEL + 0x100000:#x}ull', f'-DSPMI_OBSRVR={MODEL + 0x200000:#x}ull',
+         f'-DSPMI_CHNLS={MODEL + 0x300000:#x}ull',
          '-DSPMI_DEVICE=1']
 
 # A "system": says its name, the exception level, whether the translation is off, where it runs, and what the device tree says.
@@ -97,10 +98,10 @@ def arbiter(pon, gpio):
     """The windows as the stage reads them: a map entry each, and answers that are always there."""
     core, cnfg, obs = bytearray(0x3000), bytearray(0x1000), bytearray(0x4000)
     struct.pack_into('<II', core, 0, 0x70010000, 300)
-    for apid, ppid, owner in ((7, 0x013, 3), (20, 0x013, 0), (31, 0x18d, 0)):
+    for apid, ppid, owner in ((7, 0x013, 3), (20, 0x013, 0), (31, 0x18d, 0), (40, 0x071, 0)):
         struct.pack_into('<I', core, 0x2000 + 4 * apid, ppid << 8)
         struct.pack_into('<I', cnfg, 4 * apid, owner)
-    for apid, value in ((7, 0xff), (20, pon), (31, gpio)):
+    for apid, value in ((7, 0xff), (20, pon), (31, gpio), (40, 0x03)):   # 40: the same byte in every cell, which is no request
         struct.pack_into('<I', obs, 0x20 * apid + 0x08, 1)
         struct.pack_into('<I', obs, 0x20 * apid + 0x18, value)
     return core, cnfg, obs
@@ -180,6 +181,13 @@ def main():
                 jobs[f'chosen {wanted}'] = pool.submit(run, work, f'chosen{wanted}', image, config='androidboot.a = "b"\n')
                 cases[f'chosen {wanted}'] = (None, {1: 'android el 1 caches 0 base a8', 2: "linux el 1 caches 0 base c0000000"}[wanted])
                 if wanted == 2:
+                    # What macOS asked for: the installer at once, with the word for it; nothing else in the two cells counts.
+                    for case, cells, stuck, sayings in (('asked', '3,0xfc', 0, 'linux el 1 caches 0'), ('not a pair', '3,3', 0, 'macos el 1 caches 0'),
+                                                        ('empty', '0,0', 0, 'macos el 1 caches 0'), ('cannot be taken', '3,0xfc', 1, 'macos el 1 caches 0')):
+                        ask = work / f'{case.replace(" ", "-")}.bin'
+                        subprocess.run([ROOT / 'scripts/build-start-stage.sh', ask, *FLAGS, f'-DSTART_TEST_CELLS={cells}', f'-DSTART_TEST_STUCK={stuck}'], check=True)
+                        jobs[case] = pool.submit(run, work, 'cells-' + ask.stem, start_image.make(ask.read_bytes(), mac, droid, setup, None))
+                        cases[case] = (None, sayings)
                     image = start_image.make(held.read_bytes(), mac, droid, broken, None)
                     jobs['damaged installer'] = pool.submit(run, work, 'damaged', image)
                     cases['damaged installer'] = (None, 'macos el 1 caches 0')
@@ -190,6 +198,8 @@ def main():
                 if key == 'chosen 2':
                     good = good and "line 'console=tty0 quiet'" in said and 'memory 80000000+60000000' in said and ':INSTALLRD' in said \
                         and "config 'androidboot.a" in said and 'slot_suffix=_b' in said
+                elif key == 'asked':
+                    good = good and "line 'console=tty0 quiet liuqin.wish=update'" in said and ':INSTALLRD' in said
                 elif key != 'plain':
                     good = good and ':ANDROIDRD' in said
                 failed += not good

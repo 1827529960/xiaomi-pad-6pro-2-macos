@@ -201,6 +201,7 @@ pack() {   # with an account of nobody's (admin, admin) and a placeholder for th
   [ -f "$P/blank.dbr" ] || sudo /usr/bin/env PYTHONDONTWRITEBYTECODE=1 "$T/env/bin/python3" "$PROJ/UniXNU/scripts/make-macos-data-seed.py" "$image" "$P/blank.dbr" \
     --gib 200 --volume-uuid "$(volume_uuid)" --skip-setup
   [ -f "$P/seed/sizes.json" ] || python3 "$DEVICE/scripts/make-installer-seed.py" "$PROJ/UniXNU" "$image" "$P/blank.dbr" "$P/seed" --from 24 --to 480
+  export LIUQIN_VERSION="$version"
   package "$P/seed/seed.dbr" 0000000000000002
   rm -rf "$P/base"; mkdir "$P/base"; cp "$WORK/boot/boot.img" "$WORK/boot/boot.json" "$WORK/payload/payload.img" "$WORK/payload/payload.json" "$P/base/"
   python3 "$DEVICE/scripts/make-installer-pack.py" "$WORK" --base "$P/base" --seed "$P/seed" --kernelcache "$UNIXNU_KERNELCACHE" --ipsw "$IPSW" --version "$version" "$P/$version"

@@ -10,11 +10,13 @@
 //   cpu-limit-pct                    how much of its highest clock the hottest cluster may use (HeatLimit.h), 100 while nothing is hot
 //   gpu-mhz, gpu-max-mhz             the GPU's clock, the mean of the last two seconds, and its highest (PongAdrenoPlatform.cpp)
 //   refresh-hz                       the panel's refresh rate (boot argument vsync)
-//   pending-next                     "fastboot" while the next restart goes there
+//   pending-next                     "fastboot" or "update" while the next restart goes there
 // Settable by root and by the user at the screen:
 //   request-next = "fastboot"        the next restart goes to fastboot: the reboot reason in the power chip (BootReset.c), the same cell
 //                                    the USB log's command writes. Nothing restarts by it.
-//   request-next = "none"            takes that back
+//   request-next = "update"          the next restart goes to the installer behind the start page, which looks for a new version: a mark in
+//                                    the same memory (NextStart.h), which the start page takes away when it follows it
+//   request-next = "none"            takes both back
 #include <IOKit/IOLib.h>
 #include <IOKit/IOLocks.h>
 #include <IOKit/IOPlatformExpert.h>
@@ -42,7 +44,7 @@ void sheng_thermal_sample(void);
 // PongAdrenoPlatform.cpp: [4] the GPU's level in MHz; [5] its mean over two seconds, [6] the highest level
 extern volatile uint32_t native_liuqin_gpu_stats[8], native_gpu_dcvs[15];
 void sheng_battery_watch(void);   // ShengBattery.cpp: someone looks at the power figures
-int boot_reset_mark(int bootloader, char *text, unsigned cap);   // BootReset.c
+int boot_reset_next(int where, char *text, unsigned cap);   // BootReset.c
 void liuqin_status_static_init(void) __asm__("__GLOBAL__sub_I_LiuqinStatus.cpp");
 void liuqin_status_probe(void);
 }
@@ -119,15 +121,15 @@ public:
         if (target < 0) return kIOReturnBadArgument;
         if (IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess &&
             IOUserClient::clientHasPrivilege(current_task(), "console") != kIOReturnSuccess) return kIOReturnNotPrivileged;
-        char text[80];
+        char text[96];
         IOLockLock(lock);
-        const int refused = boot_reset_mark(target, text, sizeof text);
+        const int refused = boot_reset_next(target, text, sizeof text);
         if (!refused) {
-            if (target) setProperty("pending-next", "fastboot");
+            if (target) setProperty("pending-next", name);
             else removeProperty("pending-next");
         }
         IOLockUnlock(lock);
-        IOLog("liuqin status: the next restart goes %s: %s\n", target ? "to fastboot" : "as usual", text);
+        IOLog("liuqin status: next restart: %s, %s, refused=%d\n", name->getCStringNoCopy(), text, refused);
         return refused ? kIOReturnIOError : kIOReturnSuccess;
     }
 };

@@ -4,7 +4,7 @@
 #define START_MENU_H
 #include "StartMenuArt.h"
 
-enum {SM_MACOS, SM_ANDROID, SM_SETUP, SM_SYSTEMS};   // what a key starts: bit n of the keys is system n
+enum {SM_MACOS, SM_ANDROID, SM_SETUP, SM_SYSTEMS};   // bit n of the keys starts system n; package/NextStart.h counts them from 1
 enum {SM_KEY_UP = 1 << SM_MACOS, SM_KEY_DOWN = 1 << SM_ANDROID, SM_KEY_POWER = 1 << SM_SETUP};
 enum {SM_STEP_MS = 20, SM_HOLD_MS = 600};   // a key counts after 0.6 s: long enough not to be the end of the press that turned it on
 

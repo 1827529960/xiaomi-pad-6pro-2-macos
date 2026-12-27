@@ -10,9 +10,47 @@ ROOT = Path(__file__).resolve().parents[1]
 MAIN = r"""
 #include <stdio.h>
 #include "LiuqinStatus.h"
+#include "NextStart.h"
 static int failed, checks;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failed; printf("FAIL: line %d: %s\n", __LINE__, #x); } } while (0)
+/* The power chip's memory, which can break off: the write number `last` and all after it are lost. */
+static unsigned char cells[2];
+static int writes, last;
+static int get(void *c, unsigned char cell, unsigned char *value) { (void)c; *value = cells[cell - NS_CELL]; return 0; }
+static int put(void *c, unsigned char cell, unsigned char value) { (void)c; if (++writes < last) cells[cell - NS_CELL] = value; return 0; }
+static int broken(void *c, unsigned char cell, unsigned char *value) { (void)c; (void)cell; (void)value; return 1; }
+static void next_start(void) {
+    const struct ns_cells c = {get, put, 0}, deaf = {broken, put, 0};
+    last = 99;
+    CHECK(ns_get(&c) == NS_NONE && ns_take(&c) == NS_NONE);
+    CHECK(!ns_set(&c, NS_SETUP) && cells[0] == 3 && cells[1] == 0xfc && ns_get(&c) == NS_SETUP);
+    CHECK(!ns_set(&c, NS_SETUP) && ns_take(&c) == NS_SETUP && !cells[0] && !cells[1] && ns_take(&c) == NS_NONE);
+    CHECK(ns_set(&c, 4) == -1 && ns_set(&c, 0xff) == -1 && !cells[0] && !cells[1]);
+    /* somebody else's bytes are no request and stay as they are */
+    static const unsigned char other[][2] = {{3, 3}, {0xff, 0xff}, {7, 0xf8}, {0, 1}, {1, 0}, {0xff, 0}};
+    for (unsigned i = 0; i < sizeof other / 2; ++i) {
+        cells[0] = other[i][0]; cells[1] = other[i][1];
+        CHECK(ns_get(&c) == -1 && ns_set(&c, NS_SETUP) == -1 && ns_set(&c, NS_NONE) == -1 && ns_take(&c) == NS_NONE);
+        CHECK(cells[0] == other[i][0] && cells[1] == other[i][1]);
+    }
+    /* cut short anywhere: the old request, the new one or none, and the next try works */
+    for (int from = NS_NONE; from <= NS_MOST; ++from)
+        for (int to = NS_NONE; to <= NS_MOST; ++to)
+            for (last = 1; last < 4; ++last) {
+                cells[0] = (unsigned char)from; cells[1] = from ? (unsigned char)~from : 0; writes = 0;
+                ns_set(&c, to);
+                const int got = ns_get(&c), keep = last;
+                CHECK(got == from || got == to || got == NS_NONE);
+                last = 99;
+                CHECK(!ns_set(&c, NS_SETUP) && ns_take(&c) == NS_SETUP);
+                last = keep;
+            }
+    cells[0] = 3; cells[1] = 0xfc; last = 0;   /* one that cannot be taken back is not followed */
+    CHECK(ns_take(&c) == NS_NONE);
+    CHECK(ns_get(&deaf) == -2 && ns_take(&deaf) == NS_NONE && ns_set(&deaf, NS_SETUP) == -2);
+}
 int main(void) {
+    next_start();
     /* start 11, music playing: 4.8 V x 1.6 A in, 383 mA out of the battery at 4.172 V */
     struct lq_power p = lq_power_flow(1, 4800, 1603, 4172, -383);
     CHECK(p.in_mw == 7694 && p.battery_mw == -1597 && p.load_mw == 9291);
@@ -29,7 +67,7 @@ int main(void) {
     CHECK(lq_mean_mhz(10, 10, 20, 20) == 0);        /* two looks within one window */
     CHECK(lq_mean_mhz(10, 5, 20, 30) == 0);
 
-    CHECK(lq_restart_target("fastboot") == 1 && lq_restart_target("none") == 0);
+    CHECK(lq_restart_target("fastboot") == 1 && lq_restart_target("none") == 0 && lq_restart_target("update") == 2);
     CHECK(lq_restart_target("android") == -1 && lq_restart_target("") == -1 && lq_restart_target(0) == -1);
     CHECK(lq_restart_target("fastboot2") == -1 && lq_restart_target("fast") == -1);
     if (!failed) printf("%d", checks);
@@ -61,6 +99,12 @@ for name, key in named:
         if f'"{part}"' not in text:
             raise SystemExit(f'FAIL: {SOURCES[name]} does not publish {key}')
         checks += 1
+# What the app may ask for, and the names the driver knows.
+known = re.search(r'names\[\d\] = \{(.+?)\}', (ROOT / 'package/LiuqinStatus.h').read_text())[1]
+for name in re.findall(r'\{ id: "(\w+)"|cancel_value: "(\w+)"', profile):
+    if f'"{"".join(name)}"' not in known:
+        raise SystemExit(f'FAIL: LiuqinStatus does not know the restart to {name}')
+    checks += 1
 # The GPU's load is a number in a line of a text: the expression must find it in the line the driver's format makes.
 name, match = re.search(r'gpu_load: \{ sysctl: "([\w.]+)", match: "(.+?)" \}', profile).groups()
 diag = (ROOT / 'package/BootDiagExport.c').read_text()

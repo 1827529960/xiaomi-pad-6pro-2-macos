@@ -3,12 +3,14 @@
 """The whole installer.img in a virtual tablet: its own Linux, its own interface on a panel of the tablet's size, touched by a finger, a storage
 with the factory's partitions, and a small server in Apple's place.
 
-  check-installer-vm.py INSTALLER --ui HOST_UI --font FONT --core UNIXNU [--work FOLDER] [install|look|online|restore ...]
+  check-installer-vm.py INSTALLER --ui HOST_UI --font FONT --core UNIXNU [--work FOLDER] [install|look|asked|online|restore ...]
 
 install   installer.img is started, Android gets 32 GB, macOS is installed
           (the tablet is switched off in the middle of the download, and goes on)
 look      the storage and the boot partition it left are checked here
-online    the boot partition it wrote is started: start page, installer chosen, real Linux; it finds a newer installer and updates macOS
+asked     the boot partition it wrote is started, with macOS having asked for an update: start page, real Linux; it finds a newer installer,
+          fetches it and updates macOS without another question
+online    the same with the installer chosen by its key, and a newer version of macOS itself
 restore   from the start page again; there Android gets everything back
 The system is a small one; Apple's kernel, the payload and the boot image are the real ones, so this takes several minutes.
 HOST_UI is the interface built for this computer (installer/ui/Makefile), which tells where a word is on a page."""
@@ -332,6 +334,18 @@ def disks(work):
     return [*out, '-netdev', 'user,id=net', '-device', 'virtio-net-pci,netdev=net']
 
 
+def in_the_download(tablet, work, percent):
+    """Wait until more than PERCENT is fetched and the installer has noted a first piece as written, from which it can go on."""
+    while True:
+        expect(tablet.page.get('step', 0) < 2, 'the download was over too soon to stop in it')
+        if tablet.page.get('step') == 1 and tablet.page['percent'] > percent:
+            with open(work / 'ufs.img', 'rb') as storage:
+                storage.seek(disk.Storage(work / 'ufs.img').macos.first * 4096 + system.STATE)
+                if any(storage.read(8)):
+                    return
+        time.sleep(0.1)
+
+
 def install(args, work):
     image = args.installer.read_bytes()
     _, kernel, initrd, _, _ = start_image.boot_parts(image)
@@ -370,18 +384,14 @@ def install(args, work):
         tablet.picture('3-confirm')
         tablet.tap('清空并安装')
         tablet.wait('正在安装 macOS')
-        while not (tablet.page.get('step') == 1 and tablet.page['percent'] > 20):
-            expect(tablet.page.get('step', 0) < 2, 'the download was over too soon to switch the tablet off in it')
-            time.sleep(0.1)
+        in_the_download(tablet, work, 20)
         tablet.picture('4-work')
         tablet.tap('停下')
         page = tablet.wait('你想做什么', 60)
         expect(page['items'][0]['id'] == 'continue', f'after the download was stopped the choices are {page["items"]}')
         tablet.tap('继续安装')
         tablet.wait('正在安装 macOS')
-        while not (tablet.page.get('step') == 1 and tablet.page['percent'] > 30):
-            expect(tablet.page.get('step', 0) < 2, 'the download was over too soon to switch the tablet off in it')
-            time.sleep(0.1)
+        in_the_download(tablet, work, 30)
     finally:
         tablet.stop()
     print('  (switched off in the middle of the download)')
@@ -441,14 +451,15 @@ def plain_file(archive, wanted):
         return (Path(folder) / wanted).read_bytes()
 
 
-def from_start_page(args, work, more):
-    """The tablet with its written boot image, at the start page, where the installer was chosen."""
+def from_start_page(args, work, more, asked=False):
+    """The tablet with its written boot image, at the start page, where the installer was chosen, or ASKED for by macOS before."""
     table = disk.Table(work / 'boot-unit.img')
     with open(work / 'boot-unit.img', 'rb') as file:
         file.seek(table.part('boot_b').first * 4096)
         parts = start_image.read(file.read(start_image.PARTITION))
     stages = module('check-start-stage')
-    subprocess.run([REPO / 'scripts/build-start-stage.sh', work / 'stage.bin', *stages.FLAGS, '-DSTART_TEST_CHOICE=2'], check=True)
+    subprocess.run([REPO / 'scripts/build-start-stage.sh', work / 'stage.bin', *stages.FLAGS,
+                    *(['-DSTART_TEST_CELLS=3,0xfc', '-DSTART_TEST_STUCK=0'] if asked else ['-DSTART_TEST_CHOICE=2'])], check=True)
     # QEMU's device tree and the test's own layer; everything else is what the installer wrote.
     parts['cmdline'] = LINE
     parts['dtb'] = start_image.tree_with_room(tree(work, LINE))
@@ -477,8 +488,13 @@ def from_start_page(args, work, more):
     return Tablet(work, [*arguments, *disks(work)], args.ui, args.font)
 
 
-def online(args, work):
+def asked(args, work):
+    online(args, work, other=False)
+
+
+def online(args, work, other=True):
     """The start page's installer finds a newer one on the internet, goes on inside it, and updates macOS; the user's data stay."""
+    version = '9.9.10' if other else '9.9.9'
     storage = disk.Storage(work / 'ufs.img')
     size = seed.for_size(work / 'pack/pack/seed', system.largest_seed(storage.macos.bytes, check.pack_of('', plain_system(), KEY)[0]['image_bytes']))[1]
     pages = size // 4096      # the store: header, one bit for each page, the pages; the user's files are somewhere in the pages
@@ -490,23 +506,26 @@ def online(args, work):
             file.write(data)
     image = args.installer.read_bytes()
     page, kernel, initrd, dtb, _ = start_image.boot_parts(image)
-    info, manifest, place = small_system(dict(json.loads((work / 'pack/pack/pack.json').read_text()), version='9.9.9'), work, other=True)
+    info, manifest, place = small_system(dict(json.loads((work / 'pack/pack/pack.json').read_text()), version=version), work, other=other)
     both = with_wrapper(initrd, {'pack/pack.json': json.dumps(info).encode(), 'pack/manifest.bin': manifest, 'latest': place.encode()})
     head = bytearray(page)
     struct.pack_into('<I', head, 16, len(both))
     newer = b''.join(part + bytes(-len(part) % 4096) for part in (bytes(head), kernel, both, dtb))
-    Server.files = {'installer.img': newer, 'installer.json': json.dumps(dict(version='9.9.9', size=len(newer), sha256=hashlib.sha256(newer).hexdigest(), changes='测试')).encode()}
-    tablet = from_start_page(args, work, {'latest': place.encode()})
+    Server.files = {'installer.img': newer, 'installer.json': json.dumps(dict(version=version, size=len(newer), sha256=hashlib.sha256(newer).hexdigest(), changes='测试')).encode()}
+    tablet = from_start_page(args, work, {'latest': place.encode()}, not other)
     try:
-        tablet.wait('你想做什么', 240)
-        tablet.tap('检查更新')
-        tablet.wait('有新版本 9.9.9')
+        if other:
+            tablet.wait('你想做什么', 240)
+            tablet.tap('检查更新')
+        tablet.wait(f'有新版本 {version}', 240)
+        expect(other or tablet.pages < 5, 'the first page was shown although macOS had asked for the update')
         tablet.picture('7-newer')
         tablet.tap('下载并更新')
-        page = tablet.wait('你想做什么', 300)
-        expect(page['items'][0]['id'] == 'update', f'the choices are {page["items"]}')
-        tablet.picture('8-update')
-        tablet.tap('更新 macOS')
+        if other:
+            page = tablet.wait('你想做什么', 300)
+            expect(page['items'][0]['id'] == 'update', f'the choices are {page["items"]}')
+            tablet.picture('8-update')
+            tablet.tap('更新 macOS')
         tablet.wait('更新好了', 1500)
         tablet.tap('重新启动')
         tablet.end()
@@ -516,8 +535,8 @@ def online(args, work):
         for at, data in marks.items():
             file.seek(at * 4096)
             expect(file.read(4096) == data, "the user's data changed")
-    print('PASS: a newer installer was found, downloaded and run, and macOS updated around the data')
-    look(args, work, other=True)
+    print(f'PASS: {version} was found, downloaded and run, and macOS updated around the data' + ('' if other else ', after one tap'))
+    look(args, work, other)
 
 
 def restore(args, work):
@@ -550,12 +569,12 @@ def main():
     parser.add_argument('--font', type=Path, required=True)
     parser.add_argument('--core', type=Path, required=True)
     parser.add_argument('--work', type=Path, default=REPO / 'build/installer-vm')
-    parser.add_argument('steps', nargs='*', default=['install', 'look', 'online', 'restore'])
+    parser.add_argument('steps', nargs='*', default=['install', 'look', 'asked', 'online', 'restore'])
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     for step in args.steps:
         print(step + ':', flush=True)
-        {'install': install, 'look': look, 'online': online, 'restore': restore}[step](args, args.work.resolve())
+        {'install': install, 'look': look, 'asked': asked, 'online': online, 'restore': restore}[step](args, args.work.resolve())
 
 
 if __name__ == '__main__':

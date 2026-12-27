@@ -4,11 +4,13 @@
 //   macOS    BootShim with the firmware behind it, entered where it lies
 //   Android  its own kernel, entered with the bootloader's device tree (moved to a 2 MiB boundary first if it is not on one)
 //   setup    the installer's kernel unpacked to LINUX_BASE, with its own device tree: the memory is the one the bootloader found
+// macOS can ask for one of them ahead of its restart (package/NextStart.h): then there is no menu, once.
 // The translation is on while it runs, for the caches; it covers only what the stage touches, so that no line of anybody else's memory
 // is in the caches when it leaves.
 #include <stdint.h>
 #include <stddef.h>
 #include "../../package/BootResetCore.h"
+#include "../../package/NextStart.h"
 #include "StartTable.h"
 #include "StartMenu.h"
 #include "Inflate.h"
@@ -17,6 +19,7 @@
 #define SPMI_CORE 0x0c400000ull
 #define SPMI_CNFG 0x0c42d000ull
 #define SPMI_OBSRVR 0x0c440000ull
+#define SPMI_CHNLS 0x0c500000ull
 #define SPMI_DEVICE 1
 #endif
 #define PANEL_BASE 0xb8000000ull
@@ -67,7 +70,7 @@ static void clean(uint64_t at, uint64_t bytes) {   // to memory, and out of the 
 // ---- time and keys
 static uint64_t ticks(void) {uint64_t t; __asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(t)); return t;}
 static const struct br_arbiter arbiter = {(volatile uint32_t *)SPMI_CORE, (volatile uint32_t *)SPMI_CNFG, 0};
-static int pon = -1, up = -1;
+static int pon = -1, up = -1, memory = -1;           // memory: the one that survives a restart, if this side may write it
 static void find_keys(void) {
   const uint32_t version = arbiter.core[0], apids = arbiter.core[BR_FEATURES / 4] & BR_FEATURES_APIDS_MASK;
   if (version < BR_VERSION_V7_MIN || version >= BR_VERSION_V8_MIN || !apids || apids > 1024) return;
@@ -76,6 +79,7 @@ static void find_keys(void) {
     const int mine = !(arbiter.cnfg[i] & 7);
     if (entry && ppid == PON && (pon < 0 || mine)) pon = (int)i;
     if (entry && ppid == VOLUME_UP_GPIO && (up < 0 || mine)) up = (int)i;
+    if (entry && ppid == BR_SDAM_PPID && mine) memory = (int)i;
   }
 }
 static unsigned keys(void) {   // a key that cannot be read is not down
@@ -89,6 +93,30 @@ static unsigned keys(void) {   // a key that cannot be read is not down
     down |= (value & POWER_BIT ? SM_KEY_POWER : 0) | (value & DOWN_BIT ? SM_KEY_DOWN : 0);
   if (up >= 0 && !br_read8((volatile uint32_t *)SPMI_OBSRVR, &arbiter, up, RT_STS, &value) && !(value & 1)) down |= SM_KEY_UP;
   return down;
+}
+
+// ---- what macOS asked for before it restarted
+#ifdef START_TEST_CELLS   // the check's: what the two cells hold
+static uint8_t cells[2] = {START_TEST_CELLS};
+static int cell_read(void *context, unsigned char cell, unsigned char *value) {(void)context; *value = cells[cell - NS_CELL]; return 0;}
+static int cell_write(void *context, unsigned char cell, unsigned char value) {(void)context; cells[cell - NS_CELL] = value; return START_TEST_STUCK;}
+#else
+static int cell_read(void *context, unsigned char cell, unsigned char *value) {
+  (void)context;
+  return memory < 0 ? 1 : br_read8((volatile uint32_t *)SPMI_OBSRVR, &arbiter, memory, cell, value);
+}
+static int cell_write(void *context, unsigned char cell, unsigned char value) {
+  (void)context;
+  return memory < 0 ? 1 : br_write8((volatile uint32_t *)SPMI_CHNLS, memory, cell, value);
+}
+#endif
+static int asked_for(unsigned have) {   // a system of the menu, or -1
+#ifdef SPMI_DEVICE
+  if (memory >= 0) map(SPMI_CHNLS + (uint64_t)memory * BR_CHNL_APID_STRIDE, BR_CHNL_APID_STRIDE, DEVICE);
+#endif
+  const struct ns_cells at = {cell_read, cell_write, 0};
+  const int system = ns_take(&at) - 1;
+  return system >= 0 && have >> system & 1 ? system : -1;
 }
 
 // ---- device trees
@@ -184,7 +212,7 @@ static uint32_t text(uint8_t *to, uint32_t at, uint32_t room, const char *from, 
   return at;
 }
 // start_image.py left room in the device tree for each of these.
-static int fill_tree(uint8_t *tree, const uint8_t *given) {
+static int fill_tree(uint8_t *tree, const uint8_t *given, const char *wish) {
   uint32_t n = 0, m = 0, at = 0;
   uint8_t *start = property(tree, "chosen", "linux,initrd-start", &n), *end = property(tree, "chosen", "linux,initrd-end", &m);
   if (!start || !end || n != 8 || m != 8) return 0;
@@ -193,7 +221,7 @@ static int fill_tree(uint8_t *tree, const uint8_t *given) {
   uint8_t *line = property(tree, "chosen", "bootargs", &n);
   if (!line || n < sizeof start_table.cmdline) return 0;
   memset(line, 0, n);
-  text(line, 0, n, start_table.cmdline, sizeof start_table.cmdline);
+  text(line, text(line, 0, n, start_table.cmdline, sizeof start_table.cmdline), n, wish, length(wish));
   uint8_t *memory = property(tree, "memory", "reg", &n), *found = property(given, "memory", "reg", &m);
   if (!memory || !found || m > n || m < 16) return 0;
   memset(memory, 0, n);
@@ -206,7 +234,7 @@ static int fill_tree(uint8_t *tree, const uint8_t *given) {
   if ((line = property(tree, "chosen", "liuqin,abl-bootconfig", &n)) && config) at = text(line, at, n, config, bytes);
   return 1;
 }
-static int setup(struct entry *entry, const uint8_t *given) {
+static int setup(struct entry *entry, const uint8_t *given, const char *wish) {
   const struct start_table *t = &start_table;
   uint8_t *image = (uint8_t *)LINUX_BASE;
   if (!given || t->linuxImage < 4096 || t->linuxImage > LINUX_TOP - LINUX_BASE - 2 * MIB2 || t->dtb.bytes > MIB2) return 0;
@@ -220,7 +248,7 @@ static int setup(struct entry *entry, const uint8_t *given) {
   if (needs < t->linuxImage || (uintptr_t)tree + MIB2 > LINUX_TOP) return 0;
   map((uintptr_t)tree, MIB2, WRITE_BACK);
   memcpy(tree, (const uint8_t *)_head + t->dtb.at, t->dtb.bytes);
-  if (fdt_bytes(tree) != t->dtb.bytes || !fill_tree(tree, given)) return 0;
+  if (fdt_bytes(tree) != t->dtb.bytes || !fill_tree(tree, given, wish)) return 0;
   clean((uintptr_t)_head + t->linux.at, t->linux.bytes);
   clean(LINUX_BASE, t->linuxImage);
   clean((uintptr_t)tree, t->dtb.bytes);
@@ -259,13 +287,16 @@ struct entry start_main(uint64_t fdt, uint64_t base) {
   __asm__("mrs %0, cntfrq_el0" : "=r"(hertz));
   find_keys();
   sm_begin(&state, &panel, have);
+  const int asked = asked_for(have);
+  if (asked >= 0) sm_choose(&state, &panel, asked);
   next = ticks();
-  do {
+  while (asked < 0) {
     for (next += hertz / 1000 * SM_STEP_MS; ticks() < next;) {}
-  } while (!sm_step(&state, &panel, keys()));
+    if (sm_step(&state, &panel, keys())) break;
+  }
   static const struct sm_picture *const said[SM_SYSTEMS] = {&smNoteMacos, &smNoteAndroid, &smNoteSetup};
   sm_draw(&panel, said[state.chosen]);
-  if ((state.chosen == SM_ANDROID && !android(&entry)) || (state.chosen == SM_SETUP && !setup(&entry, given))) {
+  if ((state.chosen == SM_ANDROID && !android(&entry)) || (state.chosen == SM_SETUP && !setup(&entry, given, asked < 0 ? "" : " liuqin.wish=update"))) {
     sm_draw(&panel, &smNoteFailed);
     for (next = ticks() + 3 * hertz; ticks() < next;) {}
     entry.at = base + start_table.macos.at; entry.fdt = fdt;

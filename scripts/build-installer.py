@@ -201,6 +201,7 @@ def main():
     parser.add_argument('--inputs', type=Path)
     parser.add_argument('--work', type=Path, default=REPO / 'build/installer')
     parser.add_argument('--level', type=int, default=19, help='of zstd; a lower one for a quick try')
+    parser.add_argument('--changes', default='', help='what is new, in a line or two: the page that offers this version to an older one shows it')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
@@ -243,8 +244,8 @@ def main():
     if start_image.boot_parts(out)[1:4] != (kernel, both, tree):
         raise SystemExit('the image does not read back as it was put together')
     args.output.write_bytes(out)
-    about = dict(version=info['version'], size=len(out), sha256=sha(out))
-    args.output.with_suffix('.json').write_text(json.dumps(about, indent=1) + '\n')
+    about = dict(version=info['version'], size=len(out), sha256=sha(out), changes=args.changes)
+    args.output.with_suffix('.json').write_text(json.dumps(about, indent=1, ensure_ascii=False) + '\n')
     print(f'{args.output}: {len(out)} bytes, sha256 {about["sha256"]}\n  Linux {len(kernel)}, its files {len(initrd)}, the pack {len(both) - len(initrd)}')
 
 
