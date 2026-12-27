@@ -234,6 +234,9 @@
 
 ["adt"."product"."u32"]
 "thin-bezel" = 1
+# The number under which CoreUI keeps the panel's outline. The OS profile's 1986 is the 14-inch MacBook Pro with a hole in its panel: macOS
+# covers that hole with a black pill at all times. This panel has no hole, and 0 is a number without an outline.
+"artwork-device-subtype" = 0
 
 ["adt"."defaults"."u32"]
 "sleep-disabled" = 1
