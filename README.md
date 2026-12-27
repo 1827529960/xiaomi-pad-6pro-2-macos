@@ -13,7 +13,7 @@
 
 ![macOS](https://img.shields.io/badge/macOS-27.3_beta-lightgrey) ![设备](https://img.shields.io/badge/liuqin-12_GB_%2B_256_GB-orange) [![许可](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
 
-[支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史)
+[支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史) · [鸣谢](#鸣谢)
 
 </div>
 
@@ -128,9 +128,39 @@
 
 逐次启动的记录见 [reports/ram-starts.md](reports/ram-starts.md)，和一加平板项目的功能对照见 [reports/onepluspad-gap.md](reports/onepluspad-gap.md)。
 
-## 致谢
+## 鸣谢
 
-本项目建立在这些项目之上：[UniXNU](https://github.com/UniXNU/UniXNU) 和 UniXNU-sheng、[Dimerry/UniXNU-liuqin](https://github.com/Dimerry/UniXNU-liuqin)、[jcs66/UniXNU-liuqin-ipados27](https://github.com/jcs66/UniXNU-liuqin-ipados27)、[1696108518/UniXNU-liuqin-ipados27](https://github.com/1696108518/UniXNU-liuqin-ipados27)、[yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos)（TurnipMetal、屏幕键盘等）和 [yzddmr6/ErhaiStatus](https://github.com/yzddmr6/ErhaiStatus)（MiPadTools 的前身）、Mesa（Turnip）、Linux 的 ath11k 和小米平板 6 Pro 的主线移植。本页的结构参照一加平板项目的首页。
+这个项目是站在很多人的工作上做出来的。下面是实际用到或参考过的项目，感谢它们的作者和贡献者。
+
+**移植的基础**
+
+| 项目 | 用在哪里 |
+| --- | --- |
+| [UniXNU/UniXNU](https://github.com/UniXNU/UniXNU) | 让 macOS 在这类平板上启动的公共核心：内核补丁、系统配置和构建系统 |
+| [UniXNU/UniXNU-sheng](https://github.com/UniXNU/UniXNU-sheng) | 小米平板 6S Pro 的移植，音频、电池、Wi-Fi 接口等许多部分以它为底 |
+| [Dimerry/UniXNU-liuqin](https://github.com/Dimerry/UniXNU-liuqin) | 小米平板 6 Pro 的移植，本仓库从它开始 |
+| [jcs66/UniXNU-liuqin-ipados27](https://github.com/jcs66/UniXNU-liuqin-ipados27) | 同型号平板的移植：存储、USB、Wi-Fi 底层和睡眠唤醒的实机参数 |
+| [1696108518/UniXNU-liuqin-ipados27](https://github.com/1696108518/UniXNU-liuqin-ipados27) | 同型号平板的移植：12 GB 型号的内存布局 |
+| [verssionhack/unixnu-liuqin](https://github.com/verssionhack/unixnu-liuqin) | 同型号平板的移植，参考了它的实机结果 |
+| [yzddmr6/onepluspad-2pro-macos](https://github.com/yzddmr6/onepluspad-2pro-macos) | 一加平板 2 Pro 的移植：TurnipMetal 显卡驱动、弹出式屏幕键盘、内存和睡眠的做法。本页的结构也参照它的首页 |
+| [yzddmr6/ErhaiStatus](https://github.com/yzddmr6/ErhaiStatus) | 菜单栏状态软件，MiPadTools 就是在它上面改的 |
+
+**引导和驱动**
+
+| 项目 | 用在哪里 |
+| --- | --- |
+| [UniXNU/uefi-sheng](https://github.com/UniXNU/uefi-sheng)、[Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium)、[tianocore/edk2](https://github.com/tianocore/edk2) | 引导固件 |
+| [ShengUfs](https://github.com/UniXNU/ShengUfs)、[QcomDwc3](https://github.com/UniXNU/QcomDwc3)、[ShengHidInput](https://github.com/UniXNU/ShengHidInput)、[ShengNovatekTouch](https://github.com/UniXNU/ShengNovatekTouch)、[SoftwareAES](https://github.com/UniXNU/SoftwareAES) | 存储、USB、输入、触摸和加密 |
+| [Ath12kWifi](https://github.com/UniXNU/Ath12kWifi)、[torvalds/linux](https://github.com/torvalds/linux) 的 ath11k | Wi-Fi 和点对点 Wi-Fi |
+| [QcaBluetooth](https://github.com/UniXNU/QcaBluetooth)、[daimile2/renoir_xnu_bluethooth](https://github.com/daimile2/renoir_xnu_bluethooth)、[ianchb/sm8550-mainline](https://github.com/ianchb/sm8550-mainline)、[ianchb/debian-sheng](https://github.com/ianchb/debian-sheng)、[bluez/bluez](https://github.com/bluez/bluez) | 蓝牙 |
+| [Mesa](https://gitlab.freedesktop.org/mesa/mesa)（Turnip）、[UniXNU/AdrenoMetal](https://github.com/UniXNU/AdrenoMetal)、[llvm/llvm-project](https://github.com/llvm/llvm-project) | 显卡驱动和着色器编译器 |
+| [lenzhang/UniXNU-xiaomipad8pro](https://github.com/lenzhang/UniXNU-xiaomipad8pro)、[Droid-VM/UniXNU](https://github.com/Droid-VM-UniXNU/UniXNU)、[Thxsry/unixnu-elden](https://github.com/Thxsry/unixnu-elden) | 显卡驱动里的几个 Mesa 补丁 |
+| [yzddmr6/linux-sm8450-liuqin](https://github.com/yzddmr6/linux-sm8450-liuqin)、[yzddmr6/xiaomipad-6pro-mainline](https://github.com/yzddmr6/xiaomipad-6pro-mainline) | 小米平板 6 Pro 的主线 Linux：键盘保护套、扬声器和板级资料 |
+| [FFT-infra/QcomXnuUsbDebug](https://github.com/FFT-infra/QcomXnuUsbDebug)、[AsahiLinux/m1n1](https://github.com/AsahiLinux/m1n1) | 经 USB 输出启动日志 |
+| [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware) | 蓝牙固件 |
+| [blacktop/ipsw](https://github.com/blacktop/ipsw) | 下载和解开 Apple 的系统文件 |
+
+各部分的来源、提交号和许可写在对应目录的说明里。如果漏了你的项目，请提 Issue 告诉我们。
 
 ## 许可
 
