@@ -1,0 +1,42 @@
+work_interval: match macOS CREATE2 privilege selection
+
+Open XNU checks PRIV_WORK_INTERVAL on every CREATE2. The 25F84 and
+26C5035r release kernels admit a CA_CLIENT interval without the
+privilege, and an UNRESTRICTED interval when it is grouped and of the
+DEFAULT, COREAUDIO or CA_CLIENT type; every other class still needs the
+privilege. With 0104 applied, AppKit's CA_CLIENT interval failed with
+EPERM and System Settings aborted in PerfRegulatorStart while scrolling;
+os_workgroup's unrestricted intervals were refused the same way.
+
+[yzddmr6: reduced to the admission rule; the copyout rollback,
+notification and reservation changes are not needed for the failure]
+
+Origin: https://github.com/yzddmr6/onepluspad-2pro-macos/blob/8ba1bacd/kernel/patches/xnu-12377.121.6/local/work_interval-match-macOS-CREATE2-privilege-selection.patch
+diff --git a/bsd/kern/sys_work_interval.c b/bsd/kern/sys_work_interval.c
+--- a/bsd/kern/sys_work_interval.c
++++ b/bsd/kern/sys_work_interval.c
+@@ -128,9 +128,21 @@ work_interval_ctl(__unused proc_t p, struct work_interval_ctl_args *uap,
+ 			return error;
+ 		}
+ 
+-		if ((error = priv_check_cred(kauth_cred_get(), PRIV_WORK_INTERVAL, 0)) != 0) {
+-			native_wi_note("priv", error, 0, create_params.wicp_create_flags);
+-			return error;
++		uint32_t flags = create_params.wicp_create_flags;
++		uint32_t type = flags & WORK_INTERVAL_TYPE_MASK;
++
++		if (flags & WORK_INTERVAL_FLAG_UNRESTRICTED) {
++			if (!(flags & WORK_INTERVAL_FLAG_GROUP) ||
++			    (type != WORK_INTERVAL_TYPE_DEFAULT && type != WORK_INTERVAL_TYPE_COREAUDIO &&
++			    type != WORK_INTERVAL_TYPE_CA_CLIENT)) {
++				return EINVAL;
++			}
++		} else if (type != WORK_INTERVAL_TYPE_CA_CLIENT) {
++			error = priv_check_cred(kauth_cred_get(), PRIV_WORK_INTERVAL, 0);
++			if (error) {
++				native_wi_note("priv", error, 0, flags);
++				return error;
++			}
+ 		}
+ 
+ 		create_args = (struct kern_work_interval_create_args) {

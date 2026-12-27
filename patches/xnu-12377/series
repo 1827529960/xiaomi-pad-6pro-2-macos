@@ -29,3 +29,18 @@ sheng-cpu-sched-ccidx.patch
 sheng-tmp-dyld-initial-page-workaround.patch
 liuqin-desktop-diag.patch
 liuqin-release-reference-sleh-decl.patch
+# What a Mac's kernel has and this one lacked, from the OnePlus Pad 2 Pro port.
+liuqin-macos-work-interval-policy.patch
+liuqin-macos-work-interval-create.patch
+liuqin-macos-work-interval-group.patch
+liuqin-macos-persona-audit-token.patch
+liuqin-macos-workloop-discover-only.patch
+liuqin-macos-block-descriptors.patch
+liuqin-macos-clofork.patch
+liuqin-macos-unnest-backtrace.patch
+liuqin-macos-frame-records.patch
+liuqin-macos-footprint-suspend.patch
+liuqin-macos-inner-shareable.patch
+liuqin-macos-shared-auth-cache.patch
+liuqin-macos-kernel-options.patch
+liuqin-macos-swap-budget.patch
