@@ -6,9 +6,9 @@
 
 不是虚拟机、远程桌面或模拟器：macOS 的内核直接运行在平板上。
 
-![macOS](https://img.shields.io/badge/macOS-27.3_beta-lightgrey) [![安装包](https://img.shields.io/badge/release-0.1.0-brightgreen)](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) ![设备](https://img.shields.io/badge/liuqin-12_GB_%2B_256_GB-orange) [![许可](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
+![macOS](https://img.shields.io/badge/macOS-27.3_beta-lightgrey) ![设备](https://img.shields.io/badge/liuqin-12_GB_%2B_256_GB-orange) [![许可](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
 
-[下载安装包](https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest) · [支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史) · [鸣谢](#鸣谢)
+[支持状态](#支持状态) · [安装](#安装) · [赞助](#赞助) · [更新历史](#更新历史) · [鸣谢](#鸣谢)
 
 </div>
 
