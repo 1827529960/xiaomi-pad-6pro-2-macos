@@ -84,6 +84,9 @@ constexpr struct {const char *name; uint32_t base, bytes;} kBlocks[] = {
 void dumpBlocks(volatile uint32_t *mdp) {
     for (const auto &block : kBlocks) {
         unsigned lines = 0;
+        // Named before it is read, with time for the line to leave over USB: a read the bus refuses restarts the tablet without a message.
+        IOLog("sheng-dpu: reading %s at %#x\n", block.name, block.base);
+        IOSleep(300);
         for (uint32_t at = 0; at < block.bytes; at += 16) {
             uint32_t v[4] = {};
             for (unsigned i = 0; i < 4 && at + 4 * i < block.bytes; ++i) v[i] = mdp[(block.base + at + 4 * i) / 4];
@@ -132,6 +135,8 @@ void dpuThread(void *, wait_result_t) {
               "timing %u counters %u\n", frames, us, counted / 1000, counted % 1000, period, timed / 1000, timed % 1000, native_dpu_more[37],
               native_dpu_stats[8], native_dpu_stats[2], native_dpu_stats[4]);
     }
+    IOLog("sheng-dpu: reading the pipes and controls\n");
+    if (gLevel >= 2) IOSleep(300);
     // SM8450/SM8475 DPU 8.1 has 4 VIG (0..3) and 4 DMA (0..3) pipes; skip DMA 4..5 (SM8550 only).
     for (unsigned p = 0; p < 8; ++p) {
         native_dpu_pipes[4 * p] = rd(kPipes[p] + kSrcSize); native_dpu_pipes[4 * p + 1] = rd(kPipes[p] + kSrc0);
