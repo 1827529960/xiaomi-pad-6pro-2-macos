@@ -166,6 +166,8 @@ boot() {
   for arg in "$@"; do args+=(--kernel-arg "$arg"); done
   bash "$DEVICE/scripts/build-status-app.sh" "$PROJ/status-app" > "$PROJ/status-app.log" 2>&1 || { tail -20 "$PROJ/status-app.log" >&2; die "MiPadTools did not build"; }
   export LIUQIN_STATUS_APP="$PROJ/status-app/build/MiPadTools.app"
+  # A build that stopped in the firmware leaves uefi-sheng's patches in this generated checkout, and the next one refuses them.
+  for arg in "$PROJ"/UniXNU/out/feeds/mu_basecore-*; do [ ! -e "$arg/.git" ] || git -C "$arg" checkout -q -- .; done
   before=$(shasum -a 256 "$WORK/boot/boot.img" 2> /dev/null | cut -c1-64 || true)
   export UNIXNU_IPSW_JOBS=8 JOBS=8 UNIXNU_DATA_RAMDISK="$SEED" UNIXNU_UNIQUE_CHIP_ID; UNIXNU_UNIQUE_CHIP_ID=$(tr -d '\n' < "$CHIP")
   cd "$DEVICE"; nice -n 10 bash scripts/package.sh --os macos --page-size 16k --gpu-backend m2v --uefi "$PROJ/uefi-sheng" --data-ramdisk "$SEED" "${args[@]}"
