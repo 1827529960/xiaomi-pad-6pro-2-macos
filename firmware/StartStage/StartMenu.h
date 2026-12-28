@@ -1,12 +1,13 @@
-// The start menu without the hardware around it: what is on the panel, what the keys mean and when the choice is made. Plain C, so
-// that scripts/check-start-menu.py runs the same code on a computer.
+// The start menu without the hardware around it: what is on the panel, what the keys and a finger mean and when the choice is made. Plain
+// C, so that scripts/check-start-menu.py runs the same code on a computer.
 #ifndef START_MENU_H
 #define START_MENU_H
 #include "StartMenuArt.h"
 
 enum {SM_MACOS, SM_ANDROID, SM_SETUP, SM_SYSTEMS};   // bit n of the keys starts system n; package/NextStart.h counts them from 1
 enum {SM_KEY_UP = 1 << SM_MACOS, SM_KEY_DOWN = 1 << SM_ANDROID, SM_KEY_POWER = 1 << SM_SETUP};
-enum {SM_STEP_MS = 20, SM_HOLD_MS = 600};   // a key counts after 0.6 s: long enough not to be the end of the press that turned it on
+enum {SM_STEP_MS = 20};
+enum {SM_NO_FINGER = -1, SM_ELSEWHERE = SM_SYSTEMS};   // where the finger is, when it is not on a system's card
 
 struct sm_panel {volatile unsigned *pixels; unsigned stride;};   // stride in pixels
 
@@ -24,11 +25,12 @@ static inline void sm_draw(const struct sm_panel *panel, const struct sm_picture
 }
 
 struct sm_state {
-  int chosen;           // the system that is marked
+  int chosen;           // the system that is marked, or -1
   unsigned have;        // the systems there are, a bit each
-  unsigned keys, held;  // the keys that are down, and for how many ms
-  unsigned released;    // every key was up once since the menu came
-  unsigned left;        // ms until the marked system starts
+  unsigned keys;        // the keys that were down one step before
+  unsigned released;    // every key was up once since the menu came: the press that turned the tablet on is no choice
+  int finger;           // where the finger was one step before
+  int touched;          // the card it came down on
 };
 
 static inline void sm_mark(const struct sm_panel *panel, const struct sm_state *state, int system) {
@@ -40,32 +42,45 @@ static inline void sm_choose(struct sm_state *state, const struct sm_panel *pane
   const int before = state->chosen;
   if (system == before) return;
   state->chosen = system;
-  sm_mark(panel, state, before); sm_mark(panel, state, system);
+  if (before >= 0) sm_mark(panel, state, before);
+  if (system >= 0) sm_mark(panel, state, system);
 }
 
 static inline void sm_begin(struct sm_state *state, const struct sm_panel *panel, unsigned have) {
-  state->chosen = SM_MACOS; state->have = have | 1u << SM_MACOS;
-  state->keys = 0; state->held = 0; state->released = 0; state->left = SM_SECONDS * 1000;
+  state->chosen = -1; state->have = have | 1u << SM_MACOS;
+  state->keys = 0; state->released = 0; state->finger = SM_ELSEWHERE; state->touched = SM_ELSEWHERE;
   sm_draw(panel, &smPage);
   for (int system = 0; system < SM_SYSTEMS; ++system) sm_mark(panel, state, system);
-  sm_draw(panel, smNotes[SM_SECONDS - 1]);
+  sm_draw(panel, &smNoteKeys);
 }
 
-// SM_STEP_MS later, with the keys that are down now. 1 when STATE->chosen is to start.
-static inline int sm_step(struct sm_state *state, const struct sm_panel *panel, unsigned keys) {
+// Which card X, Y of the picture is on.
+static inline int sm_card(const struct sm_state *state, unsigned x, unsigned y) {
+  static const struct sm_picture *const cards[SM_SYSTEMS] = {&smMacos, &smAndroid, &smSetup};
+  for (int system = 0; system < SM_SYSTEMS; ++system)
+    if (state->have >> system & 1 && x - cards[system]->x < cards[system]->width && y - cards[system]->y < cards[system]->height) return system;
+  return SM_ELSEWHERE;
+}
+
+// SM_STEP_MS later, with the keys that are down now and where the finger is. 1 when STATE->chosen is to start: a key was pressed, or a
+// finger came down on a card and went up from it again. Both have to be seen in two steps.
+static inline int sm_step(struct sm_state *state, const struct sm_panel *panel, unsigned keys, int finger) {
+  const unsigned pressed = state->released && keys == state->keys ? keys & state->have : 0;
+  const int same = finger == state->finger;
   if (!keys) state->released = 1;
-  if (keys != state->keys) {state->keys = keys; state->held = 0;}
-  else if (keys) state->held += SM_STEP_MS;
-  for (int system = 0; state->released && system < SM_SYSTEMS; ++system) {
-    if (keys != 1u << system || !(state->have & keys)) continue;
-    sm_choose(state, panel, system);   // the card follows the key at once, the start waits for the hold
-    return state->held >= SM_HOLD_MS;  // the countdown rests while a key is down
+  else if (keys & (keys - 1)) state->released = 0;   // two at once choose nothing, nor does the one that is let go last
+  state->keys = keys;
+  state->finger = finger;
+  for (int system = 0; system < SM_SYSTEMS; ++system)
+    if (keys == 1u << system && pressed == keys) {sm_choose(state, panel, system); return 1;}
+  if (!same) return 0;
+  if (finger == SM_NO_FINGER) {
+    if (state->chosen >= 0) return 1;
+    state->touched = SM_NO_FINGER;
+  } else if (state->touched == SM_NO_FINGER) {
+    state->touched = finger;               // a new finger; until it has gone, only its first card counts
   }
-  sm_choose(state, panel, SM_MACOS);   // let go too early: back to what the line says
-  const unsigned before = (state->left + 999) / 1000;
-  state->left = state->left > SM_STEP_MS ? state->left - SM_STEP_MS : 0;
-  const unsigned now = (state->left + 999) / 1000;
-  if (now && now != before) sm_draw(panel, smNotes[now - 1]);
-  return !state->left;
+  if (finger != SM_NO_FINGER) sm_choose(state, panel, finger == state->touched && finger != SM_ELSEWHERE ? finger : -1);
+  return 0;
 }
 #endif

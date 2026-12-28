@@ -128,6 +128,13 @@ vectors:
 	.balign	128
 	.endr
 
+	.section .rodata, "a"
+	.balign	16
+	.globl	touch_firmware, touch_firmware_end
+touch_firmware:
+	.incbin	"novatek_nt36532_m81_fw_csot.bin"
+touch_firmware_end:
+
 	.section .data, "aw"
 	.balign	16
 saved_fdt:

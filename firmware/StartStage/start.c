@@ -13,6 +13,7 @@
 #include "../../package/NextStart.h"
 #include "StartTable.h"
 #include "StartMenu.h"
+#include "StartTouch.h"
 #include "Inflate.h"
 
 #ifndef SPMI_CORE   // the arbiter's windows, sm8450.dtsi spmi@c400000; scripts/check-start-stage.py puts a model of it into memory
@@ -22,6 +23,9 @@
 #define SPMI_CHNLS 0x0c500000ull
 #define SPMI_DEVICE 1
 #endif
+#ifndef TLMM_BASE   // the pins: sm8450.dtsi pinctrl@f100000, 4 KiB each
+#define TLMM_BASE 0x0f100000ull
+#endif
 #define PANEL_BASE 0xb8000000ull
 #define PANEL_BYTES 0x01400000ull                 // 1800 x 2880 pixels, up to a 2 MiB boundary
 #define LINUX_BASE 0xc0000000ull                  // free in the bootloader's memory map and in the installer's device tree
@@ -29,13 +33,20 @@
 #define MIB2 0x200000ull
 
 enum {PON = 0x013, VOLUME_UP_GPIO = 0x18d, RT_STS = 0x10, POWER_BIT = 0x80, DOWN_BIT = 0x40};
+enum {TOUCH_MISO = 16, TOUCH_MOSI, TOUCH_CLK, TOUCH_CS};   // qup4's, sm8475-xiaomi-liuqin.dts spi4
 enum {DEVICE, WRITE_BACK, WRITE_COMBINE};         // MAIR_EL1's entries
 
 extern char _head[], stage_end[];
 extern struct start_table start_table;
+extern const uint8_t touch_firmware[], touch_firmware_end[];   // head.S
 void mmu_off(void);
 void *memcpy(void *to, const void *from, size_t n) {char *t = to; const char *f = from; while (n--) *t++ = *f++; return to;}
 void *memset(void *to, int c, size_t n) {char *t = to; while (n--) *t++ = (char)c; return to;}
+int memcmp(const void *a, const void *b, size_t n) {
+  const uint8_t *p = a, *q = b;
+  for (; n; --n, ++p, ++q) if (*p != *q) return *p - *q;
+  return 0;
+}
 
 // ---- translation: 39 bits of addresses, 2 MiB blocks, only for what was asked for
 static uint64_t level1[512] __attribute__((aligned(4096))), level2[4][512] __attribute__((aligned(4096)));
@@ -93,6 +104,45 @@ static unsigned keys(void) {   // a key that cannot be read is not down
     down |= (value & POWER_BIT ? SM_KEY_POWER : 0) | (value & DOWN_BIT ? SM_KEY_DOWN : 0);
   if (up >= 0 && !br_read8((volatile uint32_t *)SPMI_OBSRVR, &arbiter, up, RT_STS, &value) && !(value & 1)) down |= SM_KEY_UP;
   return down;
+}
+
+// ---- the menu's time, and the touch screen's pins
+static const struct sm_panel panel = {(volatile unsigned *)PANEL_BASE, SM_HEIGHT};
+static struct sm_state state;
+static uint64_t step_ticks, next;
+static int finger = SM_NO_FINGER, chosen;
+static int step(void) {                    // if it is time for one
+  if (!chosen && ticks() >= next) {
+    next = ticks() + step_ticks;
+    chosen = sm_step(&state, &panel, keys(), finger);
+  }
+  return chosen;
+}
+static volatile uint32_t *const pins = (volatile uint32_t *)TLMM_BASE;
+static uint32_t *before(enum tp_pin pin) {static uint32_t found[TP_PINS][2]; return found[pin];}
+static volatile uint32_t *pin_words(enum tp_pin pin) {return pins + (TOUCH_MISO + pin) * 0x400;}   // 0 what the pin is, 1 its level
+#ifdef START_TEST_TOUCH   // the check's: a controller, and later a finger on this system's card
+#include "Test/TouchModel.h"
+static void test_finger(void) {report(0, 1, reports >= 5 && reports < 10 ? 2 : 3, SM_HEIGHT - 1 - 900, 720 + 720 * START_TEST_TOUCH);}
+#else
+static void tp_set(enum tp_pin pin, int high) {pin_words(pin)[1] = high ? 2 : 0;}
+static unsigned tp_get(enum tp_pin pin) {return pin_words(pin)[1] & 1;}
+static void tp_half(void) {for (const uint64_t from = ticks(); ticks() - from < 2;) {}}   // 52 ns at least; the controller takes 9.6 MHz
+#endif
+static int tp_busy(unsigned ms) {
+  for (const uint64_t until = ticks() + ms * (step_ticks / SM_STEP_MS); !step() && ticks() < until;) {}
+  return chosen;
+}
+static void pins_take(void) {
+  static const uint8_t level[TP_PINS] = {0, 0, 0, 1};
+  for (enum tp_pin pin = 0; pin < TP_PINS; ++pin) {before(pin)[0] = pin_words(pin)[0]; before(pin)[1] = pin_words(pin)[1] & 2;}
+  for (int pin = TP_PINS - 1; pin >= 0; --pin) {
+    tp_set(pin, level[pin]);
+    pin_words(pin)[0] = (before(pin)[0] & ~0x3ffu) | 2 << 6 | (pin == TP_MISO ? 0 : 1 << 9);   // a pin of its own, no pull, 6 mA
+  }
+}
+static void pins_give_back(void) {
+  for (enum tp_pin pin = 0; pin < TP_PINS; ++pin) {pin_words(pin)[1] = before(pin)[1]; pin_words(pin)[0] = before(pin)[0];}
 }
 
 // ---- what macOS asked for before it restarted
@@ -281,18 +331,28 @@ struct entry start_main(uint64_t fdt, uint64_t base) {
     if ((charging(config, bytes) || charging(line, more)) && android(&entry)) return entry;
   }
 
-  static const struct sm_panel panel = {(volatile unsigned *)PANEL_BASE, SM_HEIGHT};
-  struct sm_state state;
-  uint64_t hertz, next;
+  uint64_t hertz;
   __asm__("mrs %0, cntfrq_el0" : "=r"(hertz));
+  step_ticks = hertz / 1000 * SM_STEP_MS;
   find_keys();
   sm_begin(&state, &panel, have);
   const int asked = asked_for(have);
   if (asked >= 0) sm_choose(&state, &panel, asked);
-  next = ticks();
-  while (asked < 0) {
-    for (next += hertz / 1000 * SM_STEP_MS; ticks() < next;) {}
-    if (sm_step(&state, &panel, keys())) break;
+  else {
+    map(TLMM_BASE + TOUCH_MISO * 0x1000, TP_PINS * 0x1000, DEVICE);
+    next = ticks();
+    pins_take();
+#ifdef START_TEST_TOUCH
+    model_power_on(); fingers = test_finger;
+#endif
+    const int touched = !touch_begin(touch_firmware, (size_t)(touch_firmware_end - touch_firmware));   // the keys count meanwhile
+    if (touched) sm_draw(&panel, &smNoteTouch);
+    while (!step()) {
+      unsigned x = 0, y = 0;
+      if (touched) finger = touch_finger(&x, &y) ? sm_card(&state, x, y) : SM_NO_FINGER;
+      while (ticks() < next) {}
+    }
+    pins_give_back();
   }
   static const struct sm_picture *const said[SM_SYSTEMS] = {&smNoteMacos, &smNoteAndroid, &smNoteSetup};
   sm_draw(&panel, said[state.chosen]);

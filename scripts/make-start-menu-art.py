@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = ROOT / 'firmware/StartStage/StartMenuArt.h'
 WIDTH, HEIGHT = 2880, 1800
-SECONDS = 8
 COLORS = 48
 FINE = 4   # the shapes are drawn this much larger and made smaller, which smooths their edges
 
@@ -21,9 +20,9 @@ BACK = (9, 11, 15)
 WHITE, TEXT, SOFT, DIM = (255, 255, 255), (232, 238, 245), (158, 165, 176), (128, 134, 144)
 CARD, CARD_EDGE = (20, 22, 27), (38, 41, 48)
 CHOSEN, CHOSEN_EDGE = (31, 41, 50), (222, 230, 238)
-CARDS = {'macos': (650, 560, 1388, 1391), 'android': (1492, 560, 2230, 1391)}
-SETUP = (1020, 1452, 1860, 1568)
-NOTE_Y = 1682
+CARDS = {name: (400 + i * 720, 560, 1040 + i * 720, 1391) for i, name in enumerate(('macos', 'android', 'setup'))}
+WORDS = {'macos': ('macOS', '音量上键  +'), 'android': ('Android', '音量下键  −'), 'setup': ('安装与更新', '电源键')}
+NOTE_Y = 1560
 
 
 class Page:
@@ -65,6 +64,17 @@ def robot(d, cx, cy, back):
         d.ellipse([(cx + side * 40 - 14) * f, (cy - 16) * f, (cx + side * 40 + 14) * f, (cy + 12) * f], fill=back)
 
 
+def arrow(d, cx, cy, back):
+    """Down, into a tray."""
+    f = FINE
+    d.rounded_rectangle([(cx - 12) * f, (cy - 98) * f, (cx + 12) * f, (cy + 20) * f], 12 * f, fill=TEXT)
+    for points in (((-52, -20), (0, 32), (52, -20)), ((-96, 34), (-96, 86), (96, 86), (96, 34))):
+        places = [((cx + x) * f, (cy + y) * f) for x, y in points]
+        d.line(places, fill=TEXT, width=24 * f)
+        for x, y in places:
+            d.ellipse([x - 12 * f, y - 12 * f, x + 12 * f, y + 12 * f], fill=TEXT)
+
+
 def card(page, name, chosen, there=True):
     x0, y0, x1, y1 = CARDS[name]
     back, edge = (CHOSEN, CHOSEN_EDGE) if chosen else (CARD, CARD_EDGE)
@@ -74,24 +84,10 @@ def card(page, name, chosen, there=True):
         f = FINE
         d.rectangle([0, 0, width * f, height * f], fill=BACK)
         d.rounded_rectangle([0, 0, width * f - 1, height * f - 1], 58 * f, fill=back, outline=edge, width=6 * f)
-        (monitor if name == 'macos' else robot)(d, middle, 285, back)
+        {'macos': monitor, 'android': robot, 'setup': arrow}[name](d, middle, 285, back)
     page.shape((x0, y0, x1, y1), draw)
-    page.words(x0 + middle, y0 + 548, {'macos': 'macOS', 'android': 'Android'}[name], 72, WHITE if chosen else TEXT if there else DIM, bold=True)
-    page.words(x0 + middle, y0 + 698, {'macos': '音量上键  +', 'android': '音量下键  −'}[name] if there else '没有安装', 48, SOFT if there else DIM)
-
-
-def setup(page, chosen):
-    x0, y0, x1, y1 = SETUP
-    back, edge = (CHOSEN, CHOSEN_EDGE) if chosen else (CARD, CARD_EDGE)
-
-    def draw(d):
-        f = FINE
-        d.rectangle([0, 0, (x1 - x0) * f, (y1 - y0) * f], fill=BACK)
-        d.rounded_rectangle([0, 0, (x1 - x0) * f - 1, (y1 - y0) * f - 1], (y1 - y0) // 2 * f, fill=back, outline=edge, width=5 * f)
-    page.shape(SETUP, draw)
-    middle = (y0 + y1) // 2
-    page.words(x0 + 84, middle, '安装与更新', 48, WHITE if chosen else TEXT, bold=True, anchor='lm')
-    page.words(x1 - 84, middle, '电源键', 48, SOFT, anchor='rm')
+    page.words(x0 + middle, y0 + 548, WORDS[name][0], 72, WHITE if chosen else TEXT if there else DIM, bold=True)
+    page.words(x0 + middle, y0 + 698, WORDS[name][1] if there else '没有安装', 48, SOFT if there else DIM)
 
 
 def pages(fonts):
@@ -102,20 +98,15 @@ def pages(fonts):
     first.words(WIDTH // 2, 420, '选择启动系统', 86, WHITE, bold=True)
     tiles = {'Page': ((0, 0, WIDTH, HEIGHT), first.image.copy())}
     for name, box in CARDS.items():
-        for look, chosen, there in (('', False, True), ('Marked', True, True)) + ((('None', False, False),) if name == 'android' else ()):
+        for look, chosen, there in (('', False, True), ('Marked', True, True)) + ((('None', False, False),) if name != 'macos' else ()):
             card(first, name, chosen, there)
             tiles[name.title() + look] = (box, first.image.crop(box))
-    tiles['SetupNone'] = (SETUP, first.image.crop(SETUP))
-    for look, chosen in (('', False), ('Marked', True)):
-        setup(first, chosen)
-        tiles['Setup' + look] = (SETUP, first.image.crop(SETUP))
-    notes = {f'Note{n}': f'松开按键后长按对应的键选择，{n} 秒后默认启动 macOS' for n in range(SECONDS, 0, -1)}
-    notes |= {'NoteMacos': '正在启动 macOS…', 'NoteAndroid': '正在启动 Android…', 'NoteSetup': '正在启动安装与更新…',
-              'NoteFailed': '打不开，将启动 macOS'}
+    notes = {'NoteKeys': '按一下对应的按键进入系统', 'NoteTouch': '点击选择要进入的系统，或按一下对应的按键进入系统',
+             'NoteMacos': '正在启动 macOS…', 'NoteAndroid': '正在启动 Android…', 'NoteSetup': '正在启动安装与更新…', 'NoteFailed': '打不开，将启动 macOS'}
     for name, words in notes.items():
         page = Page(fonts)
         page.words(WIDTH // 2, NOTE_Y, words, 48, SOFT)
-        box = (840, NOTE_Y - 40, WIDTH - 840, NOTE_Y + 40)
+        box = (640, NOTE_Y - 40, WIDTH - 640, NOTE_Y + 40)
         tiles[name] = (box, page.image.crop(box))
     return tiles
 
@@ -148,7 +139,7 @@ def packed(tiles):
 def header(colors, tiles):
     lines = ['// Made by scripts/make-start-menu-art.py; do not edit. The words are set in Noto Sans CJK SC (SIL OFL 1.1).',
              '#ifndef START_MENU_ART_H', '#define START_MENU_ART_H',
-             f'enum {{SM_WIDTH = {WIDTH}, SM_HEIGHT = {HEIGHT}, SM_SECONDS = {SECONDS}}};',
+             f'enum {{SM_WIDTH = {WIDTH}, SM_HEIGHT = {HEIGHT}}};',
              'struct sm_picture {unsigned short x, y, width, height; unsigned size; const unsigned char *runs;};',
              'static const unsigned smPalette[256] = {' +
              ','.join(f'0x{colors[i]:02x}{colors[i + 1]:02x}{colors[i + 2]:02x}' for i in range(0, 768, 3)) + '};']
@@ -156,8 +147,7 @@ def header(colors, tiles):
         lines.append(f'static const unsigned char sm{name}Runs[] = {{' + ','.join(map(str, runs)) + '};')
     for name, ((x0, y0, x1, y1), runs) in tiles.items():
         lines.append(f'static const struct sm_picture sm{name} = {{{x0}, {y0}, {x1 - x0}, {y1 - y0}, {len(runs)}, sm{name}Runs}};')
-    notes = ', '.join(f'&smNote{n}' for n in range(1, SECONDS + 1))
-    lines += [f'static const struct sm_picture *const smNotes[SM_SECONDS] = {{{notes}}};   // [seconds left - 1]', '#endif', '']
+    lines += ['#endif', '']
     return '\n'.join(lines)
 
 

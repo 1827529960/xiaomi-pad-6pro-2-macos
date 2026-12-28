@@ -16,7 +16,8 @@ a later stage with vendor DXE modules from a matching stock firmware image.
 The Novatek NT36532 panel firmware inputs are tracked as device data:
 
 - `novatek/novatek_nt36532_m81_fw_tm.bin` (Tianma panel, `touch-fw=1`)
-- `novatek/novatek_nt36532_m81_fw_csot.bin` (CSOT panel, `touch-fw=0`, the one `board.toml` selects)
+- `novatek/novatek_nt36532_m81_fw_csot.bin` (CSOT panel, `touch-fw=0`, the one `board.toml` selects; the start page
+  loads it as well, `StartStage/StartTouch.h`)
 
 `scripts/check-liuqin.py` validates their sizes and SHA-256 identities before
 firmware packaging. They are device initialization data, not Apple software.
