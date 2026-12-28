@@ -8,7 +8,7 @@
 | 缺口 | 仓库里已有 | 缺什么 |
 | --- | --- | --- |
 | 手写笔 | `drivers/ShengNovatekTouch/NvtProtocol.h:125` 定义 `NVT_DATA_TYPE_AUX 0x1d`；`drivers/ShengNovatekTouch/README.md`：“The caller routes stylus packets (0x1d) separately”；`package/TouchProbe.cpp` 只上报手指 | 0x1d 帧解析、压感/倾斜/按键/笔尖映射、作为 HID 数位板设备上报、与触屏坐标对齐 |
-| USB-C 外设 | `drivers/QcomDwc3/QcomDwc3.cpp` 已含 host 角色与 xHCI 胶水：`QcomDwc3Xhci : AppleUSBXHCI`，注释列出 `role applied`、`xHCI load`、VBUS override、retimer/QMP PCS 等诊断槽；`drivers/QcomDwc3/OriginalUsbXhciABI.h`、`QcomUcsi.h`、`QcomEusb2Phy.h`、`QcomRpmh.h` | Type-C 角色/方向报告（该类注释明说没有 Apple 的 Type-C transport cable report）、VBUS 5 V 供电与限流、真实 xHCI 挂载与 IOUSBHostHIDDevice/大容量存储验证 |
+| USB-C 外设 | **实现已经在树里**：`drivers/QcomDwc3/QcomDwc3.cpp`（802 行）含 `QcomDwc3Xhci : AppleUSBXHCI`（host 模式）、UCSI 角色/伙伴检测（`cableChanged()`，DFP→device，UFP→host）、`QcomDwc3Nub::route()`、VBUS override、retimer/QMP 诊断槽；启动参数 `usb-host=<秒>`（789 行，强制先起 host，用于空口把控制器拉起来）与 `usb-back=<秒>`（549 行，到点回到按线缆判断）；`usb=4` 的 `native_usb_stats[44..50]` 记录 `role applied/wanted/core`、`role changes`、`xHCI load/start`、`USBCMD`、`USBSTS`、`PORTSC` | 不需要新写驱动；缺的是**真机验证**：带参数起一次镜像，确认 `QcomDwc3Xhci` 真的 attach/start、`AppleUSBXHCI` 的端口能出设备（键鼠 → `IOUSBHostHIDDevice`，U 盘 → 存储栈），再看 VBUS 5 V 供电与限流；README 仍标 ❌ 是保守说法 |
 | 自动旋转 / 自动亮度 | `package/ShengSensorsVfs.h`、`package/ShengSensorsRegistryData.h`（仅头文件，仅互相引用）；`package/QcomQshAls.h`（未被引用）；`package/AdspProbe.cpp`、`QcomQrtr.h`、`QcomFastrpc*`、`ShengAdsp.h`（ADSP 加载与通信通路已有） | SLPI/ADSP 传感器客户端（QMI/SSC 或 QSH）、加速度计与光线传感器数据通路、macOS 侧能消费的 HID 传感器事件、SLPI 固件版本匹配策略（公开镜像默认禁用 SLPI） |
 | 外接显示器（DP Alt-Mode） | 仅 `package/ShengDp.h`、`ShengDpCore.h`、`ShengQmpDpTables.h`、`ShengDpuObservation.h`（6S Pro/sheng 接口，**没有任何实现被编译或引用**） | SM8475 的 DP 控制器驱动：QMP PLL/PHY、AUX/DPCD/EDID、link training、HPD、PD 协商进 alt-mode、DPU 第二扫描通路、macOS 外接显示器接入 |
 | 摄像头 | `package/ShengUvcProto.h`（sheng 的 UVC 1.1 Bulk-IN 描述符模板，**未被引用**） | CSI-2 接收（IMX596 前摄 / S5KJN1 后摄）、Spectra ISP / ADSP 相机通路、macOS 相机服务接入；可分两步：先离线 RAW 采集 + 软件 ISP 出图，再谈系统相机 |
@@ -28,12 +28,13 @@
 
 ### W2 USB-C host 模式（键鼠 / U 盘 / 扩展坞）
 
-1. **读透现有代码**：`drivers/QcomDwc3/QcomDwc3.cpp` 的 `QcomDwc3Xhci`、角色切换与 `usb=` 诊断槽；确认当前为何只被当作设备用（缺 Type-C 角色/方向报告与 VBUS）。
-2. **角色与方向**：在 `QcomDwc3` 或其上层补 Type-C 状态来源（CC 逻辑/PMIC/UCSI 事件），把 `wanted role` 从默认 device 切到 host，并上报给 Apple USB 电源/角色管理。
-3. **VBUS/供电**：按 Linux `dwc3-qcom` / `sm8475` 参考打开 OTG boost 与限流（先限流 500 mA 验证键鼠，再放宽 U 盘/扩展坞；避免未限流烧外设）。
-4. **xHCI 挂载**：让 `AppleUSBXHCI` 真正 probe（检查 XHCI_DESIRED_POWER、寄存器窗口、SMMU bypass、中断），验证 U 盘（FAT/exFAT）与 USB 键鼠（`IOUSBHostHIDDevice`）。
-5. **回归**：USB 日志串口（`QcomXnuUsbDebug`）与安装程序、fastboot 不受影响。
-6. **工作量**：2–4 周。
+实现已在 `drivers/QcomDwc3/QcomDwc3.cpp`，本项是验证 + 修缺口：
+
+1. **带参数起一次镜像**：`usb-host=60 usb=4`（先强制 host 60 秒，观察 `QcomDwc3Xhci` 能否 attach/start；`usb-back=N` 可回到按线缆判断）。看 `native_usb_stats[44]`（role applied | wanted<<8 | core<<16）、`[45]`（role changes）、`[46]`（xHCI load<<16 | start）、`[47..50]`（USBCMD/USBSTS/PORTSC）。
+2. **外围设备验证**：Type-C OTG 转接 + USB 键鼠 → macOS 是否出现 `IOUSBHostHIDDevice`；U 盘（FAT/exFAT）→ 存储栈是否挂载；`ioreg -p IOUSB` 看枚举。
+3. **按日志修缺口**：若 xHCI 没 start，查寄存器窗口/SMMU/中断/供电（`XHCI_DESIRED_POWER` 已返回 3）；若设备枚举后掉线，查 VBUS 5 V 供电与限流；若 UCSI 把 host 识别成 device，看 `gUcsi.partner`/`kUcsiPartner*` 判定。
+4. **回归**：USB 日志串口（`QcomXnuUsbDebug`）、安装程序、fastboot 不受影响。
+5. **工作量**：验证 1–3 天；缺口修复视日志 1–3 周。
 
 ### W3 传感器 → 自动旋转 + 自动亮度（SLPI）
 
