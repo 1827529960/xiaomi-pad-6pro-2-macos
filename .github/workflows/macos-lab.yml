@@ -34,7 +34,7 @@ permissions:
 
 concurrency:
   group: liuqin-macos-build-${{ github.ref }}-${{ inputs.page_size }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: 1
@@ -54,6 +54,8 @@ defaults:
 jobs:
   build:
     runs-on: macos-26
+    permissions:
+      contents: write
     timeout-minutes: 360
     steps:
       - name: Resolve build target
@@ -225,13 +227,38 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-      - name: Print failure logs inline
+      - name: Print failure logs inline and publish them to the ci-logs branch
         if: failure()
-        working-directory: UniXNU
         run: |
-          for f in $(find out/liuqin -name '*.log' -type f | sort); do
-            if grep -qE "Undefined symbols|error:|failed|regression" "$f" 2>/dev/null; then
-              echo "=== $f (tail) ==="
-              tail -n 35 "$f"
+          : > ci-log-digest.txt
+          n=0
+          for f in $(find UniXNU/out/liuqin -name '*.log' -type f 2>/dev/null | sort); do
+            if grep -qE "Undefined symbols|error:|failed|regression|Error" "$f" 2>/dev/null; then
+              echo "=== $f (tail) ===" >> ci-log-digest.txt
+              tail -n 60 "$f" >> ci-log-digest.txt
+              while IFS= read -r line; do
+                [ "$n" -ge 8 ] && break
+                line=$(printf '%s' "$line" | tr -d '\r' | cut -c1-280 | sed 's/%/%25/g')
+                echo "::error title=$(basename "$f")::$line"
+                n=$((n+1))
+              done < <(grep -E "Undefined symbols|error:|fatal error|Error [0-9]|FAILED|No such file|not found|permission denied" "$f" | tail -n 4)
             fi
           done
+          {
+            echo "run $GITHUB_RUN_ID sha $GITHUB_SHA"
+            echo "--- step failure summary ---"
+            grep -E "DONE|FAIL|error" ci-log-digest.txt | tail -40 || true
+            echo "--- reports ---"
+            for f in artifacts/*; do [ -f "$f" ] && { echo "== $f"; head -c 1500 "$f"; echo; }; done
+            echo "--- digest ---"
+            tail -c 170000 ci-log-digest.txt
+          } > "ci-run-$GITHUB_RUN_ID.txt"
+          ls -l "ci-run-$GITHUB_RUN_ID.txt"
+          git init -q ci-logs-push
+          cp "ci-run-$GITHUB_RUN_ID.txt" ci-logs-push/
+          cd ci-logs-push
+          git config user.email "ci-logs@localhost"
+          git config user.name "ci-logs"
+          git add .
+          git commit -q -m "ci logs run $GITHUB_RUN_ID ($GITHUB_SHA)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-logs
