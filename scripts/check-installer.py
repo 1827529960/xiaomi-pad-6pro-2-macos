@@ -4,13 +4,14 @@
 
   check-installer.py [--seed FOLDER] [--core UNIXNU]
 
-The partition table shared and given back; a system image downloaded, interrupted, continued and damaged; the data seed of every size; files
+A network, a proxy and the newest release found; the partition table shared and given back; a system image downloaded, interrupted, continued and damaged; the data seed of every size; files
 replaced in the payload. What the installer writes is then read by the kernel's own code (RootLayout.h, PersistOverlay.h).
 Needs clang++, mtools, dosfstools, python3-cryptography and liblzfse1; --seed is the folder make-installer-seed.py wrote."""
 import argparse
 import hashlib
 import hmac
 import http.server
+import json
 import os
 import random
 import struct
@@ -23,12 +24,13 @@ import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO / 'installer/tablet'))
+sys.path[:0] = [str(REPO / 'installer/tablet'), str(REPO / 'scripts')]
 import apple  # noqa: E402
 import disk   # noqa: E402
 import net  # noqa: E402
 import payload  # noqa: E402
 import seed   # noqa: E402
+import setup  # noqa: E402
 import system  # noqa: E402
 
 GIB, MIB, BLOCK = 1 << 30, 1 << 20, 4096
@@ -273,7 +275,7 @@ def systems(folder, core, seeds):
     storage.apply(storage.shared(16))
     start = storage.macos.first * BLOCK
     whole = folder / 'macos.img'      # the partition's own file: what /dev/sda36 is on the tablet
-    apple.RETRIES, seen = 3, []
+    apple.RETRIES, seen = 12, []      # with every third request cut short, three tries sometimes all are
 
     def open_system(**options):
         return system.System(whole, options.pop('pack', pack), lambda name, done, total: seen.append((name, done, total)),
@@ -415,6 +417,7 @@ def networks():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Answer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     net.PROBE = f'http://127.0.0.1:{server.server_port}/'
+    net.use_proxy('')      # this computer's own
 
     def why():
         try:
@@ -425,10 +428,89 @@ def networks():
     expect(why() is None, 'a network with the internet was refused')
     Answer.page = b'<html><title>Sign in</title></html>'
     expect(why() == 'page', 'a sign-in page was taken for the internet')
+    # A proxy looks the names up itself, and an address without its port is none.
+    Answer.page, net.PROBE = b'Success', 'http://nowhere.invalid/'
+    expect(why() == 'internet', 'a name that does not exist answered')
+    expect(not net.use_proxy('127.0.0.1') and not net.use_proxy('a proxy:80') and net.proxy() == '', 'this is no proxy')
+    expect(net.use_proxy(f' http://127.0.0.1:{server.server_port}/ ') and net.proxy() == f'127.0.0.1:{server.server_port}', 'this is a proxy')
+    expect(why() is None, 'the proxy was not asked')
     server.shutdown()
     server.server_close()
-    expect(why() == 'internet', 'a network without the internet was accepted')
-    print('PASS: a network is accepted only when Apple answers through it')
+    expect(why() == 'proxy', 'a proxy that is not there was accepted')
+    expect(net.use_proxy('') and net.proxy() == '' and why() == 'internet', 'a network without the internet was accepted')
+    print('PASS: a network is accepted only when Apple answers through it, or through the proxy')
+
+
+def releases(folder):
+    """The installer looks for the newest release: GitHub's interface, its website when that does not help, and the file in pieces."""
+    asked, image = [], os.urandom(3 << 20)
+
+    class GitHub(http.server.BaseHTTPRequestHandler):
+        broken, pieces = set(), 0
+
+        def do_GET(self):
+            name = self.path.strip('/')
+            asked.append(name)
+            place = f'http://127.0.0.1:{self.server.server_port}/'
+            files = {'api': json.dumps(dict(assets=[dict(name=n, url=place + 'asset-' + n) for n in ('installer.img', 'installer.json')])).encode(),
+                     'files-installer.json': b'{"version": "0.2.0"}', 'files-installer.img': image}
+            if name.partition('-')[0] in self.broken:
+                self.send_response(403)
+                self.end_headers()
+            elif name.startswith(('asset-', 'site-')):
+                if name.startswith('asset-') and self.headers['Accept'] != 'application/octet-stream':
+                    return self.send_error(400)
+                self.send_response(302)
+                self.send_header('Location', place + 'files-' + name.partition('-')[2])
+                self.end_headers()
+            else:
+                data, first = files[name], int((self.headers['Range'] or 'bytes=0-')[6:-1])
+                self.send_response(206 if first else 200)
+                self.send_header('Content-Length', str(len(data) - first))
+                self.end_headers()
+                self.wfile.write(data[first:first + (1 << 20)])      # and the connection ends
+
+        def log_message(self, *_):
+            pass
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), GitHub)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    place = f'http://127.0.0.1:{server.server_port}/'
+    setup.RELEASE, setup.LATEST = place + 'api', place + 'site-'
+
+    class Work:
+        def report(self, *_, **__):
+            pass
+
+    def fetched(path):
+        one = setup.Installer(None, None, None)
+        expect(one.web('installer.json', 99) == b'{"version": "0.2.0"}', 'the newest version was not found')
+        waited, apple.time.sleep = apple.time.sleep, lambda seconds: None
+        try:
+            apple.persistent(lambda: one.download('installer.img', path, len(image), Work()))
+            if path.name == 'again':      # the address it led to stops to hold
+                GitHub.broken = {'files'}
+                path.write_bytes(image[:99])
+                refused(lambda: one.download('installer.img', path, len(image), Work()), 'the old address held')
+                GitHub.broken = set()
+                apple.persistent(lambda: one.download('installer.img', path, len(image), Work()))
+        finally:
+            apple.time.sleep = waited
+        expect(path.read_bytes() == image, 'the download differs')
+        return ' '.join(asked), asked.clear()
+    first = 'api asset-installer.json files-installer.json asset-installer.img files-installer.img files-installer.img files-installer.img'
+    got = fetched(folder / 'release')[0]
+    expect(got == first, f'asked for {got}')
+    got = fetched(folder / 'again')[0]
+    expect(got == first + ' files-installer.img asset-installer.img files-installer.img files-installer.img files-installer.img', f'asked for {got}')
+    for broken in ('api', 'asset'):
+        GitHub.broken = {broken}
+        got = fetched(folder / broken)[0]
+        expect(got.count('site-') == 2 and got.count('files-installer.img') == 3, f'asked for {got}')
+    GitHub.broken = {'api', 'site'}
+    refused(lambda: setup.Installer(None, None, None).web('installer.json', 99), 'nothing answered, and nobody noticed')
+    server.shutdown()
+    server.server_close()
+    print("PASS: the newest release is found by GitHub's interface or its website and fetched in pieces")
 
 
 def main():
@@ -439,6 +521,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='check-installer-') as folder:
         folder = Path(folder)
         networks()
+        releases(folder)
         partitions(folder)
         volumes(folder)
         systems(folder, args.core, args.seed)

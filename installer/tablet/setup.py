@@ -9,6 +9,7 @@ something: the boot partition is last, and macOS has no manifest until all of it
 import argparse
 import ctypes
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -20,7 +21,6 @@ import threading
 import time
 import traceback
 import urllib.error
-import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -35,6 +35,9 @@ import start_image  # noqa: E402
 import system  # noqa: E402
 from disk import GIB, Refused, need  # noqa: E402
 
+# The newest release, by GitHub's interface and by its website. From some networks in China the website answers only now and then, while the
+# interface and the server that holds the files always do; the interface answers 60 questions an hour from one address.
+RELEASE = 'https://api.github.com/repos/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest'
 LATEST = 'https://github.com/fangjiejiee/xiaomi-pad-6pro-2-macos/releases/latest/download/'
 LEAST_MACOS = 24          # GiB for the user's data
 WIPE = 16 << 20
@@ -256,6 +259,7 @@ class Installer:
     def __init__(self, ui, tablet, pack):
         self.ui, self.tablet, self.pack, self.wifi = ui, tablet, pack, None
         self.online = False
+        self.files, self.places = {}, {}      # of the newest release: name -> address, and where that led
 
     # ---- pages
 
@@ -332,7 +336,7 @@ class Installer:
             pass
         why = {'radio': '无线网卡没有准备好。重新启动平板再试一次。', 'scan': '搜索没有成功，再试一次。', 'password': '密码不对，或者路由器拒绝了连接。',
                'timeout': '连不上这个网络。离路由器近一点再试。', 'address': '连上了，但是路由器没有分配地址。', 'internet': '连上了，但是这个网络不能上网。换一个网络。',
-               'page': '这个网络要先在网页上登录，安装程序里没有浏览器。换一个网络，或者用手机热点。'}
+               'page': '这个网络要先在网页上登录，安装程序里没有浏览器。换一个网络，或者用手机热点。', 'proxy': '连不上填的 HTTP 代理，检查一下地址和端口。'}
         error = ''
         while True:
             try:
@@ -355,9 +359,12 @@ class Installer:
                 continue
             items = [dict(id=str(number), title=one['name'], bars=one['bars'], text='需要密码' if one['secure'] else '') for number, one in enumerate(found)]
             choice = self.ui.choose('连接 Wi-Fi', error or ('点一个网络。' if items else '附近没有搜到网络。'),
-                                    [*items, dict(id='again', title='重新搜索')], small=True, back=True)
+                                    [*items, dict(id='again', title='重新搜索'), dict(id='proxy', title='HTTP 代理（可选）', text=net.proxy())], small=True, back=True)
             error = ''
             if choice == 'again':
+                continue
+            if choice == 'proxy':
+                self.proxy()
                 continue
             one = found[int(choice)]
             try:
@@ -373,6 +380,14 @@ class Installer:
             except (net.Failed, OSError) as problem:
                 print('Wi-Fi:', getattr(problem, 'why', type(problem).__name__), flush=True)
                 error = why.get(getattr(problem, 'why', ''), why['timeout'])
+
+    def proxy(self):
+        text = '填 主机:端口，比如 192.168.1.10:7890。留空就是不用代理。'
+        try:
+            while not net.use_proxy(self.ui.ask('type', title='HTTP 代理', text=text, button='确定', value=net.proxy(), back=True)['text']):
+                text = '写法不对，要写成 主机:端口，比如 192.168.1.10:7890。'
+        except Back:
+            pass
 
     def stop(self):
         """The button on the page of a download: begin again at the first page, without the Wi-Fi. For the storage it is like switching the
@@ -605,19 +620,28 @@ class Installer:
 
     def newer(self):
         self.network()
-        self.ui.show('list', title='正在检查更新…', text='', items=[])
         have = self.tablet.present.about.get('version') or '0'
-        try:
-            info = json.loads(self.web('installer.json', 1 << 16))
-            version, size, digest = info['version'], int(info['size']), info['sha256']
-            newer = number_of(version) > number_of(have)
-        except urllib.error.HTTPError:
-            self.message('没有找到新版本', '项目的发布页现在打不开，或者还没有发布过。', back=True)
-            return
-        except (OSError, ValueError, KeyError) as error:
-            print('update:', type(error).__name__, error, flush=True)
-            self.message('检查更新没有成功', '连不上 GitHub。换个网络再试。也可以在电脑上下载新的 installer.img，用 fastboot 启动它来更新。', back=True)
-            return
+        while True:
+            self.ui.show('list', title='正在检查更新…', text='', items=[])
+            try:
+                info = json.loads(self.web('installer.json', 1 << 16))
+                version, size, digest = info['version'], int(info['size']), info['sha256']
+                newer = number_of(version) > number_of(have)
+                break
+            except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+                print('update:', type(error).__name__, error, flush=True)
+                if isinstance(error, urllib.error.HTTPError) and error.code == 404:
+                    self.message('没有找到新版本', '项目的发布页现在打不开，或者还没有发布过。', back=True)
+                    return
+            choice = self.ui.choose('检查更新没有成功', '连不上 GitHub。换个网络，或者填一个 HTTP 代理再试。\n也可以在电脑上下载新的 installer.img，用 fastboot 启动它来更新。',
+                                    [dict(id='again', kind='main', title='再试一次'), dict(id='network', title='换一个网络'),
+                                     dict(id='proxy', title='填写 HTTP 代理', text=net.proxy())], back=True)
+            if choice == 'proxy':
+                self.proxy()
+            elif choice == 'network':
+                if self.wifi:
+                    self.wifi.leave()
+                self.network(always=True)
         if not newer:
             self.message('已经是最新版本', f'现在是 {have}。', back=True)
             return
@@ -630,14 +654,37 @@ class Installer:
             need(hashlib.file_digest(file, 'sha256').hexdigest() == digest, 'the download is damaged')
         self.run(path)
 
+    def open(self, name, **headers):
+        """A file of the newest release."""
+        for _ in range(2):      # now and then a connection does not come about
+            try:
+                if not self.files:
+                    with net.fetch(RELEASE) as reply:
+                        self.files = {one['name']: one['url'] for one in json.load(reply)['assets']}
+                return net.fetch(self.files[name], Accept='application/octet-stream', **headers)
+            except (OSError, http.client.HTTPException, ValueError, KeyError) as error:
+                print("GitHub's interface:", type(error).__name__, error, flush=True)
+                if isinstance(error, (urllib.error.HTTPError, ValueError, KeyError)):
+                    break
+        return net.fetch(LATEST + name, **headers)
+
     def web(self, name, most):
-        with urllib.request.urlopen(LATEST + name, timeout=30) as reply:
+        self.files = {}      # a release that came out since is seen
+        with self.open(name) as reply:
             return reply.read(most)
 
     def download(self, name, path, size, work):
         have = path.stat().st_size if path.exists() else 0
-        request = urllib.request.Request(LATEST + name, headers={'Range': f'bytes={have}-'} if have else {})
-        with urllib.request.urlopen(request, timeout=30) as reply, open(path, 'ab' if reply.status == 206 else 'wb') as out:
+        part, place = {'Range': f'bytes={have}-'} if have else {}, self.places.get(name)
+        try:
+            reply = net.fetch(place, Accept='application/octet-stream', **part) if place else self.open(name, **part)
+        except urllib.error.HTTPError as error:
+            if place:      # where the file's address led holds for less than an hour
+                del self.places[name]
+                raise OSError('that address of the file does not hold any more') from error
+            raise
+        self.places[name] = reply.geturl()
+        with reply, open(path, 'ab' if reply.status == 206 else 'wb') as out:
             while data := reply.read(1 << 18):
                 out.write(data)
                 work.report(out.tell(), size, unit='bytes')

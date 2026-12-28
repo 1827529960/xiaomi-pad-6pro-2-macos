@@ -85,7 +85,9 @@ def finger():
             event((3, 0x39, -1), (1, 330, 0))
 import apple, setup, net
 apple.official = lambda url: url
-if os.path.exists('/latest'): setup.LATEST = open('/latest').read()
+if os.path.exists('/latest'):
+    setup.LATEST = open('/latest').read()
+    setup.RELEASE = setup.LATEST + 'release'
 archive = apple.Archive.__init__
 apple.Archive.__init__ = lambda self, stream, total, key=None, workers=4: archive(self, stream, total, bytes(range(32)), workers)
 net.reach = lambda: None
@@ -480,6 +482,8 @@ def from_start_page(args, work, more, asked=False):
     subprocess.run(['ld.lld', '-Ttext=0x40200000', 'loader.o', '-o', 'loader.elf'], cwd=work, check=True)
     files = [('staged', 0xa8000000), ('given.rd', 0xb6000000), ('given.dtb', 0xb7c00000)]
     for i, window in enumerate(stages.arbiter(0, 1)):
+        if window is None:
+            continue
         (work / f'spmi{i}').write_bytes(window)
         files.append((f'spmi{i}', stages.MODEL + i * 0x100000))
     arguments = ['-kernel', str(work / 'loader.elf')]
@@ -511,7 +515,9 @@ def online(args, work, other=True):
     head = bytearray(page)
     struct.pack_into('<I', head, 16, len(both))
     newer = b''.join(part + bytes(-len(part) % 4096) for part in (bytes(head), kernel, both, dtb))
-    Server.files = {'installer.img': newer, 'installer.json': json.dumps(dict(version=version, size=len(newer), sha256=hashlib.sha256(newer).hexdigest(), changes='测试')).encode()}
+    # GitHub's interface; once it only says that it was asked too often, and the website has to do.
+    release = dict(message='rate limit') if other else dict(assets=[dict(name=n, url=place + n) for n in ('installer.img', 'installer.json')])
+    Server.files = {'release': json.dumps(release).encode(), 'installer.img': newer, 'installer.json': json.dumps(dict(version=version, size=len(newer), sha256=hashlib.sha256(newer).hexdigest(), changes='测试')).encode()}
     tablet = from_start_page(args, work, {'latest': place.encode()}, not other)
     try:
         if other:

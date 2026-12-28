@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 # Adapted from https://github.com/yzddmr6/onepluspad-2pro-macos, boot/installer/erhai-net.
-"""Wi-Fi of the installer through wpa_supplicant's control socket. Names and passwords stay in this program's memory and in wpa_supplicant's."""
+"""Wi-Fi of the installer through wpa_supplicant's control socket. Names and passwords stay in this program's memory and in wpa_supplicant's.
+Also an HTTP proxy for everything that is downloaded, if the user names one."""
 import email.utils
 import http.client
 import os
@@ -16,7 +17,7 @@ CONTROL, CONFIG, NAMES = Path('/run/wpa_supplicant'), Path('/run/wpa_supplicant.
 
 
 class Failed(Exception):
-    """`why` is one of: radio, scan, password, timeout, address, internet, page."""
+    """`why` is one of: radio, scan, password, timeout, address, internet, page, proxy."""
 
     def __init__(self, why):
         super().__init__(why)
@@ -146,8 +147,8 @@ def lease(name):
     if subprocess.run(['udhcpc', '-i', name, '-n', '-q', '-f', '-t', '8', '-T', '3', '-s', '/etc/udhcpc.script'],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
         raise Failed('address')
-    if not re.search(r'^nameserver\s', NAMES.read_text() if NAMES.is_file() else '', re.M):
-        raise Failed('internet')
+    if not proxy() and not re.search(r'^nameserver\s', NAMES.read_text() if NAMES.is_file() else '', re.M):
+        raise Failed('internet')      # a proxy looks the names up itself
     reach()
 
 
@@ -164,16 +165,50 @@ def cable():
     return False
 
 
+def proxy():
+    return os.environ.get('https_proxy', '').removeprefix('http://')
+
+
+def use_proxy(text):
+    """'host:port', or nothing for none; whether it was one of these. The environment is where urllib looks, and a newer installer that
+    goes on from this one gets it with the rest."""
+    given = re.fullmatch(r'(?:http://)?([A-Za-z0-9.-]+:[0-9]{1,5})/?', text.strip())
+    if text.strip() and not given:
+        return False
+    for name in ('http_proxy', 'https_proxy'):
+        os.environ.pop(name, None)
+        if given:
+            os.environ[name] = 'http://' + given[1]
+    return True
+
+
+class _Connection(http.client.HTTPSConnection):
+    """An address that does not answer gets five seconds, not the whole time of the request: a name often has several, and another one does."""
+    def connect(self):
+        whole, self.timeout = self.timeout, 5
+        super().connect()
+        self.sock.settimeout(whole)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(_Connection, request)
+
+
+def fetch(url, **headers):
+    return urllib.request.build_opener(_Https()).open(urllib.request.Request(url, headers=headers), timeout=20)
+
+
 def reach():
     """Whether Apple answers through this network: one that wants a sign-in on a web page answers in its place. The same answer has the
     date, which TLS needs and the tablet's clock, counting from its own zero, does not know. Everything that is downloaded is still checked
     by TLS and by its checksum."""
     try:
-        with urllib.request.urlopen(PROBE, timeout=10) as reply:
+        with urllib.request.build_opener().open(PROBE, timeout=10) as reply:
             text, date, age = reply.read(4096), reply.headers['Date'], reply.headers.get('Age', 0)
     except (OSError, http.client.HTTPException) as error:
         print('no answer from the internet:', type(error).__name__, flush=True)
-        raise Failed('internet') from error
+        raise Failed('proxy' if proxy() else 'internet') from error
     if b'Success' not in text:
         raise Failed('page')
     try:

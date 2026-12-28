@@ -2,7 +2,7 @@
 /* The installer's pages. What they say and what follows comes from installer/tablet/setup.py, one JSON object per line:
  *   {"page":"list","title","text","note","status","back":true,"items":[{"id","title","text","kind":"main|danger|plain","bars":0-4,"lock":true}]}
  *   {"page":"share","title","text","button","total","value","least","most","taken"}     how Android and macOS share the storage, in GB
- *   {"page":"type","title","text","button","least"}                                     a password
+ *   {"page":"type","title","text","button","least","value"}                             a password, or an address
  *   {"page":"work","title","text","percent","steps":[...],"step":n,"stop":true}         what is being done
  * The answer is one line: {"id":...}, {"value":...}, {"text":...}, {"id":"back"} or {"id":"stop"}. */
 #include <stdio.h>
@@ -321,6 +321,7 @@ static void type_page(const cJSON *j)
     lv_obj_set_style_border_color(input, ACCENT, LV_PART_CURSOR | LV_STATE_FOCUSED);
     lv_textarea_set_one_line(input, true);
     lv_textarea_set_max_length(input, 63);
+    lv_textarea_set_text(input, str(j, "value"));
     lv_obj_add_state(input, LV_STATE_FOCUSED);
     go = button(row, str(j, "button"));
     lv_obj_align(go, LV_ALIGN_TOP_RIGHT, 0, 0);
@@ -341,11 +342,11 @@ static void type_page(const cJSON *j)
     static const char *const low[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
                                       "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
                                       "ABC", "a", "s", "d", "f", "g", "h", "j", "k", "l", "\n",
-                                      "1#", "z", "x", "c", "v", "b", "n", "m", ",", ".", "\n", "-", "_", " ", "@", "/", ""};
+                                      "1#", "z", "x", "c", "v", "b", "n", "m", ",", ".", "\n", "-", "_", " ", "@", ":", ""};
     static const char *const up[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
                                      "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
                                      "abc", "A", "S", "D", "F", "G", "H", "J", "K", "L", "\n",
-                                     "1#", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "\n", "-", "_", " ", "@", "/", ""};
+                                     "1#", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "\n", "-", "_", " ", "@", ":", ""};
     static const char *const other[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
                                         "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
                                         "abc", "-", "_", "=", "+", "[", "]", "{", "}", "|", "\n",
