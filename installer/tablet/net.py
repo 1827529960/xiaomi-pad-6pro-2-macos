@@ -93,6 +93,19 @@ class Wifi:
         status = self.status()
         return readable(status.get('ssid', '')) if status.get('wpa_state') == 'COMPLETED' and status.get('ip_address') else None
 
+    def heard(self):
+        """Every access point of the last scans. An answer ends at 4096 bytes, about 90 of them, so SCAN_RESULTS leaves out the rest without a
+        word (a block of flats has 150); BSS goes on from any number. A last entry without the line behind it is cut off."""
+        first = 0
+        while True:
+            reply = self.request(f'BSS RANGE={first}- MASK=0x21881')      # id, level, flags, ssid, and a line between two
+            entries = [dict(line.split('=', 1) for line in entry.splitlines() if '=' in line)
+                       for entry in re.split(r'^(?:====|####)$', reply, flags=re.M)[:-1]]
+            if not entries:
+                return
+            yield from entries
+            first = int(entries[-1]['id']) + 1
+
     def scan(self):
         """[{name, bars 0-4, secure}], the strongest first."""
         if self.request('SCAN') not in ('OK', 'FAIL-BUSY'):
@@ -101,14 +114,11 @@ class Wifi:
         while time.monotonic() < end and not self.event(2).startswith('CTRL-EVENT-SCAN-RESULTS'):
             pass
         best = {}
-        for line in self.request('SCAN_RESULTS').splitlines()[1:]:
-            fields = line.split('\t')
-            if len(fields) < 5 or not fields[4].strip('\0 '):
-                continue
-            name, level = readable(fields[4]), int(fields[2])
+        for one in self.heard():
+            name, level = readable(one.get('ssid', '')), int(one['level'])
             if not name.strip('\0 ') or (name in best and level <= best[name][0]):
                 continue
-            best[name] = (level, any(word in fields[3] for word in ('WPA', 'WEP', 'SAE', 'RSN')))
+            best[name] = (level, any(word in one['flags'] for word in ('WPA', 'WEP', 'SAE', 'RSN')))
         return [dict(name=name, bars=sum(level > limit for limit in (-90, -80, -70, -60)), secure=secure)
                 for name, (level, secure) in sorted(best.items(), key=lambda item: -item[1][0])]
 

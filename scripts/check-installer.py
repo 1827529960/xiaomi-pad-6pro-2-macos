@@ -14,6 +14,7 @@ import http.server
 import json
 import os
 import random
+import socket
 import struct
 import subprocess
 import sys
@@ -441,6 +442,51 @@ def networks():
     print('PASS: a network is accepted only when Apple answers through it, or through the proxy')
 
 
+def crowded():
+    """A supplicant as in a block of flats: 300 access points, answers that end at 4096 bytes as its own do, a scan event among them."""
+    points = [dict(id=3 * n + 5, level=-40 - n % 50, flags='[WPA2-PSK-CCMP][ESS]' if n % 3 else '[ESS]',
+                   ssid=('' if n % 20 == 19 else f'flat {n // 2}' if n % 7 else f'\\xe5\\xae\\xb6 {n // 2} = "x"')) for n in range(300)]
+
+    def answer(command):
+        if command == 'SCAN':
+            return 'OK'
+        if command.startswith('BSS RANGE='):
+            expect(command.endswith('- MASK=0x21881'), command)
+            first, text = int(command[10:].split('-')[0]), ''
+            for one in points:
+                if one['id'] >= first:
+                    entry = ''.join(f'{key}={value}\n' for key, value in one.items()) + ('####\n' if one is points[-1] else '====\n')
+                    if len(text) + len(entry) >= 4096:
+                        break
+                    text += entry
+            return text
+        return 'FAIL'
+
+    theirs, ours = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+    asked = []
+
+    def serve():
+        while command := theirs.recv(4096).decode():
+            asked.append(command)
+            theirs.send(answer(command).encode())
+            if command == 'SCAN':
+                theirs.send(b'<3>CTRL-EVENT-SCAN-RESULTS ')
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    wifi = net.Wifi.__new__(net.Wifi)
+    wifi.socket = ours
+    found = wifi.scan()
+    names = {net.readable(one['ssid']) for one in points if one['ssid']}
+    expect(len(asked) > 4, 'the list was not longer than one answer')
+    expect({one['name'] for one in found} == names and len(found) == len(names), f'{len(found)} of {len(names)} networks')
+    expect(found[0]['bars'] == 4 and all(a['bars'] >= b['bars'] for a, b in zip(found, found[1:])), 'the strongest are not first')
+    expect({one['secure'] for one in found} == {True, False}, 'open and closed networks look the same')
+    points.clear()
+    expect(wifi.scan() == [], 'networks out of nowhere')
+    theirs.close(), ours.close()
+    print('PASS: all networks of a crowded place are found, also those behind the end of one answer')
+
+
 def releases(folder):
     """The installer looks for the newest release: GitHub's interface, its website when that does not help, and the file in pieces."""
     asked, image = [], os.urandom(3 << 20)
@@ -521,6 +567,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='check-installer-') as folder:
         folder = Path(folder)
         networks()
+        crowded()
         releases(folder)
         partitions(folder)
         volumes(folder)
