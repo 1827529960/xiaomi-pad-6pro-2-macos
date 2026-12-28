@@ -39,7 +39,8 @@ findings = ["board.toml gains four more signed-text fixups for MenuBarAgent (dis
   "board.toml names the build of wpa_supplicant for macOS 27 (wifi_tool, wifi_target, wifi_bin_prefix), which joins networks in user space over the kernel control socket org.unixnu.wifi.control.",
   "patches/unixnu/0009-session-restorer-no-apps.patch keeps the core's unixnu-session-restorer from opening the last six applications after every login; it still repairs the trackpad gestures' settings.",
   "The core commit stands in two workflows, macos-lab.yml (core_ref) and porting-record.yml: change both together.",
-]
+
+  "CI: macos-lab.yml builds on push to feat/gap-drivers, falls back to core_ref 733ec93 / 16k on push inputs, emits up to 8 error annotations and a ci-logs branch log digest on failure, and cancels superseded push builds."]
 completion = ["board.toml, defconfigs, patches and local helpers resolve through defconfig, fetch and status."]
 limits = ["One tablet only: 12 GB, 256 GB, CSOT panel. No other memory size, capacity or panel has been started, and the 4 KiB CPU configuration has not been on a tablet."]
 next_action = ["Install with installer.img on the tablet and start from its boot partition; until then every start was from RAM."]
