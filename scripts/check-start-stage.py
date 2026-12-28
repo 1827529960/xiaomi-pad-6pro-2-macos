@@ -163,6 +163,9 @@ def main():
         full = start_image.make(stage, mac, droid, setup, {'version': 'test'})
         if start_image.android_boot(full) != droid:
             raise SystemExit("Android's boot image does not come back as it was")
+        line = start_image.read(start_image.make(stage, mac, None, boot_image(gzip.compress(linux, mtime=0), b'INSTALLRD', 2, (work / 'linux.dtb').read_bytes())))['cmdline']
+        if line != 'old':
+            raise SystemExit(f"an installer whose command line is in its device tree starts with '{line}'")
         head, _, first, *_ = start_image.boot_parts(full)
         if first != b"Android's first program" * 999 or head[12:44] != droid[12:44]:
             raise SystemExit("the bootloader does not get Android's ramdisk and versions from the new image")

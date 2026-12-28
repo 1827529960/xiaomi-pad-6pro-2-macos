@@ -45,6 +45,12 @@ usb &
 
 i=0
 until [ -e /dev/fb0 ] || [ $i -ge 60 ]; do i=$((i+1)); sleep 0.25; done
+# After the start page the panel stays black when Linux starts it for the first time, though its picture is sent without an error, and
+# shows it when it is turned off and on again (reports/installer-runs.md). The touch driver begins with the panel: it finishes first.
+sleep 1
+echo 4 >/sys/class/graphics/fb0/blank
+sleep 2
+echo 0 >/sys/class/graphics/fb0/blank
 while :; do
     python3 -B -u /opt/installer/installer/tablet/setup.py >>/run/installer.log 2>&1
     sleep 2

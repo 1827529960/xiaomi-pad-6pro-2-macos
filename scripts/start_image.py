@@ -137,6 +137,17 @@ def tree_with_room(dtb):
     return tree + bytes(total - len(tree))
 
 
+def tree_line(dtb):
+    """The command line in a device tree."""
+    structure, strings, size = (struct.unpack_from('>I', dtb, at)[0] for at in (8, 12, 36))
+    name = dtb.find(b'\0bootargs\0', strings) + 1 - strings
+    for at in range(structure, structure + size, 4):
+        token, count, of = struct.unpack_from('>III', dtb, at)
+        if token == 3 and of == name:
+            return dtb[at + 12:at + 12 + count].split(b'\0')[0].decode()
+    return ''
+
+
 def macos_kernel(image):
     """The unpacked kernel of an image that starts macOS (BootShim, the firmware, its payload), the device tree behind it, page 0."""
     page, kernel, _, _, _ = boot_parts(image)
@@ -214,6 +225,7 @@ def make(stage, macos, android=None, installer=None, about=None, level=6):
         image = gunzip(kernel)[0] if kernel[:2] == b'\x1f\x8b' else kernel
         if not is_image(image) or not ramdisk or not dtb:
             raise Bad('not an installer image')
+        line = line or tree_line(dtb)   # installer.img has its line there
         unpacked = len(image)
         add('linux', gzip.compress(image, 9, mtime=0))
         add('initrd', ramdisk)

@@ -161,7 +161,7 @@ def archive_of(plain, key, segment, per, kind=b'e'):
 
 
 class Apple(http.server.BaseHTTPRequestHandler):
-    """Sends ranges of `image`; every so many requests it drops the connection in the middle, and after `limit` bytes it is gone."""
+    """Sends ranges of `image`; every so many requests it drops the connection in the middle, and nobody answers for what lies behind `limit`."""
     image, sent, limit, drops, count = b'', 0, None, 0, 0
 
     def do_GET(self):
@@ -169,7 +169,7 @@ class Apple(http.server.BaseHTTPRequestHandler):
         first, last = (int(x) for x in self.headers['Range'].removeprefix('bytes=').split('-'))
         data = cls.image[first:last + 1]
         cls.count += 1
-        if cls.limit is not None and cls.sent > cls.limit:
+        if cls.limit is not None and first > cls.limit:
             self.send_error(404)
             return
         self.send_response(206)
@@ -294,7 +294,7 @@ def systems(folder, core, seeds):
     Apple.limit, Apple.sent, seen[:] = None, 0, []
     one = open_system()
     one.write()
-    expect(Apple.sent < len(Apple.image) - before['window']['at'] + 3 * MIB, 'the download did not go on where it stopped')
+    expect(0 < Apple.sent < len(Apple.image) - before['window']['at'] + 3 * MIB, 'the download did not go on where it stopped')
     downloads = [done for name, done, _ in seen if name == 'download']
     expect(downloads == sorted(downloads) and downloads[-1] == sum(w['source']['size'] for w in pack['windows']), 'the progress is wrong')
     one.check()
