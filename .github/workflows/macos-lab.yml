@@ -24,6 +24,10 @@ on:
         description: Optional synthetic 8-hex-digit platform seed (default 00000001; never a physical device ID)
         type: string
         default: ""
+  # Driver development branches build on every push; the inputs above are empty there and the steps fall back to 16k / core_ref default.
+  push:
+    branches:
+      - feat/gap-drivers
 
 permissions:
   contents: read
@@ -55,7 +59,7 @@ jobs:
       - name: Resolve build target
         id: refs
         env:
-          INPUT_CORE_REF: ${{ inputs.core_ref }}
+          INPUT_CORE_REF: ${{ inputs.core_ref || '733ec93c4b6e41e9b08eef71c7062a9f4758418f' }}
         run: |
           resolve_ref() {
             local repo="$1" override="$2"
@@ -167,7 +171,7 @@ jobs:
         env:
           UNIXNU_PAGE_SIZE: ${{ inputs.page_size == '4k' && '4096' || '16384' }}
         run: |
-          python3 ../device/scripts/prepare-macos-install.py --page-size "${{ inputs.page_size }}"
+          python3 ../device/scripts/prepare-macos-install.py --page-size "${{ inputs.page_size || '16k' }}"
 
       - name: Build images
         working-directory: device
@@ -176,7 +180,7 @@ jobs:
           UNIXNU_PAGE_SIZE: ${{ inputs.page_size == '4k' && '4096' || '16384' }}
         run: |
           chmod +x scripts/package.sh
-          scripts/package.sh --os macos --page-size "${{ inputs.page_size }}" \
+          scripts/package.sh --os macos --page-size "${{ inputs.page_size || '16k' }}" \
             --gpu-backend m2v --uefi ../uefi-sheng
 
       - name: Build root storage
