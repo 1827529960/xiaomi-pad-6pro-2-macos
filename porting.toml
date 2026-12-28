@@ -23,6 +23,7 @@ configuration = [
   "gpu_backend = m2v is the fallback; TurnipMetal, packed beside it, draws with gpu-turnip=1, which scripts/build-mac.sh sets. Official NativeMetal targets Adreno 740/750.",
   "product-soc-name = Snapdragon 8+ Gen 1 under adt.product.string names the chip for machdep.cpu.brand_string and macOS's About page (as UniXNU-sheng 58f8ebb); shown there since start 11.",
   "ADT uses chip_id 6050, K114cAP, a 6 GiB owned high-memory window for the 12 GB unit and unique_chip_id = required (each tablet its own number).",
+  "macos-lab.yml also builds on every push to feat/gap-drivers (push events fall back to core_ref 733ec93 and page size 16k); on failure it emits up to 8 error annotations and force-pushes a trimmed log digest (ci-run-<id>.txt) to the ci-logs branch so a build can be debugged without a signed-in session; superseded push builds are cancelled.",
 ]
 procedure = [
   "From a UniXNU main checkout: ./unixnu defconfig liuqin_macos_defconfig -D ../UniXNU-liuqin --os macos-27.",
