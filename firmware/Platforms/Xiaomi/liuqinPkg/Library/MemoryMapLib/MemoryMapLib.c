@@ -58,7 +58,11 @@ gMemoryDescriptor[] = {
   // High DRAM Regions (12GB Xiaomi Pad 6 Pro full high bank 0x800000000..0xA80000000 = 10.00 GiB): the kernel's window is this whole
   // bank, with what is reserved in it as an excluded range. Android's System RAM ends at 0x8398FFFFF here and begins again at
   // 0x840000000, but for 30 MiB at 0x839F00000 that stay with the reserved part.
-  {"DRAM High Low",       0x800000000, 0x39800000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  // The bootloader of HyperOS 3 (OS3.0.7.0.VMYCNXM) keeps 6 MiB more, 0x837500000..0x837B00000: it leaves them out of the memory node, and
+  // DarwinBoot cleans the cache over all of the window that is not reserved here, right before it enters the kernel.
+  {"DRAM High Low",       0x800000000, 0x37400000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
+  {"HYP Reserved OS3",    0x837400000, 0x00800000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
+  {"DRAM High Middle",    0x837C00000, 0x01C00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
   {"HYP Reserved",        0x839800000, 0x06800000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
   {"DRAM High Outside",   0x840000000, 0xA7E00000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Conv,       WRITE_BACK_XN},
   {"Window Split Guard",  0x8E7E00000, 0x00200000,  AddMem,    SYS_MEM,      SYS_MEM_CAP,       Reserv,     WRITE_BACK_XN},
