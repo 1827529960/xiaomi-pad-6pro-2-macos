@@ -407,6 +407,20 @@ static bool pong_eapol_to_ethernet(struct sk_buff *skb)
     (gen / 'wmi.c').unlink()
     (gen / 'wmi.c').write_text(wmi_src)
 
+    # The channels of the country the tablet is in, as the firmware gives them for it, not only those that the country in the chip's
+    # calibration has too: that one ends at channel 11, so 12 and 13 were never scanned in China. ath12k does the same.
+    reg_src = (source / 'reg.c').read_text()
+    reg_old = """	if (ab->default_regd[pdev_idx] &&
+	    !ath11k_reg_is_world_alpha((char *)
+		ab->default_regd[pdev_idx]->alpha2) &&
+	    !ath11k_reg_is_world_alpha((char *)reg_info->alpha2))
+		intersect = true;
+"""
+    if reg_src.count(reg_old) != 1:
+        raise RuntimeError(f'ath11k reg.c country marker differs (count={reg_src.count(reg_old)})')
+    (gen / 'reg.c').unlink()
+    (gen / 'reg.c').write_text(reg_src.replace(reg_old, ''))
+
     # Hooks into the sources as prepared above, and what they call: AWDL, the peer-to-peer link of AirDrop (*.inc), then the radio's
     # restart after its firmware died (PongRecovery.c).
     additions = [device / 'drivers/LiuqinWifi/ath11k' / name for name in ('awdl', 'recovery')]
