@@ -1,0 +1,520 @@
+run 52257204457 sha 1d465721856f330895a49fd89d60d7561d8f0826
+--- step failure summary ---
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNUStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/AutoGen.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNURamDiskDxeStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/AutoGen.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNUStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/./UniXNU.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU/UniXNU.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNURamDiskDxeStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/./UniXNURamDiskDxe.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=HelloPayloadStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/AutoGen.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=HelloPayloadStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/./HelloPayload.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload/HelloPayload.c
+ 1078 |         error = ksyn_wqfind(cv, cgen, cugen, csgen, flags, (KSYN_WQTYPE_CVAR | KSYN_WQTYPE_INDROP), &kwq);
+ 1202 |         error = ksyn_wqfind(cv, cgen, cvugen, csgen, flags, KSYN_WQTYPE_CVAR | KSYN_WQTYPE_INWAIT, &ckwq);
+ 1381 |         error = ksyn_wqfind(cv, cvgen, cvugen, mutex ? 0 : cvsgen, flags, wqtype,
+ 1450 |         error = ksyn_wait(kwq, kqi, lgenval, SEQFIT, 0, 0, tc, block_hint);
+  157 | #define kIOReturnIOError         iokit_common_err(0x2ca) // General I/O error
+  141 | #define kIOReturnError           iokit_common_err(0x2bc) // general error
+  157 | #define kIOReturnIOError         iokit_common_err(0x2ca) // General I/O error
+  141 | #define kIOReturnError           iokit_common_err(0x2bc) // general error
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+--- reports ---
+== artifacts/build-reports.tar
+logs/                                                                                               000755  000765  000024  00000000000 15314424615 012503  5                                                                                                    ustar 00runner                          staff                           000000  000000                                                                                                                                                                         logs/archive-11-build-liuqin-adreno-kits.log                                                        000644  000765  000024  00000000612 15314423416 021655  0                                                                                                    ustar 00runner                          staff                           000000  000000                                                                                                                                                                         ranlib: warning: static library will have mixture of arm64e ABIs
+Patched NativeAdrenoIrq.cpp kEnable for SM8475 Adreno 730 (dropped bit 29 IrqBitFuse)
+Patched NativeAdrenoGpuContext.h with NativeAdrenoGpuContextBringupStreams
+Patched NativeAdrenoGpuContext.cpp with bringUpStreams() (up to 8 SMMU streams)
+PASS: built liuqin SM8475 Adreno 730 archive (57 objects, all required symbols present)
+                                                                                  
+== artifacts/kernel-kernel.json
+{
+  "format": "MH_FILESET",
+  "inputs": {
+    "kernelcache_sha256": "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9",
+    "native_sha256": "206d1c73baf089b640583e5b732aaf57b0ce6ec806ef17d8aa0e2b7fe2430621",
+    "entry": "com.apple.kernel"
+  },
+  "matcher_version": 8,
+  "matcher_signature": "72fd44ef03cc07dc3b50caad33ffb9bc42997fa88cc906e64191ad47574f1911",
+  "reference_sha256": null,
+  "closure": [
+    "com.apple.AppleFSCompression.AppleFSCompressionTypeDataless",
+    "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+    "com.apple.AppleSystemPolicy",
+    "com.apple.UVCService",
+    "com.apple.driver.AppleARMPlatform",
+    "com.apple.driver.AppleARMWatchdogTimer",
+    "com.apple.driver.AppleAudioClockLibs",
+    "com.apple.driver.AppleCredentialManager",
+    "com.apple.driver.AppleDiskImages2",
+    "com.apple.driver.AppleEffaceableStorage",
+    "com.apple.driver.AppleFDEKeyStore",
+    "com.apple.driver.AppleHIDKeyboard",
+    "com.apple.driver.AppleIISController",
+    "com.apple.driver.AppleInputDeviceSupport",
+    "com.apple.driver.AppleM2ScalerCSCDriver",
+    "com.apple.driver.AppleMobileFileIntegrity",
+    "com.apple.driver.AppleMultitouchDriver",
+    "com.apple.driver.ApplePMGR",
+    "com.apple.driver.AppleTopCaseDriverV2",
+    "com.apple.driver.AppleTopCaseHIDEventDriver",
+    "com.apple.driver.AppleUSBDeviceMux",
+    "com.apple.driver.AppleUSBHostMergeProperties",
+    "com.apple.driver.AppleUSBXDCI",
+    "com.apple.driver.DiskImages",
+    "com.a
+== artifacts/payload-payload.json
+{
+  "kernel_sha256": "4f59373d14f7e4bff62b6728366a672cd2a2cf2db0191eba97d415534a5d88dc",
+  "payload_kernel_sha256": "4bcc79b1b154c85f0c650a924f258831d1446da6d9c0f40e3110f35719076b8b",
+  "adt_sha256": "462cfe079eca0764cb0dd42961f186df7ea16a2304bcb2e22dc9184eab97c28d",
+  "kernel_args": "debug=0x14e kt_fixed_zones=120 -no_slto_panic use_contiguous_hint=0 native-source-storage=1 native-ufs-root=1 offline-mobile-graphics-load=1 offline-mobile-graphics-client=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-validate=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 offline-key-events=1 aks=1 aks-sls=3 aks-data-identity=2 offline-hid-input=1 offline-hid-home=1 touch=4 touch-hid=1 touch-fw=0 buttons=1 backlight=1 cpufreq=4 cpufreq-l3=1 smp=1 dpu-scanout=0 gpu-power=9 gpu-metal=1 ir3-debug=noaliastex gpu-dcvs=1 gpu-dcvs-min=5 thermal=1 thermal-level=1 fb-gpu=1 fb-bgra=1 no-lc=1 gpu-addon=1 ci-mps=0 log=1 build-tag=lq-mac27 apfs-boot-shim=1 usb=1 adsp=2 battery=1 audio=5 wifi=1 bluetooth=1 board-clock=3 vsync=60 vsync-fixed=1 ca-triple-buffer=1 ca-free-wakeup=1 armcpu-self-ipi=1 armcpu-edge=1 ethernet=1 data-persist=2",
+  "trust_cache_sha256": "c0b8b1b86299743f04f9b119e7fc93d8ac79e314923d529b33a4b0bf81f6c52d",
+  "gpu_addon_sha256": "4b28089a2c3ac4be2b5bb672cd2104508c82d7579ddd9c9c9ac34ecf687a30a6",
+  "data_ramdisk_sha256": "9fc06443080dff26c3ab1fe5a112f0aae6d37f8d42c87e3df76b5f172f2b1881",
+  "s
+== artifacts/runtime-inputs.json
+{
+  "inputs": {
+    "data_ramdisk": {
+      "path": "/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/runtime/data.dbr",
+      "sha256": "9fc06443080dff26c3ab1fe5a112f0aae6d37f8d42c87e3df76b5f172f2b1881"
+    },
+    "trust_cache": {
+      "path": "/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/runtime/owner-trust.bundle",
+      "sha256": "c0b8b1b86299743f04f9b119e7fc93d8ac79e314923d529b33a4b0bf81f6c52d"
+    },
+    "gpu_addon": {
+      "path": "/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/runtime/desktop-addon.bin",
+      "sha256": "4b28089a2c3ac4be2b5bb672cd2104508c82d7579ddd9c9c9ac34ecf687a30a6"
+    }
+  },
+  "data_volume_uuid": "F7F986C9-5BA6-4248-B29F-D978C43D4D25"
+}
+
+--- digest ---
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/logs/kernel-bootstrap.log (tail) ===
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      _kernel_bootstrap in startup.o
+      ...
+  "_corecrypto_kext_start", referenced from:
+      _source_corecrypto14_bootstrap in prng_random.o
+  "_liuqin_identity_ethernet_start", referenced from:
+      _bsd_init in bsd_init.o
+  "_native_exit_trace", referenced from:
+      _exit in kern_exit.o
+      l_native_exit_trace$auth_ptr$ia$61145 in kern_exit.o
+  "_native_legacy_display_late_probe", referenced from:
+      _bsd_init in bsd_init.o
+      _bsd_init in bsd_init.o
+      _bsd_autoconf in bsd_init.o
+  "_native_legacy_display_probe", referenced from:
+      _bsd_init in bsd_init.o
+      _native_mobile_graphics_client_probe in IOUserClient.cpo
+  "_native_ram_block_gpu_addon", referenced from:
+      _native_gpu_addon_install in kern_exec.o
+      l_native_ram_block_gpu_addon$auth_ptr$ia$58622 in kern_exec.o
+  "_native_ram_block_volume_seed", referenced from:
+      _load_init_program in kern_exec.o
+  "_native_source_storage_start", referenced from:
+      _bsd_init in bsd_init.o
+      l_native_source_storage_start$auth_ptr$ia$18983 in bsd_init.o
+  "_native_verified_block_manifest_sha384", referenced from:
+      _native_owner_publish_boot_manifest in IOKitBSDInit.cpo
+      _native_owner_publish_boot_manifest in IOKitBSDInit.cpo
+  "_native_verified_block_root_authorized", referenced from:
+      _bsd_init in bsd_init.o
+      _load_init_program in kern_exec.o
+      _load_init_program in kern_exec.o
+      _load_init_program in kern_exec.o
+      _native_owner_macos_app_cryptex in kern_exec.o
+  "_native_verified_block_volume_device", referenced from:
+      _load_init_program in kern_exec.o
+      _native_owner_macos_app_cryptex in kern_exec.o
+  "_sheng_boot_watchdog_policy", referenced from:
+      _load_init_program in kern_exec.o
+      l_sheng_boot_watchdog_policy$auth_ptr$ia$20679 in kern_exec.o
+ld: symbol(s) not found for architecture arm64e.kernel
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+make[3]: *** [/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837//mach.development.bcm2837.unstripped.noctf] Error 1
+make[2]: *** [build_all] Error 2
+make[1]: *** [build_all_bootstrap_DEVELOPMENT^ARM64^BCM2837] Error 2
+make: *** [build] Error 2
+build-xnu-4k-baseline.sh: line 866: make -C .cache/xnu-work "${XNU_BUILD_TARGET:-build}" SDKROOT="${XNU_SDKROOT:-iphoneos}" ARCH_CONFIGS=ARM64 MACHINE_CONFIGS=BCM2837 KERNEL_CONFIGS=DEVELOPMENT ARCH_STRING_FOR_CURRENT_MACHINE_CONFIG="$XNU_ARCH_STRING" LARGE_MEMORY_DEFINE=-UARM_LARGE_MEMORY ARM64_LINK_ADDR=0xfffffff007004000 ARM64_PLKSEG_ADDR=0xfffffff004004000 DEPLOYMENT_TARGET_FLAGS="-miphoneos-version-min=$IOS_VERSION $XNU_TARGET_DEFINE" DEPLOYMENT_LINKER_FLAGS="-Wl,-ios_version_min,$IOS_VERSION" RC_DARWIN_KERNEL_VERSION="$XNU_DARWIN" RC_ProjectSourceVersion="$XNU_VERSION" BUILD_LTO=0 BOUND_CHECKS=0 ${XNU_UBSAN_MINIMAL_RUNTIME:+UBSAN_MINIMAL_RUNTIME="$XNU_UBSAN_MINIMAL_RUNTIME"} BUILD_WERROR="${XNU_BUILD_WERROR:-0}" MAKEJOBS=-j"${JOBS:-4}" CFLAGS_EXTRA="$EXTRA_CFLAGS" "${EXTRA_MAKE_ARGS[@]}" ${XNU_HOST_MAKE_ARGS[@]+"${XNU_HOST_MAKE_ARGS[@]}"} OBJROOT="$ROOT/build/xnu/ios-obj" SYMROOT="$ROOT/build/xnu/ios-sym" DSTROOT="$ROOT/build/xnu/ios-dst" failed
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/logs/package.log (tail) ===
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/BaseTools/BinWrappers/PosixLike/GenericShellWrapper: line 3: BASH_SOURCE: bad array subscript
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/BaseTools/BinWrappers/PosixLike/GenericShellWrapper: line 3: BASH_SOURCE: bad array subscript
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/OUTPUT/SampleDriver.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/DEBUG
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/OUTPUT/XnuTest.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/DEBUG
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/OUTPUT/UniXNUDxe.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/DEBUG
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/OUTPUT/XnuTest.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/XnuTest.efi
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/OUTPUT/SampleDriver.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/SampleDriver.efi
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/OUTPUT/UniXNUDxe.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUDxe.efi
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/SampleDriver/SampleDriver/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/XnuTest/XnuTest/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe/OUTPUT
+Building ... /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU/UniXNU.inf [AARCH64]
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNUStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/AutoGen.c
+Building ... /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf [AARCH64]
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNURamDiskDxeStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/AutoGen.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNUStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/./UniXNU.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Application/UniXNU/UniXNU.c
+Building ... /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload/HelloPayload.inf [AARCH64]
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=UniXNURamDiskDxeStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/./UniXNURamDiskDxe.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/AutoGen.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=HelloPayloadStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/./AutoGen.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/AutoGen.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/llvm-lib"  /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.lib @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/object_files.lst
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/clang" -MMD -MF /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.obj.deps -g -Os -fshort-wchar -fno-builtin -fno-strict-aliasing -Wall -Werror -Wno-array-bounds -include AutoGen.h -fno-common -fstack-protector -ffunction-sections -fdata-sections -DSTRING_ARRAY_NAME=HelloPayloadStrings -Wno-parentheses-equality -Wno-tautological-compare -Wno-tautological-constant-out-of-range-compare -Wno-empty-body -Wno-varargs -Wno-unknown-warning-option -Wno-unaligned-access -Wno-microsoft-enum-forward-reference -fno-stack-protector -funsigned-char -ftrap-function=undefined_behavior_has_been_optimized_away_by_clang -Wno-address -Wno-shift-negative-value -Wno-unknown-pragmas -Wno-incompatible-library-redeclaration -Wno-null-dereference -mno-implicit-float -mms-bitfields -mno-stack-arg-probe -fno-omit-frame-pointer -D __GNUC__=4 -D __GNUC_MINOR__=2 -D __GNUC_PATCHLEVEL__=1 -D __MINGW32__=1 -m64 -mcmodel=small -Oz -flto -target aarch64-unknown-windows-msvc -gcodeview -funwind-tables -Wno-deprecated-non-prototype -Wno-constant-conversion -Werror -c -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/./HelloPayload.obj -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/UnitTest/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Test/Mock/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Library/MipiSysTLib/mipisyst/library/include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/MdePkg/Include/AArch64 -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Include -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test -I/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/Include /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/package/UniXNUPkg/Test/HelloPayload/HelloPayload.c
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/lld-link" /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/UniXNU.dll /NOLOGO /NODEFAULTLIB /IGNORE:4001 /WX /OPT:REF /OPT:ICF=10 /ALIGN:4096 /Machine:ARM64 /DLL /DRIVER /ENTRY:_ModuleEntryPoint /SUBSYSTEM:EFI_BOOT_SERVICE_DRIVER /SAFESEH:NO /BASE:0 /DEBUG:GHASH /MLLVM:-exception-model=wineh /lldmap  @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/static_library_files.lst
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/llvm-lib"  /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.lib @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/object_files.lst
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/lld-link" /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/UniXNURamDiskDxe.dll /NOLOGO /NODEFAULTLIB /IGNORE:4001 /WX /OPT:REF /OPT:ICF=10 /ALIGN:4096 /Machine:ARM64 /DLL /DRIVER /ENTRY:_ModuleEntryPoint /SUBSYSTEM:EFI_BOOT_SERVICE_DRIVER /SAFESEH:NO /BASE:0 /DEBUG:GHASH /MLLVM:-exception-model=wineh /lldmap  @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/static_library_files.lst
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/llvm-lib"  /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.lib @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/object_files.lst
+"/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/uefi-toolchain/lld-link" /OUT:/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/HelloPayload.dll /NOLOGO /NODEFAULTLIB /IGNORE:4001 /WX /OPT:REF /OPT:ICF=10 /ALIGN:4096 /Machine:ARM64 /DLL /DRIVER /ENTRY:_ModuleEntryPoint /SUBSYSTEM:EFI_BOOT_SERVICE_DRIVER /SAFESEH:NO /BASE:0 /DEBUG:GHASH /MLLVM:-exception-model=wineh /lldmap  @/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/static_library_files.lst
+"GenFw" -e DXE_DRIVER -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/UniXNURamDiskDxe.dll --keepexceptiontable
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/BaseTools/BinWrappers/PosixLike/GenericShellWrapper: line 3: BASH_SOURCE: bad array subscript
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG
+"GenFw" -e UEFI_APPLICATION -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/HelloPayload.dll --keepexceptiontable
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT/UniXNURamDiskDxe.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNURamDiskDxe.efi
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/BaseTools/BinWrappers/PosixLike/GenericShellWrapper: line 3: BASH_SOURCE: bad array subscript
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT/HelloPayload.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/HelloPayload.efi
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Test/HelloPayload/HelloPayload/OUTPUT
+"GenFw" -e UEFI_APPLICATION -o /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/UniXNU.dll --keepexceptiontable
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/feeds/mu_basecore-8f10084c/BaseTools/BinWrappers/PosixLike/GenericShellWrapper: line 3: BASH_SOURCE: bad array subscript
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT/UniXNU.efi /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNU.efi
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/*.map /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT
+cp -p -f /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/DEBUG/*.pdb /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/UniXNU/DEBUG_CLANGPDB/AARCH64/UniXNUPkg/Application/UniXNU/UniXNU/OUTPUT
+
+- Done -
+Build end time: 09:19:07, Dec.28 2026
+Build total time: 00:00:12
+
+== outputs in /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/package/Build/Out/AARCH64-DEBUG
+total 384
+-rw-r--r--  1 runner  staff   19456 Dec 28 09:19 HelloPayload.efi
+-rw-r--r--  1 runner  staff    9216 Dec 28 09:19 SampleDriver.efi
+-rw-r--r--  1 runner  staff  108544 Dec 28 09:19 UniXNU.efi
+-rw-r--r--  1 runner  staff   14336 Dec 28 09:19 UniXNUDxe.efi
+-rw-r--r--  1 runner  staff   17408 Dec 28 09:19 UniXNURamDiskDxe.efi
+-rw-r--r--  1 runner  staff   13824 Dec 28 09:19 XnuTest.efi
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/mesa-tu-macos27-configure.log (tail) ===
+    ICD dir               : share/vulkan/icd.d
+    Intel Ray tracing     : NO
+
+  Video
+    Codecs                : NO
+    APIs                  : vulkan
+    Encoding              : NO
+
+  LLVM
+    Required              : disabled
+
+  Gallium
+    Enabled               : NO
+
+  Perfetto
+    Enabled               : NO
+
+  Teflon (TensorFlow Lite delegate)
+    Enabled               : NO
+
+  Subprojects
+    libarchive            : NO
+                            Automatic wrap-based subproject downloading is disabled
+    libxml2               : NO
+                            Automatic wrap-based subproject downloading is disabled
+
+  User defined options
+    Cross files           : /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/mesa-tu-macos27.cross
+    b_ndebug              : true
+    build-tests           : false
+    buildtype             : release
+    egl                   : disabled
+    expat                 : disabled
+    freedreno-kmds        : darwin
+    gallium-drivers       : 
+    gbm                   : disabled
+    gles1                 : disabled
+    gles2                 : disabled
+    glx                   : disabled
+    libunwind             : disabled
+    llvm                  : disabled
+    lmsensors             : disabled
+    opengl                : false
+    platforms             : macos
+    shader-cache          : enabled
+    shared-glapi          : disabled
+    tools                 : 
+    tu-build-id           : d7be1248463e31d9067332f2690bf1e8aede0a88
+    tu-builtin-pack-header: 
+    tu-builtin-source-id  : f005502acc801620b29c45f8fe9247170a178a5058e6e5813e53956b4ffa87c1
+    tu-darwin-abi-dir     : /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/Adreno740
+    valgrind              : disabled
+    video-codecs          : 
+    vulkan-drivers        : freedreno
+    vulkan-layers         : 
+    wrap_mode             : nodownload
+    xmlconfig             : disabled
+    zstd                  : disabled
+
+Found ninja-1.13.2 at /opt/homebrew/bin/ninja
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/libpthread-kernel/kern_synch.log (tail) ===
+  803 |                 pthread_kern->uthread_set_returnval(uth, updatebits);
+      |                 ~~~~~~~~~~~~                             ^~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:834:49: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+  834 |                 pthread_kern->uthread_set_returnval(uth, kwe->kwe_psynchretval);
+      |                 ~~~~~~~~~~~~                             ~~~~~^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:866:42: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+  866 |         res = ksyn_wqfind(mutex, mgen, ugen, 0, flags, KSYN_WQTYPE_MUTEXDROP, &kwq);
+      |               ~~~~~~~~~~~                       ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:868:68: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+  868 |                 uint32_t updateval = _psynch_mutexdrop_internal(kwq, mgen, ugen, flags);
+      |                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~                  ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:911:19: warning: implicit conversion loses integer precision: 'uint32_t' (aka 'unsigned int') to 'uint16_t' (aka 'unsigned short') [-Wimplicit-int-conversion]
+  911 |         kwe->kwe_state = state;
+      |                        ~ ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1078:46: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+ 1078 |         error = ksyn_wqfind(cv, cgen, cugen, csgen, flags, (KSYN_WQTYPE_CVAR | KSYN_WQTYPE_INDROP), &kwq);
+      |                 ~~~~~~~~~~~                         ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1164:62: warning: implicit conversion changes signedness: 'int' to 'mach_port_name_t' (aka 'unsigned int') [-Wsign-conversion]
+ 1164 |         return __psynch_cvsignal(cv, cgen, cvugen, csgen, flags, 0, threadport, retval);
+      |                ~~~~~~~~~~~~~~~~~                                    ^~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1202:47: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+ 1202 |         error = ksyn_wqfind(cv, cgen, cvugen, csgen, flags, KSYN_WQTYPE_CVAR | KSYN_WQTYPE_INWAIT, &ckwq);
+      |                 ~~~~~~~~~~~                          ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1278:46: warning: implicit conversion changes signedness: 'long' to 'unsigned long long' [-Wsign-conversion]
+ 1278 |                                         (uint64_t)ts.tv_sec * NSEC_PER_SEC + ts.tv_nsec, &abstime);
+      |                                                                            ~ ~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1312:21: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+ 1312 |                 int retval = kwe->kwe_psynchretval;
+      |                     ~~~~~~   ~~~~~^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1381:61: warning: implicit conversion changes signedness: 'uint32_t' (aka 'unsigned int') to 'int' [-Wsign-conversion]
+ 1381 |         error = ksyn_wqfind(cv, cvgen, cvugen, mutex ? 0 : cvsgen, flags, wqtype,
+      |                 ~~~~~~~~~~~                                        ^~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1443:38: warning: implicit conversion changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 1443 |                         _kwq_handle_preposted_wakeup(kwq, prepost_type, lockseq, retval)) {
+      |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~      ^~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1442:29: warning: implicit conversion changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 1442 |                         _kwq_handle_overlap(kwq, type, lgenval, rw_wc, retval) ||
+      |                         ~~~~~~~~~~~~~~~~~~~      ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1439:42: warning: implicit conversion changes signedness: 'int' to 'kwq_intr_type_t' [-Wsign-conversion]
+ 1439 |         if (_kwq_handle_interrupted_wakeup(kwq, type, lockseq, retval) ||
+      |             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~      ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1450:25: warning: implicit conversion changes signedness: 'int' to 'kwq_queue_type_t' [-Wsign-conversion]
+ 1450 |         error = ksyn_wait(kwq, kqi, lgenval, SEQFIT, 0, 0, tc, block_hint);
+      |                 ~~~~~~~~~      ^~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1537:33: warning: implicit conversion changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 1537 |         if (find_seq_till(kwq, curgen, diff, &count) == 0) {
+      |             ~~~~~~~~~~~~~              ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1581:35: warning: implicit conversion changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 1581 |                 _kwq_mark_preposted_wakeup(kwq, diff - count, curgen, rw_wc);
+      |                                                 ^~~~ ~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:1971:31: warning: implicit conversion changes signedness: 'kwq_queue_type_t' to 'int' [-Wsign-conversion]
+ 1971 |         res = ksyn_queue_insert(kwq, kqi, kwe, lockseq, fit);
+      |               ~~~~~~~~~~~~~~~~~      ^~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:2284:53: warning: implicit conversion changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 2284 |                                 _kwq_mark_interruped_wakeup(kwq, KWQ_INTR_READ, nfailed,
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~                     ^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/libpthread-work/kern/kern_synch.c:2584:27: warning: implicit conversion changes signedness: 'int' to 'kwq_queue_type_t' [-Wsign-conversion]
+ 2584 |                         (void)ksyn_signal(kwq, kqi, kwe,
+      |                               ~~~~~~~~~~~      ^~~
+29 warnings generated.
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/sheng-source-drivers/NativeUfs.log (tail) ===
+      |                                                    ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:833:44: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+  833 |     snprintf (text + used, sizeof (text) - used, "\nlisted=%u", listed);
+      |                                          ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3279:72: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+ 3279 |     used += snprintf (gRootMediaText + used, sizeof (gRootMediaText) - used, "%.32s %.12s busy=%u matched=%u uuid=%.36s\n",
+      |                                                                      ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3342:68: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3342 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Start ? kIOReturnIOError : kIOReturnTimeout;
+      |                            ~                                       ^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:157:34: note: expanded from macro 'kIOReturnIOError'
+  157 | #define kIOReturnIOError         iokit_common_err(0x2ca) // General I/O error
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3342:87: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3342 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Start ? kIOReturnIOError : kIOReturnTimeout;
+      |                            ~                                                          ^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:169:34: note: expanded from macro 'kIOReturnTimeout'
+  169 | #define kIOReturnTimeout         iokit_common_err(0x2d6) // I/O Timeout
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3417:68: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+ 3417 |     used += snprintf (gMediaReport + used, sizeof (gMediaReport) - used, "%s %s size=%llx uuid=%s\n",
+      |                                                                  ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3650:71: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~                                          ^~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:146:34: note: expanded from macro 'kIOReturnNotPrivileged'
+  146 | #define kIOReturnNotPrivileged   iokit_common_err(0x2c1) // privilege violation
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3651:48: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~
+ 3651 |       result.phase == UfsRootPhase::Schedule ? kIOReturnNoResources : kIOReturnError;
+      |                                                ^~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:143:34: note: expanded from macro 'kIOReturnNoResources'
+  143 | #define kIOReturnNoResources     iokit_common_err(0x2be) // resource shortage
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/device/drivers/ShengUfs/NativeUfs.cpp:3651:71: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~
+ 3651 |       result.phase == UfsRootPhase::Schedule ? kIOReturnNoResources : kIOReturnError;
+      |                                                                       ^~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:141:34: note: expanded from macro 'kIOReturnError'
+  141 | #define kIOReturnError           iokit_common_err(0x2bc) // general error
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+12 warnings generated.
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/sheng-source-storage/NativeUfs.log (tail) ===
+      |                                                    ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:833:44: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+  833 |     snprintf (text + used, sizeof (text) - used, "\nlisted=%u", listed);
+      |                                          ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3279:72: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+ 3279 |     used += snprintf (gRootMediaText + used, sizeof (gRootMediaText) - used, "%.32s %.12s busy=%u matched=%u uuid=%.36s\n",
+      |                                                                      ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3342:68: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3342 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Start ? kIOReturnIOError : kIOReturnTimeout;
+      |                            ~                                       ^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:157:34: note: expanded from macro 'kIOReturnIOError'
+  157 | #define kIOReturnIOError         iokit_common_err(0x2ca) // General I/O error
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3342:87: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3342 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Start ? kIOReturnIOError : kIOReturnTimeout;
+      |                            ~                                                          ^~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:169:34: note: expanded from macro 'kIOReturnTimeout'
+  169 | #define kIOReturnTimeout         iokit_common_err(0x2d6) // I/O Timeout
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3417:68: warning: implicit conversion changes signedness: 'int' to 'unsigned long' [-Wsign-conversion]
+ 3417 |     used += snprintf (gMediaReport + used, sizeof (gMediaReport) - used, "%s %s size=%llx uuid=%s\n",
+      |                                                                  ~ ^~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3650:71: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~                                          ^~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:146:34: note: expanded from macro 'kIOReturnNotPrivileged'
+  146 | #define kIOReturnNotPrivileged   iokit_common_err(0x2c1) // privilege violation
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3651:48: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~
+ 3651 |       result.phase == UfsRootPhase::Schedule ? kIOReturnNoResources : kIOReturnError;
+      |                                                ^~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:143:34: note: expanded from macro 'kIOReturnNoResources'
+  143 | #define kIOReturnNoResources     iokit_common_err(0x2be) // resource shortage
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/drivers/ShengUfs/NativeUfs.cpp:3651:71: warning: operand of ? changes signedness: 'int' to 'uint32_t' (aka 'unsigned int') [-Wsign-conversion]
+ 3650 |     gRootDiagnostic.result = result.phase == UfsRootPhase::Identity ? kIOReturnNotPrivileged :
+      |                            ~
+ 3651 |       result.phase == UfsRootPhase::Schedule ? kIOReturnNoResources : kIOReturnError;
+      |                                                                       ^~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:141:34: note: expanded from macro 'kIOReturnError'
+  141 | #define kIOReturnError           iokit_common_err(0x2bc) // general error
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~
+/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/xnu-work/iokit/IOKit/IOReturn.h:136:71: note: expanded from macro 'iokit_common_err'
+  136 | #define iokit_common_err(return )          (sys_iokit|sub_iokit_common|return)
+      |                                             ~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~
+12 warnings generated.
+=== UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/xnu/fileset-reference/lto-8fe36338944e9f4e/lto-build.log (tail) ===
+  "_sptm_gen3dart_powerup", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_query_tlb", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_read_smmu_stt_index", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_set_smmu_window", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_test_translation", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_unmap", referenced from:
+      <initial-undefines>
+  "_sptm_gen3dart_unmap_table", referenced from:
+      <initial-undefines>
+  "_t6000dart_get_desc", referenced from:
+      <initial-undefines>
+  "_t6000dart_vo_tte", referenced from:
+      <initial-undefines>
+  "_t8020dart_get_desc", referenced from:
+      <initial-undefines>
+  "_t8020dart_vo_tte", referenced from:
+      <initial-undefines>
+  "_t8110dart_get_desc", referenced from:
+      <initial-undefines>
+  "_t8110dart_max_translation_levels", referenced from:
+      <initial-undefines>
+  "_t8110dart_vo_tt_index", referenced from:
+      <initial-undefines>
+  "_t8110dart_vo_tte", referenced from:
+      <initial-undefines>
+  "_uat_get_desc", referenced from:
+      <initial-undefines>
+ld: symbol(s) not found for architecture arm64e.kernel
+clang++: error: linker command failed with exit code 1 (use -v to see invocation)
+make[3]: *** [/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/xnu/fileset-reference/lto-8fe36338944e9f4e/lto-obj/RELEASE_ARM64_BCM2837//mach.release.bcm2837.unstripped.noctf] Error 1
+make[2]: *** [build_all] Error 2
+make[1]: *** [build_all_bootstrap_RELEASE^ARM64^BCM2837] Error 2
+make: *** [build] Error 2
+    SYMSETPLIST Private (arm64)
+            LTO mach.release.bcm2837.unstripped.noctf
+             LD mach.release.bcm2837.unstripped.noctf
+ld: warning: option '-no_dead_strip_inits_and_terms' is obsolete, use '-dead_strip' instead
+ld: warning: option '-no_dead_strip_inits_and_terms' is obsolete, use '-dead_strip' instead
+ld: warning: search path '/Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/.cache/fakeroot/usr/local/lib/kernel/platform' not found
+ld: warning: -segment_order should list all segments, __PRELINK_TEXT is missing
+ld: warning: -segment_order should list all segments, __PRELINK_INFO is missing
+ld: warning: -segment_order should list all segments, __PLK_TEXT_EXEC is missing
+ld: warning: -segment_order should list all segments, __PRELINK_DATA is missing
+ld: warning: -segment_order should list all segments, __PLK_DATA_CONST is missing
+ld: warning: -segment_order should list all segments, __PLK_LLVM_COV is missing
+ld: warning: -segment_order should list all segments, __PLK_LINKEDIT is missing
+ld: warning: -segment_order should list all segments, __LINKINFO is missing
+ld: warning: -segment_order of __LINKEDIT is ignored, the segment must be ordered last
+       DSYMUTIL mach.release.bcm2837.dSYM
+          STRIP mach.release.bcm2837
+        LIBTOOL mach.release.bcm2837.a
+built kernel at /Users/runner/work/xiaomi-pad-6pro-2-macos/xiaomi-pad-6pro-2-macos/UniXNU/out/liuqin/macos-27.3-26C5035r/liuqin_macos/tree/build/xnu/fileset-reference/lto-8fe36338944e9f4e/lto-obj/RELEASE_ARM64_BCM2837//mach.release.bcm2837
+libtool: warning: 'iofilter_asm.o' has no symbols
+libtool: warning: 'gxf_exceptions.o' has no symbols
+libtool: warning: 'pinst.o' has no symbols
