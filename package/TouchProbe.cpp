@@ -461,6 +461,29 @@ volatile bool gScriptedDown;
 touch_lid_gate gTouchLidGate = TOUCH_LID_GATE_INIT;
 #endif
 static unsigned gFlipX, gFlipY, gSwapXY;
+// Stylus bring-up capture (boot argument stylus-log=<frames>): an AUX (0x1d) THP frame is read whole and hex-dumped instead of
+// being parsed as finger coordinates; a non-zero 65-byte coordinate packet that carries no finger is dumped once per signature.
+static unsigned gStylusLog, gStylusThp, gStylusRaw;
+static uint32_t gStylusSeen[32];
+static unsigned gStylusSeenCount;
+static bool stylusSeen(uint32_t sig) {
+    for (unsigned i = 0; i < gStylusSeenCount; ++i) if (gStylusSeen[i] == sig) return true;
+    if (gStylusSeenCount < 32) gStylusSeen[gStylusSeenCount++] = sig;
+    return false;
+}
+static void logStylusHex(const char *tag, unsigned index, const uint8_t *d, unsigned len) {
+    static const char hexd[] = "0123456789abcdef";
+    char line[3 * 32 + 1];
+    for (unsigned base = 0; base < len; base += 32) {
+        unsigned c = 0;
+        for (unsigned k = base; k < len && k < base + 32; ++k) {
+            line[c++] = hexd[d[k] >> 4]; line[c++] = hexd[d[k] & 15];
+            if (((k - base) & 7) == 7) line[c++] = ' ';
+        }
+        line[c] = 0;
+        IOLog("liuqin stylus: %s #%u +%03u: %s\n", tag, index, base, line);
+    }
+}
 static bool gOrientLoaded;
 static void loadTouchOrientation() {
     if (gOrientLoaded) return;
@@ -933,6 +956,8 @@ static void touchThread(void *, wait_result_t) {
         s->mn = 0; s->mx = 0;
         unsigned pollOnly = 0;
         PE_parse_boot_argn("touch-poll", &pollOnly, sizeof pollOnly);
+        PE_parse_boot_argn("stylus-log", &gStylusLog, sizeof gStylusLog);
+        if (gStylusLog) IOLog("liuqin touch: stylus-log=%u\n", gStylusLog);
         initPathTrace();
         const bool irqArmed = !pollOnly && armTouchIrq(*s);
         armSpiEngineIrq(*s);
@@ -988,6 +1013,21 @@ static void touchThread(void *, wait_result_t) {
                 if (const auto why = touch_reload_lid(&reload, closed); why != TouchKeep) {loadAgain(why); continue;}
             }
 #endif
+            if (gStylusLog) {
+                // A stylus frame is announced as an AUX THP frame. The coordinate read below cannot tell it from fingers, so peek
+                // the THP header first; an AUX frame is fetched whole and dumped, then skipped (it carries no finger contacts).
+                uint8_t shdr[NVT_THP_PEEK_LEN];
+                if (nvt_peek_frame_header(&s->chip, shdr) == 0 && nvt_peek_valid(shdr) &&
+                    nvt_peek_data_type(shdr) == NVT_DATA_TYPE_AUX) {
+                    if (nvt_read_frame(&s->chip, s->frame) == 0 && gStylusThp < gStylusLog * 4) {
+                        ++gStylusThp;
+                        IOLog("liuqin stylus: THP AUX #%u type=%u counter=%u dtype=0x%02x len=%u\n", gStylusThp,
+                              nvt_peek_type(shdr), nvt_peek_counter(shdr), nvt_peek_data_type(shdr), NVT_THP_FRAME_LEN);
+                        logStylusHex("thp", gStylusThp, s->frame + 1, 320);
+                    }
+                    continue;
+                }
+            }
             const uint64_t irq = __atomic_load_n(&lastTouchIrq, __ATOMIC_ACQUIRE);
             (void)irq;
             const bool high = (rd32(s->tlmmIrq.va, 4) & 1) != 0;
@@ -1046,6 +1086,18 @@ static void touchThread(void *, wait_result_t) {
                 out[n].peak = 100;
                 out[n].weight = 100;
                 ++n;
+            }
+            if (gStylusLog && n == 0) {
+                bool nonzero = false;
+                for (unsigned k = 0; k < sizeof pkt; ++k) if (pkt[k]) {nonzero = true; break;}
+                if (nonzero) {
+                    const uint32_t sig = ((uint32_t)pkt[0] << 24) | ((uint32_t)pkt[1] << 16) | ((uint32_t)pkt[2] << 8) | pkt[3];
+                    if (gStylusRaw < gStylusLog && !stylusSeen(sig)) {
+                        ++gStylusRaw;
+                        IOLog("liuqin stylus: raw65 #%u sig=%08x\n", gStylusRaw, sig);
+                        logStylusHex("raw", gStylusRaw, pkt, sizeof pkt);
+                    }
+                }
             }
             if (const auto why = touch_reload_frame(&reload, pkt, n); why != TouchKeep) {++s->bad; loadAgain(why); continue;}
             native_touch_valid = native_touch_valid + 1;
